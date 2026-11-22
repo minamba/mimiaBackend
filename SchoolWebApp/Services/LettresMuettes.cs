@@ -410,10 +410,80 @@ namespace SchoolWebApp.Api.Services
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries),
             StringComparer.Ordinal);
 
+        // =====================================================================================================
+        // #58 v6 — LA LIAISON (retour d'Omar sur la v5, 22/11/2026). « Deux amis » se dit « deu-z-amis » : le x de
+        // « deux » S'ENTEND devant une voyelle. La v5 disait « le x final est MUET » pour « deux » écrit « deu » ou
+        // « deuz », et le professeur l'affirmait à un enfant qui venait justement de l'entendre. Même chose pour
+        // « petit enfant », « grand arbre », « gros ours », « vieux amis », « de temps en temps », « mot à mot ».
+        // RÈGLE, la plus simple et sûre : devant un mot qui commence par une voyelle ou un h (on ne distingue pas
+        // le h muet du h aspiré : dans le doute, rien), le code ne dit RIEN de la fin d'un mot, SAUF pour un nom
+        // du lexique au singulier (la liaison après un nom singulier ne se fait pas : « riz au lait », « un chat
+        // orange »), hors des tournures figées. Le moindre signe de ponctuation entre les deux mots coupe la
+        // liaison (« Riz, nid, lit. »).
+        // =====================================================================================================
+
         /// <summary>
-        /// Les lettres finales muettes d'un mot dicté, lu dans sa phrase, ou null : le code n'en dit rien.
+        /// Les NOMS du lexique (jamais adjectif ni verbe) après lesquels, au singulier, la liaison ne se fait pas.
+        /// Pas « temps », « corps », « sang », « fond », « pied », « mot », « bout », « pot » : « de temps à autre »,
+        /// « corps et âme », « sang impur », « de fond en comble », « pied-à-terre », « mot à mot », « bout à bout »,
+        /// « pot-au-feu » font entendre leur lettre. Pas « lit », « bois », « cours », « part », « plat », « fort » :
+        /// aussi un verbe ou un adjectif.
+        /// </summary>
+        private static readonly HashSet<string> NomsSansLiaison = new(
+            ("chat rat enfant nuit minuit lait toit fruit biscuit sport port chocolat abricot escargot robot haricot "
+                + "tricot sabot début bruit goût éléphant chant saut front climat dent vent parent serpent argent moment "
+                + "gant jouet poulet bonnet robinet muguet perroquet sifflet carnet navet forêt soldat avocat "
+                + "nid bord renard canard lézard léopard homard brouillard retard regard bond crapaud nœud noeud accord "
+                + "riz nez souris tapis bras dos jus repas radis colis tas palais marais fois mois pois concours secours "
+                + "discours prix noix voix croix choix loup drap camp champ galop sirop coup rang étang poing coing hareng "
+                + "doigt puits poids")
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries),
+            StringComparer.Ordinal);
+
+        /// <summary>
+        /// Les déterminants qui disent qu'un nom en -s / -x / -z (« tapis », « prix », « riz ») est au SINGULIER :
+        /// sans eux, « les tapis usés » peut faire la liaison du pluriel.
+        /// </summary>
+        private static readonly HashSet<string> DeterminantsSinguliers = new(StringComparer.Ordinal)
+        {
+            "le", "la", "l", "un", "une", "du", "au", "ce", "cet", "cette", "mon", "ton", "son", "ma", "ta", "sa",
+            "notre", "votre", "leur",
+        };
+
+        /// <summary>Le mot commence par une voyelle, un y ou un h : une liaison est possible devant lui.</summary>
+        private static bool CommenceParUneVoyelle(string mot) =>
+            mot.Length > 0 && (EstVoyelle(mot[0]) || mot[0] == 'h');
+
+        /// <summary>
+        /// La dernière lettre de ce mot peut s'entendre en LIAISON avec le mot suivant : le code n'en dit rien.
+        /// </summary>
+        private static bool LiaisonPossible(MotLu m)
+        {
+            if (m.Suivant is null || !CommenceParUneVoyelle(m.Suivant)) return false;
+
+            // Tournure figée « X à X », « X en X » : « dos à dos », « nez à nez », « de rang en rang ».
+            if (m.ApresLeSuivant == m.Mot) return true;
+
+            if (!NomsSansLiaison.Contains(m.Mot)) return true;
+
+            // Un nom qui finit par s, x ou z s'écrit pareil au pluriel : il faut un déterminant singulier, ou rien
+            // devant lui en tête de phrase (« Riz au lait. »), pour être sûr qu'il est au singulier.
+            return m.Mot[^1] is 's' or 'x' or 'z'
+                && m.Precedent is not null && !DeterminantsSinguliers.Contains(m.Precedent);
+        }
+
+        /// <summary>
+        /// Les lettres finales muettes d'un mot dicté, lu dans sa phrase, ou null : le code n'en dit rien (#58 v6 :
+        /// rien non plus quand cette lettre peut s'entendre en liaison, voir <see cref="LiaisonPossible"/>).
         /// </summary>
         private static string? LettresSures(MotLu m)
+        {
+            var lettres = LettresDuMot(m);
+            return string.IsNullOrEmpty(lettres) || !LiaisonPossible(m) ? lettres : null;
+        }
+
+        /// <summary>Les lettres finales muettes d'un mot dicté, sans regarder le mot suivant.</summary>
+        private static string? LettresDuMot(MotLu m)
         {
             // Nom propre (majuscule au milieu d'une phrase) ou sigle : jamais.
             if (m.Brut.Count(char.IsUpper) >= 2) return null;
@@ -494,6 +564,35 @@ namespace SchoolWebApp.Api.Services
             return fins.Take(12).ToList();
         }
 
+        /// <summary>
+        /// CE QU'IL A FAIT DE LA FIN MUETTE, dit sans se tromper — retour d'Omar sur #58 v5 : « chate » pour « chat »
+        /// recevait « il l'a oublié », alors que le « t » est écrit, suivi d'un « e ». « Oublié » seulement si les
+        /// lettres manquent vraiment ; écrites mais suivies d'autres lettres, on dit ce qu'il a ajouté ; écrites à
+        /// la fin (« ptit » pour « petit »), rien : c'est ailleurs que le mot n'est pas juste.
+        /// </summary>
+        private static string EtatDeLaFin(string mot, string lettres, string ecrit)
+        {
+            var une = lettres.Length == 1;
+            if (ecrit.EndsWith(lettres, StringComparison.Ordinal)) return string.Empty;
+
+            // « chate », « chatte » pour « chat » : tout le mot, puis d'autres lettres.
+            if (ecrit.StartsWith(mot, StringComparison.Ordinal))
+            {
+                return (une ? ", il l'a bien écrit" : ", il les a bien écrites")
+                    + $", mais il a ajouté « {ecrit[mot.Length..]} » après";
+            }
+
+            // « ptite » pour « petit » : les lettres sont là, mais pas à la fin.
+            var ou = ecrit.LastIndexOf(lettres, StringComparison.Ordinal);
+            if (ou > 0)
+            {
+                return (une ? ", il l'a écrit, mais suivi" : ", il les a écrites, mais suivies")
+                    + $" de « {ecrit[(ou + lettres.Length)..]} »";
+            }
+
+            return une ? ", il l'a oublié" : ", il les a oubliées";
+        }
+
         /// <summary>Même première lettre, et pas plus de la moitié de lettres d'écart (« ptit » pour « petit »).</summary>
         private static bool Ressemble(string dicte, string copie) =>
             dicte.Length > 0 && copie.Length > 0 && dicte[0] == copie[0]
@@ -514,7 +613,9 @@ namespace SchoolWebApp.Api.Services
             + "Beaucoup de dernières lettres s'entendent, surtout dans les prénoms (« Agnès », « Félix »). Si l'élève te "
             + "demande si la dernière lettre d'un autre mot s'entend ou est muette (un prénom, par exemple), ne tranche "
             + "pas : ne dis ni qu'elle est muette ni qu'on l'entend ; dis-lui que ce mot s'écrit comme ça et qu'il se "
-            + "retient en le regardant bien.]";
+            + "retient en le regardant bien. Devant un mot qui commence par une voyelle ou un h muet, la dernière lettre "
+            + "peut s'entendre en LIAISON (« deux amis » se dit « deu-z-amis ») : c'est pourquoi l'application ne dit "
+            + "rien sur ces mots-là, et toi non plus ne dis jamais que cette lettre y est muette.]";
 
         /// <summary>
         /// Le fait des lettres finales muettes des mots dictés (voir <see cref="FinsMuettesDictees"/>), ou null s'il
@@ -533,13 +634,12 @@ namespace SchoolWebApp.Api.Services
             foreach (var (mot, lettres, ecrit) in mots)
             {
                 var une = lettres.Length == 1;
-                var oubliee = ecrit is null || !ecrit.EndsWith(lettres, StringComparison.Ordinal);
 
                 texte.Append("\n- « ").Append(mot).Append(" » : ")
-                    .Append(ecrit is null ? "il ne l'a pas écrit dans sa copie" : $"il a écrit « {ecrit} »")
+                    .Append(ecrit is null ? "on ne trouve pas ce mot écrit juste dans sa copie" : $"il a écrit « {ecrit} »")
                     .Append(" ; ")
                     .Append(une ? $"le « {lettres} » final est MUET" : $"les lettres finales « {lettres} » sont MUETTES")
-                    .Append(ecrit is not null && oubliee ? (une ? ", il l'a oublié" : ", il les a oubliées") : string.Empty)
+                    .Append(ecrit is null ? string.Empty : EtatDeLaFin(mot, lettres, ecrit))
                     .Append(" ; ce mot n'est PAS juste.");
 
                 var aide = Aide(mot, lettres);
@@ -576,7 +676,13 @@ namespace SchoolWebApp.Api.Services
         /// <param name="Brut">Tel qu'écrit dans le texte dicté (majuscules comprises).</param>
         /// <param name="DebutDePhrase">Premier mot du texte, d'une ligne, ou après « . ! ? … : ».</param>
         /// <param name="VerbeAuPlurielSur">« ils » ou « elles » juste avant (pronoms « ne », « se », « les »… permis entre).</param>
-        private sealed record MotLu(string Mot, string Brut, bool DebutDePhrase, bool VerbeAuPlurielSur);
+        /// <param name="Suivant">Le mot qui suit, en minuscules, s'il n'en est séparé que par des espaces (ni virgule,
+        /// ni point, ni apostrophe, ni retour à la ligne) ; null sinon : pas de liaison possible.</param>
+        /// <param name="ApresLeSuivant">Le mot d'après, aux mêmes conditions (« mot À mot »), ou null.</param>
+        /// <param name="Precedent">Le mot d'avant dans la même phrase, en minuscules, ou null en tête de phrase.</param>
+        private sealed record MotLu(
+            string Mot, string Brut, bool DebutDePhrase, bool VerbeAuPlurielSur,
+            string? Suivant = null, string? ApresLeSuivant = null, string? Precedent = null);
 
         /// <summary>
         /// Les pronoms qui peuvent se glisser entre le sujet et le verbe : « ils ne mangent », « elles se lavent ».
@@ -588,11 +694,23 @@ namespace SchoolWebApp.Api.Services
 
         private static IEnumerable<MotLu> MotsLus(string texte)
         {
+            var trouves = System.Text.RegularExpressions.Regex.Matches(texte, MotDuTexte);
+
+            // Le mot n°i+1, s'il suit le n°i avec seulement des espaces entre eux (sans retour à la ligne).
+            string? Lie(int i)
+            {
+                if (i + 1 >= trouves.Count) return null;
+                var entre = texte[(trouves[i].Index + trouves[i].Length)..trouves[i + 1].Index];
+                return entre.Length > 0 && entre.All(c => c is ' ' or '\t' or ' ' or ' ')
+                    ? trouves[i + 1].Value.ToLowerInvariant()
+                    : null;
+            }
+
             var precedents = new List<string>();
             var fin = 0;
-            foreach (System.Text.RegularExpressions.Match m in
-                     System.Text.RegularExpressions.Regex.Matches(texte, MotDuTexte))
+            for (var i = 0; i < trouves.Count; i++)
             {
+                var m = trouves[i];
                 var entre = texte[fin..m.Index];
                 var debut = fin == 0 || entre.Contains('\n') || entre.IndexOfAny(['.', '!', '?', '…', ':']) >= 0;
 
@@ -601,8 +719,10 @@ namespace SchoolWebApp.Api.Services
 
                 var mot = m.Value.ToLowerInvariant();
                 var sujet = precedents.AsEnumerable().Reverse().SkipWhile(PetitsMotsDuVerbe.Contains).FirstOrDefault();
+                var suivant = Lie(i);
 
-                yield return new MotLu(mot, m.Value, debut, sujet is "ils" or "elles");
+                yield return new MotLu(mot, m.Value, debut, sujet is "ils" or "elles",
+                    suivant, suivant is null ? null : Lie(i + 1), precedents.LastOrDefault());
 
                 precedents.Add(mot);
                 fin = m.Index + m.Length;
@@ -626,6 +746,12 @@ namespace SchoolWebApp.Api.Services
                     $"« {e.Dicte} » : il a écrit « {e.Copie} ». {Majuscule(Lettres(e.Lettres))} en trop "
                     + (e.Lettres.Length == 1 ? "est muette" : "sont muettes")
                     + " : il ne l'a pas entendue, il l'a ajoutée. Explique pourquoi ce mot-là ne la prend pas.",
+                // « tems » pour « temps », « doit » pour « doigt » : la fin écrite est le bout de la bonne, il manque
+                // la lettre d'avant — on la nomme (retour d'Omar sur #58 v5).
+                _ when e.Lettres.Length > e.Ecrites.Length && e.Lettres.EndsWith(e.Ecrites, StringComparison.Ordinal) =>
+                    $"« {e.Dicte} » : il a écrit « {e.Copie} ». Il manque {Lettres(e.Lettres[..^e.Ecrites.Length])} "
+                    + $"avant le « {e.Ecrites} » final : ce mot finit par « {e.Lettres} », et ces lettres sont toutes "
+                    + "MUETTES, elles ne s'entendent pas.",
                 _ =>
                     $"« {e.Dicte} » : il a écrit « {e.Copie} ». Il a mis une fin muette (« {e.Ecrites} »), mais ce n'est "
                     + $"pas la bonne : ce mot finit par « {e.Lettres} », muet{(e.Lettres.Length == 1 ? string.Empty : "s")} aussi. "
