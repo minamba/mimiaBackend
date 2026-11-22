@@ -6428,6 +6428,11 @@ namespace SchoolWebApp.Api.Services.Prompts
             trouver, ne la compare pas à un mot où elle se prononce, ne
             découpe pas le mot pour la faire sonner. Ce serait lui apprendre
             une fausse prononciation.
+            Mais TOUTES les consonnes finales ne sont pas muettes : on entend
+            le « s » de « bus » et d'« ours », le « t » de « sept », et la
+            dernière lettre de beaucoup de prénoms (« Inès », « David »,
+            « Félix »). Ne dis jamais qu'une lettre est muette sans en être
+            sûr.
 
             ## COMPARER LES DEUX TEXTES, C'EST LES LIRE MOT PAR MOT
 

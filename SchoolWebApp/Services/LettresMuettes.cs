@@ -344,14 +344,28 @@ namespace SchoolWebApp.Api.Services
         /// <param name="NomPropre">Un nom propre de la liste sûre (« Paris ») : pas d'aide « pluriel ».</param>
         private sealed record FinDictee(string Mot, string Lettres, bool NomPropre);
 
-        private static IReadOnlyList<FinDictee> FinsDictees(string? dicte, string? copie)
+        private static IReadOnlyList<FinDictee> FinsDictees(string? dicte, string? copie) => LireLaDictee(dicte, copie).Muettes;
+
+        /// <summary>
+        /// Les mots de <see cref="FinPrononcee"/> dont la lecture dépend du sens (« os » / « des os », « je vis » /
+        /// « une vis », « six » / « six enfants », « but », « août », « fils ») : jamais annoncés « prononcés ».
+        /// </summary>
+        private static readonly HashSet<string> PrononceesAmbigues = new(StringComparer.Ordinal)
         {
-            if (string.IsNullOrWhiteSpace(dicte)) return Array.Empty<FinDictee>();
+            "os", "vis", "lis", "six", "dix", "huit", "but", "août", "plus", "tous", "est", "as", "fils", "sus", "ès",
+            "ex", "ut", "gp", "mœurs", "moeurs", "mas", "net", "fat", "cet",
+        };
+
+        private static (IReadOnlyList<FinDictee> Muettes, IReadOnlyList<(string Mot, char Lettre, bool NomPropre)> Prononcees)
+            LireLaDictee(string? dicte, string? copie)
+        {
+            if (string.IsNullOrWhiteSpace(dicte)) return (Array.Empty<FinDictee>(), Array.Empty<(string, char, bool)>());
 
             var ecrits = MotsDuTexte(copie).ToHashSet(StringComparer.Ordinal);
             var dejaDits = Ecarts(dicte, copie).Select(e => e.Dicte).ToHashSet(StringComparer.Ordinal);
 
             var fins = new List<FinDictee>();
+            var prononcees = new List<(string Mot, char Lettre, bool NomPropre)>();
             foreach (var m in MotsLus(dicte))
             {
                 if (ecrits.Contains(m.Mot) || dejaDits.Contains(m.Mot) || HomographesEnEnt.Contains(m.Mot)) continue;
@@ -364,15 +378,27 @@ namespace SchoolWebApp.Api.Services
                 // Sigle (« TGV », « USA ») : rien.
                 if (m.Brut.Count(char.IsUpper) >= 2) continue;
 
+                var majuscule = char.IsUpper(m.Brut[0]);
+
+                // LA CONSONNE FINALE QUI S'ENTEND, dite aussi — bout en bout v4 : sans fait sur « Inès » (écrit
+                // « Iné »), le modèle a conclu seul « le s d'Inès, on ne l'entend pas », et « pour David, le t est
+                // muet ». Seulement les mots de la liste sûre, jamais ceux dont la lecture dépend du sens.
+                if (FinPrononcee.Contains(m.Mot) && !PrononceesAmbigues.Contains(m.Mot)
+                    && ConsonnesMuettes.Contains(m.Mot[^1]))
+                {
+                    prononcees.Add((m.Mot, m.Mot[^1], majuscule));
+                    continue;
+                }
+
                 // NOM PROPRE (majuscule au milieu d'une phrase) : rien, sauf la liste sûre.
-                var nomPropre = char.IsUpper(m.Brut[0]) && (!m.DebutDePhrase || NomsPropresMuets.Contains(m.Mot));
+                var nomPropre = majuscule && (!m.DebutDePhrase || NomsPropresMuets.Contains(m.Mot));
                 if (nomPropre && !NomsPropresMuets.Contains(m.Mot)) continue;
 
                 var lettres = FinConsonneMuette(m.Mot, m.VerbeAuPlurielSur);
                 if (lettres.Length > 0) fins.Add(new FinDictee(m.Mot, lettres, nomPropre));
             }
 
-            return fins.DistinctBy(f => f.Mot).Take(12).ToList();
+            return (fins.DistinctBy(f => f.Mot).Take(12).ToList(), prononcees.DistinctBy(p => p.Mot).Take(6).ToList());
         }
 
         /// <summary>
@@ -381,28 +407,48 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         public static string? FaitDesMotsDictes(string? dicte, string? copie)
         {
-            var mots = FinsDictees(dicte, copie);
-            if (mots.Count == 0) return null;
+            var (mots, prononcees) = LireLaDictee(dicte, copie);
+            if (mots.Count == 0 && prononcees.Count == 0) return null;
 
-            var lignes = new StringBuilder();
-            foreach (var (mot, lettres, nomPropre) in mots)
+            var texte = new StringBuilder("[Vérifié par l'application — ");
+
+            if (mots.Count > 0)
             {
-                lignes.Append("\n- « ").Append(nomPropre ? Majuscule(mot) : mot).Append(" » : ")
-                    .Append(lettres.Length == 1
-                        ? $"la lettre « {lettres} » de la fin est MUETTE."
-                        : $"les lettres « {lettres} » de la fin sont MUETTES.");
+                texte.Append("LETTRES FINALES MUETTES dans les mots dictés. Elles ne se prononcent pas : on ne les entend "
+                    + "JAMAIS, quel que soit le mot.");
+                foreach (var (mot, lettres, nomPropre) in mots)
+                {
+                    texte.Append("\n- « ").Append(nomPropre ? Majuscule(mot) : mot).Append(" » : ")
+                        .Append(lettres.Length == 1
+                            ? $"la lettre « {lettres} » de la fin est MUETTE."
+                            : $"les lettres « {lettres} » de la fin sont MUETTES.");
 
-                var aide = nomPropre ? "C'est un nom propre : elle se retient." : Aide(mot, lettres);
-                if (aide is not null) lignes.Append(' ').Append(aide);
+                    var aide = nomPropre ? "C'est un nom propre : elle se retient." : Aide(mot, lettres);
+                    if (aide is not null) texte.Append(' ').Append(aide);
+                }
+
+                texte.Append("\nQuand tu parles de l'un de ces mots, dis que cette lettre ne s'entend pas et qu'elle se "
+                    + "retient en regardant bien le mot, ou grâce au mot de la même famille quand il est donné ici. Ne la "
+                    + "présente JAMAIS comme un son : ne la compte pas parmi les sons du mot, ne dis pas qu'on l'entend à "
+                    + "la fin, ne la compare pas à un mot où cette lettre se prononce, ne découpe pas le mot pour la "
+                    + "faire sonner.");
             }
 
-            return "[Vérifié par l'application — LETTRES FINALES MUETTES dans les mots dictés. Elles ne se prononcent "
-                + "pas : on ne les entend JAMAIS, quel que soit le mot."
-                + lignes
-                + "\nQuand tu parles de l'un de ces mots, dis que cette lettre ne s'entend pas et qu'elle se retient en "
-                + "regardant bien le mot, ou grâce au mot de la même famille quand il est donné ici. Ne la présente "
-                + "JAMAIS comme un son : ne la compte pas parmi les sons du mot, ne dis pas qu'on l'entend à la fin, ne "
-                + "la compare pas à un mot où cette lettre se prononce, ne découpe pas le mot pour la faire sonner.]";
+            if (prononcees.Count > 0)
+            {
+                texte.Append(mots.Count > 0 ? "\n" : string.Empty)
+                    .Append("ATTENTION, toutes les consonnes finales ne sont pas muettes. Dans ces mots dictés, la "
+                        + "dernière lettre SE PRONONCE : on l'entend.");
+                foreach (var (mot, lettre, nomPropre) in prononcees)
+                {
+                    texte.Append("\n- « ").Append(nomPropre ? Majuscule(mot) : mot)
+                        .Append($" » : le « {lettre} » de la fin s'entend.");
+                }
+
+                texte.Append("\nNe dis JAMAIS que cette lettre est muette ni qu'on ne l'entend pas.");
+            }
+
+            return texte.Append(']').ToString();
         }
 
         /// <summary>
