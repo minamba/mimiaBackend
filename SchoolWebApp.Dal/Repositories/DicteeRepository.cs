@@ -38,7 +38,6 @@ namespace SchoolWebApp.Dal.Repositories
             if (conversation is null) return null;
 
             var nouvelEtat = EtatDictee.Normaliser(etat);
-            var cle = CleDictee(texteDicte);
 
             // RATTACHER À LA DICTÉE EN ATTENTE, PAS EN OUVRIR UNE SECONDE.
             //
@@ -58,35 +57,33 @@ namespace SchoolWebApp.Dal.Repositories
                 .Select(d => new { d.Id, d.TexteDicte })
                 .ToListAsync(ct);
 
-            // UNE SEULE DICTÉE EN ATTENTE : C'EST FORCÉMENT ELLE, MÊME SI LE
-            // TEXTE NE COLLE PAS AU MOT PRÈS.
+            // LE TEXTE DOIT CORRESPONDRE — MÊME QUAND IL N'Y EN A QU'UNE.
             //
-            // Le rapprochement par texte suppose que le modèle redonne le
-            // texte dicté À L'IDENTIQUE au moment de la correction — mais
-            // rien ne le lui impose : il le régénère de mémoire plutôt que
-            // de le recopier depuis ce qu'il a lui-même dicté (le même
-            // défaut, exactement, que celui rencontré sur le tableau — voir
-            // la consigne sur les phrases recopiées, pas régénérées).
+            // Le modèle ne redonne pas le texte dicté À L'IDENTIQUE : il le
+            // régénère de mémoire. Un seul mot qui change — « planté » pour
+            // « plantés » — et la clé exacte ne matchait plus rien : une
+            // SECONDE ligne s'ouvrait, et la dictée restait « en attente »
+            // pour toujours. D'où, jusqu'au 22/11/2026, la règle « une seule
+            // dictée en attente : c'est forcément elle ».
             //
-            // Un seul mot qui change — « planté » pour « plantés » — et
-            // `CleDictee` ne matchait plus rien : `existante` restait nul,
-            // et ce qui suit ouvrait une SECONDE ligne au lieu de corriger
-            // la première. L'élève continuait de voir sa dictée « en
-            // attente de correction », pendant que la vraie correction
-            // dormait dans une ligne à côté que personne n'affichait.
+            // CETTE RÈGLE A RÉÉCRIT UNE AUTRE DICTÉE — Adam, le 22/11/2026
+            // (#58, commentaire 34) : la dictée « chat. » du 21/11, seule en
+            // attente, a reçu la copie et l'état de la correction d'une
+            // dictée TOUT AUTRE, faite le lendemain. Une dictée en attente qui
+            // dort depuis la veille n'est pas « forcément » celle qu'on
+            // corrige aujourd'hui.
             //
-            // Tant qu'il n'y a QU'UNE dictée en attente pour cet élève et
-            // cette matière, il n'y a aucune ambiguïté à lever : c'est
-            // forcément celle-là. Le rapprochement par texte ne reprend la
-            // main que s'il y en a PLUSIEURS — là, et seulement là, il faut
-            // vraiment distinguer laquelle des deux vient d'être corrigée.
-            var existante = candidates.Count == 1
-                ? candidates[0]
-                : candidates.FirstOrDefault(c => CleDictee(c.TexteDicte) == cle);
+            // On rapproche donc toujours sur le texte, mais avec tolérance :
+            // la clé exacte d'abord, sinon la dictée dont les mots
+            // correspondent (à une marque de pluriel ou de féminin près, voir
+            // `Correspondance`). Aucune ne correspond : c'est une autre
+            // dictée, on en ouvre une nouvelle — on n'écrase rien.
+            var idExistante = DicteeARattacher(
+                candidates.Select(c => (c.Id, (string?)c.TexteDicte)).ToList(), texteDicte);
 
-            var dictee = existante is null
+            var dictee = idExistante is null
                 ? null
-                : await _context.Dictees.FirstOrDefaultAsync(d => d.Id == existante.Id, ct);
+                : await _context.Dictees.FirstOrDefaultAsync(d => d.Id == idExistante, ct);
 
             var maintenant = DateTime.UtcNow;
 
@@ -325,6 +322,77 @@ namespace SchoolWebApp.Dal.Repositories
         private static bool Ressemblent(HashSet<string> a, HashSet<string> b) =>
             a.Count > 0 && b.Count > 0
             && a.Count(b.Contains) * 2 >= Math.Min(a.Count, b.Count);
+
+        /// <summary>
+        /// LA DICTÉE EN ATTENTE À LAQUELLE RATTACHER UNE CORRECTION — ou null :
+        /// aucune ne correspond, c'est une autre dictée (22/11/2026).
+        ///
+        /// La clé exacte d'abord ; sinon la meilleure <see cref="Correspondance"/>,
+        /// la plus récente à égalité. JAMAIS « la seule en attente » par défaut :
+        /// c'est ce qui a réécrit la dictée « chat. » de la veille avec la copie
+        /// d'une dictée faite le lendemain (#58, commentaire 34).
+        /// </summary>
+        internal static int? DicteeARattacher(
+            IReadOnlyList<(int Id, string? TexteDicte)> enAttente, string? texteDicte) =>
+            enAttente
+                .Select(c => (c.Id, Score: Correspondance(c.TexteDicte, texteDicte)))
+                .Where(c => c.Score is not null)
+                .OrderByDescending(c => c.Score)
+                .ThenByDescending(c => c.Id)
+                .Select(c => (int?)c.Id)
+                .FirstOrDefault();
+
+        /// <summary>
+        /// À quel point le texte d'une dictée archivée est CELUI qu'on corrige —
+        /// null s'il ne l'est pas.
+        ///
+        /// DEUX BORNES, ET IL EN FAUT DEUX :
+        ///   - la moitié des mots du plus court se retrouve dans l'autre : le
+        ///     modèle régénère le texte (« planté » pour « plantés »), et une
+        ///     dictée archivée au départ de l'élève peut ne porter que le dernier
+        ///     passage dicté ;
+        ///   - un quart au moins des mots du plus long : sans elle, la dictée
+        ///     « chat. » correspondait à toute dictée de mots contenant
+        ///     « chat » — un mot commun sur un, c'est « la moitié du plus court ».
+        ///
+        /// Les mots sont comparés à leur racine (pluriel et e final retirés) :
+        /// « chat » et « chats », « planté » et « plantés » sont le même mot.
+        /// </summary>
+        internal static double? Correspondance(string? archive, string? texteDicte)
+        {
+            if (string.IsNullOrWhiteSpace(archive) || string.IsNullOrWhiteSpace(texteDicte)) return null;
+
+            // Mot pour mot : c'est elle, sans discussion.
+            if (CleDictee(archive) == CleDictee(texteDicte)) return 2.0;
+
+            var a = Racines(archive);
+            var b = Racines(texteDicte);
+            if (a.Count == 0 || b.Count == 0) return null;
+
+            var communs = a.Count(b.Contains);
+
+            if (communs * 2 < Math.Min(a.Count, b.Count)) return null;
+            if (communs * 4 < Math.Max(a.Count, b.Count)) return null;
+
+            return (double)communs / Math.Max(a.Count, b.Count);
+        }
+
+        /// <summary>Les mots d'un texte, ramenés à leur racine — voir <see cref="Racine"/>.</summary>
+        private static HashSet<string> Racines(string texte) =>
+            Mots(texte).Select(Racine).ToHashSet();
+
+        /// <summary>
+        /// Le mot sans sa marque de pluriel ni son e final : « plantés » →
+        /// « plant », « chats » → « chat ». Les mots de trois lettres ou moins
+        /// restent tels quels (« riz », « sac », « les »).
+        /// </summary>
+        private static string Racine(string mot)
+        {
+            var racine = mot;
+            if (racine.Length > 3 && (racine.EndsWith('s') || racine.EndsWith('x'))) racine = racine[..^1];
+            if (racine.Length > 3 && racine.EndsWith('e')) racine = racine[..^1];
+            return racine;
+        }
 
         /// <summary>
         /// La copie rendue au clavier : l'écran la marque au moment du rendu,
@@ -605,8 +673,17 @@ namespace SchoolWebApp.Dal.Repositories
 
             // Archivée en attente — le plus souvent au départ de l'élève : elle
             // passe corrigée, et perd la remarque qui disait le contraire.
-            var existante = siennes.FirstOrDefault(d =>
-                d.Etat == EtatDictee.EnAttente && Ressemblent(Mots(d.TexteDicte), attendus));
+            //
+            // MÊME RAPPROCHEMENT QUE `AjouterAsync` (22/11/2026) : « un mot en
+            // commun avec la plus courte » faisait passer « corrigée » la
+            // dictée « chat. » de la veille dès qu'une dictée de mots
+            // contenant « chat » était corrigée aujourd'hui.
+            var idExistante = DicteeARattacher(
+                siennes.Where(d => d.Etat == EtatDictee.EnAttente)
+                    .Select(d => (d.Id, (string?)d.TexteDicte)).ToList(),
+                texte);
+
+            var existante = siennes.FirstOrDefault(d => d.Id == idExistante);
 
             var dictee = existante;
 
