@@ -849,9 +849,13 @@ namespace SchoolWebApp.Api.Builders.impl
                 // porte sur les volets »), qui était faux. Voir `EcartsDictee`.
                 var ecarts = EcartsDictee.Marqueur(enAttente.TexteDicte, enAttente.Copie);
 
-                // Sans numéros (copie trop loin du texte), le bilan mot à mot — signalement #83.
+                // SANS NUMÉRO AU TABLEAU, PAS D'« ERREUR NUMÉRO 1 » — retest KO #58 du 22/11/2026 : voir RappelDictee.
+                // Puis, sans numéros (copie trop loin du texte), le bilan mot à mot — signalement #83.
                 var numeros = ecarts is null
-                    ? (EcartsDictee.BilanSansNumeros(enAttente.TexteDicte, enAttente.Copie) is { } bilan
+                    ? (RappelDictee.TableauSansNumeros(enAttente.TexteDicte, enAttente.Copie)
+                        ? "\n" + RappelDictee.SansNumeros
+                        : string.Empty)
+                      + (EcartsDictee.BilanSansNumeros(enAttente.TexteDicte, enAttente.Copie) is { } bilan
                         ? "\n" + bilan
                         : string.Empty)
                     : "\n" + ecarts + "\n[Ces numéros font foi, même contre ce que tu as pu écrire "
@@ -868,13 +872,17 @@ namespace SchoolWebApp.Api.Builders.impl
                 var rappel = $"[Une dictée attend sa correction depuis le {enAttente.DateCreation:dd/MM} "
                     + $"(n° {enAttente.Id}) : tu COMMENCES la séance par elle, avant toute autre "
                     + "chose — voir « UNE DICTÉE EN ATTENTE SE CORRIGE D'ABORD ». L'application la "
-                    + "remet ELLE-MÊME au tableau à l'instant, avec ses numéros : n'écris pas de "
+                    + "remet ELLE-MÊME au tableau à l'instant"
+                    + (ecarts is null ? "" : ", avec ses numéros")
+                    + " : n'écris pas de "
                     + "repère [DICTEE_AU_TABLEAU], ne dis pas « je te la remets ». "
                     + "S'il ne veut pas la corriger — ou s'il a DÉJÀ demandé plus haut à "
                     + "l'abandonner : dans ce cas ne la lui repropose pas —, écris "
                     + $"[DICTEE_SUPPRIMEE]{enAttente.Id}[/DICTEE_SUPPRIMEE] et passe à autre chose.\n"
                     + "Texte dicté :\n" + enAttente.TexteDicte + "\n"
-                    + "Sa copie :\n" + enAttente.Copie + "]" + numeros;
+                    + "Sa copie :\n" + enAttente.Copie + "]" + numeros
+                    // LA DATE, CALCULÉE — retest KO #58 du 22/11/2026 (« ta dictée d'avant-hier » le jour même).
+                    + "\n" + RappelDictee.FaitDeDate(enAttente.DateCreation, DateTime.UtcNow);
 
                 // LES LETTRES MUETTES DÈS L'ACCUEIL — retest KO #58 d'Adam, le 22/11/2026 : le fait des lettres muettes
                 // partait au tour de la copie et pendant la correction ouverte, jamais à la REPRISE d'une dictée en
@@ -885,6 +893,14 @@ namespace SchoolWebApp.Api.Builders.impl
 
                 // ET LES MOTS EN CLAIR — signalement #61 : voir VoixEnClair.
                 rappel += "\n" + Services.Voix.VoixEnClair.Consigne;
+
+                // TOUTE LETTRE FINALE MUETTE DES MOTS DICTÉS, même sans mot en face dans la copie — retest KO #58 du
+                // 22/11/2026 (« riz » : « il faut trois sons : r, i, z »). En dernier : c'est ce qu'il lit juste avant
+                // de parler.
+                var finsMuettes = francais
+                    ? LettresMuettes.FaitDesMotsDictes(enAttente.TexteDicte, enAttente.Copie)
+                    : null;
+                if (finsMuettes is not null) rappel += "\n" + finsMuettes;
 
                 return (rappel, enAttente.Id);
             }
@@ -2351,15 +2367,15 @@ namespace SchoolWebApp.Api.Builders.impl
         {
             // Sans numéros (copie trop loin du texte), le bilan mot à mot — signalement #83.
             var ecarts = EcartsDictee.Marqueur(dicte, copie) ?? EcartsDictee.BilanSansNumeros(dicte, copie);
-            var muettes = francais ? LettresMuettes.Fait(dicte, copie) : null;
 
-            return (ecarts, muettes) switch
-            {
-                (null, null) => null,
-                (_, null) => ecarts,
-                (null, _) => muettes,
-                _ => ecarts + "\n\n" + muettes,
-            };
+            // Retest KO #58 du 22/11/2026 : un tableau sans numéro le dit (voir RappelDictee.SansNumeros), et toute
+            // lettre finale muette des mots dictés part, même sans mot en face dans la copie (« riz »).
+            var sansNumeros = RappelDictee.TableauSansNumeros(dicte, copie) ? RappelDictee.SansNumeros : null;
+            var muettes = francais ? LettresMuettes.Fait(dicte, copie) : null;
+            var finsMuettes = francais ? LettresMuettes.FaitDesMotsDictes(dicte, copie) : null;
+
+            var faits = new[] { ecarts, sansNumeros, muettes, finsMuettes }.OfType<string>().ToList();
+            return faits.Count == 0 ? null : string.Join("\n\n", faits);
         }
 
         private const string AgentFrancais = "agent-francais";

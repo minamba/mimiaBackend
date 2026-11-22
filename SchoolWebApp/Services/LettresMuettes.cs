@@ -168,6 +168,9 @@ namespace SchoolWebApp.Api.Services
             ["sang"] = "sanguin", ["vent"] = "venteux",
             ["gourmand"] = "gourmande", ["mont"] = "montagne", ["muet"] = "muette", ["sot"] = "sotte",
             ["idiot"] = "idiote",
+            // retest KO #58 du 22/11/2026 (« riz ») — la lettre s'y entend avec son propre son
+            ["riz"] = "rizière", ["début"] = "débuter", ["bruit"] = "bruiter", ["abricot"] = "abricotier",
+            ["deux"] = "deuxième", ["vingt"] = "vingtaine", ["cent"] = "centaine",
         };
 
         private static bool EstVoyelle(char c) => Voyelles.Contains(c);
@@ -285,6 +288,89 @@ namespace SchoolWebApp.Api.Services
                 + "d'écouter la fin du mot ni s'il l'entend, et ne découpe pas le mot pour faire sonner cette lettre : ce "
                 + "serait lui apprendre une fausse prononciation. DIS-LUI toi-même qu'elle ne s'entend pas, qu'elle se retient en regardant "
                 + "bien le mot, ou qu'elle se trouve grâce à un mot de la même famille où on l'entend, quand il y en a un.]";
+        }
+
+        /// <summary>
+        /// LA RÈGLE VAUT POUR TOUS LES MOTS DICTÉS, PAS SEULEMENT POUR CEUX QUE LA COPIE PERMET DE COMPARER —
+        /// retest KO #58 d'Adam, le 22/11/2026. Dictée « lit, sac, robe, vélo, moto, riz, nid » reprise à la séance
+        /// suivante, avec une copie où « riz » n'avait aucun mot en face : <see cref="Fait"/> ne trouvait donc aucun
+        /// écart, rien ne partait, et le professeur a expliqué seul « Pour écrire « riz », il faut trois sons : « r »,
+        /// « i », « z » », puis « à la fin, on entend un petit « z », comme dans « zoo » ». Même fausse règle que
+        /// « cha-t » : une lettre muette présentée comme un son.
+        ///
+        /// Ici le code ne regarde que le TEXTE DICTÉ : chaque mot qui finit par une consonne muette (même prudence que
+        /// <see cref="FinMuette"/>, et jamais un « e ») et que l'élève n'a pas écrit tel quel — c'est de ceux-là que la
+        /// correction va parler. Les mots déjà décrits par <see cref="Fait"/> (copie comparable) n'y sont pas repris.
+        /// </summary>
+        public static IReadOnlyList<(string Mot, string Lettres)> FinsMuettesDictees(string? dicte, string? copie)
+        {
+            if (string.IsNullOrWhiteSpace(dicte)) return Array.Empty<(string, string)>();
+
+            var ecrits = MotsDuTexte(copie).ToHashSet(StringComparer.Ordinal);
+            var dejaDits = Ecarts(dicte, copie).Select(e => e.Dicte).ToHashSet(StringComparer.Ordinal);
+
+            return MotsDuTexte(dicte)
+                .Where(m => !ecrits.Contains(m) && !dejaDits.Contains(m) && !HomographesEnEnt.Contains(m))
+                .Select(m => (Mot: m, Lettres: FinConsonneMuette(m)))
+                .Where(p => p.Lettres.Length > 0)
+                .DistinctBy(p => p.Mot)
+                .Take(12)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Le fait des lettres finales muettes des mots dictés (voir <see cref="FinsMuettesDictees"/>), ou null s'il
+        /// n'y en a aucune. Français seulement, comme <see cref="Fait"/>. Sans crochet fermant avant la fin.
+        /// </summary>
+        public static string? FaitDesMotsDictes(string? dicte, string? copie)
+        {
+            var mots = FinsMuettesDictees(dicte, copie);
+            if (mots.Count == 0) return null;
+
+            var lignes = new StringBuilder();
+            foreach (var (mot, lettres) in mots)
+            {
+                lignes.Append("\n- « ").Append(mot).Append(" » : ")
+                    .Append(lettres.Length == 1
+                        ? $"la lettre « {lettres} » de la fin est MUETTE."
+                        : $"les lettres « {lettres} » de la fin sont MUETTES.");
+
+                var aide = Aide(mot, lettres);
+                if (aide is not null) lignes.Append(' ').Append(aide);
+            }
+
+            return "[Vérifié par l'application — LETTRES FINALES MUETTES dans les mots dictés. Elles ne se prononcent "
+                + "pas : on ne les entend JAMAIS, quel que soit le mot."
+                + lignes
+                + "\nQuand tu parles de l'un de ces mots, dis que cette lettre ne s'entend pas et qu'elle se retient en "
+                + "regardant bien le mot, ou grâce au mot de la même famille quand il est donné ici. Ne la présente "
+                + "JAMAIS comme un son : ne la compte pas parmi les sons du mot, ne dis pas qu'on l'entend à la fin, ne "
+                + "la compare pas à un mot où cette lettre se prononce, ne découpe pas le mot pour la faire sonner.]";
+        }
+
+        /// <summary>La fin muette d'un mot, seulement si ce sont des CONSONNES (« riz » → z, « temps » → ps).</summary>
+        private static string FinConsonneMuette(string mot)
+        {
+            // « mangent » : c'est « nt » qui se tait, pas seulement le « t ».
+            if (mot.Length >= 5 && mot.EndsWith("ent", StringComparison.Ordinal) && !PasUnVerbeEnEnt(mot)) return "nt";
+
+            var fin = FinMuette(mot);
+            return fin.Length > 0 && fin.All(c => ConsonnesMuettes.Contains(c)) ? fin : string.Empty;
+        }
+
+        /// <summary>
+        /// Les mots d'un texte, en minuscules, sans ponctuation ; « l'arbre » donne « arbre ». Un mot composé
+        /// (« week-end ») reste entier, et <see cref="FinMuette"/> le refuse.
+        /// </summary>
+        private static IEnumerable<string> MotsDuTexte(string? texte)
+        {
+            if (string.IsNullOrWhiteSpace(texte)) yield break;
+
+            foreach (System.Text.RegularExpressions.Match m in
+                     System.Text.RegularExpressions.Regex.Matches(texte, @"[\p{L}]+(?:-[\p{L}]+)*"))
+            {
+                yield return m.Value.ToLowerInvariant();
+            }
         }
 
         private static string Lettres(string lettres) =>
