@@ -504,8 +504,17 @@ namespace SchoolWebApp.Api.Services
         /// parle de lettre muette que sur la foi de l'application. Ajoutée EN DERNIER aux faits d'une correction de
         /// dictée en français, juste avant qu'il parle.
         /// </summary>
+        ///
+        /// BOUT EN BOUT v5 (39ed629) : la phrase seule ne tenait pas quand l'élève DEMANDE (« Et Laurent et David, on
+        /// l'entend ? » → « le d de David est muet », 2 séances sur 3). D'où la conduite à tenir pour un mot hors des
+        /// faits : ne pas trancher, et le rappel que bien des dernières lettres s'entendent (exemples volontairement
+        /// différents des mots du bout en bout).
         public const string Consigne =
-            "[Lettres muettes : ne dis qu'une lettre est muette que si l'application te l'indique ; sinon, n'en parle pas.]";
+            "[Lettres muettes : ne dis qu'une lettre est muette que si l'application te l'indique ; sinon, n'en parle pas. "
+            + "Beaucoup de dernières lettres s'entendent, surtout dans les prénoms (« Agnès », « Félix »). Si l'élève te "
+            + "demande si la dernière lettre d'un autre mot s'entend ou est muette (un prénom, par exemple), ne tranche "
+            + "pas : ne dis ni qu'elle est muette ni qu'on l'entend ; dis-lui que ce mot s'écrit comme ça et qu'il se "
+            + "retient en le regardant bien.]";
 
         /// <summary>
         /// Le fait des lettres finales muettes des mots dictés (voir <see cref="FinsMuettesDictees"/>), ou null s'il
