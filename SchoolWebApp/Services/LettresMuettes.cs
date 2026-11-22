@@ -482,6 +482,67 @@ namespace SchoolWebApp.Api.Services
             return string.IsNullOrEmpty(lettres) || !LiaisonPossible(m) ? lettres : null;
         }
 
+        /// <summary>
+        /// LA LIAISON ENTENDUE, DITE PAR LE CODE — bout en bout v6 (5bdfd80) : sans fait sur « deux » (« Deux amis »
+        /// / « Deu zamis »), le professeur a dit seul « il manque un x, cette lettre ne se prononce pas », puis
+        /// « ce z, c'est le s de amis qui se fait entendre ». Deux faussetés. Le fait ne part que si la COPIE
+        /// montre la liaison : le mot suivant écrit avec le son de liaison collé devant (« zamis », « tenfant »),
+        /// ou les deux mots soudés (« deuzamis »). Son de liaison : « z » pour s, x, z ; « t » pour t, d. Rien
+        /// d'autre (« long », « sang » : pas de fait).
+        /// </summary>
+        public static string? FaitDesLiaisons(string? dicte, string? copie)
+        {
+            if (string.IsNullOrWhiteSpace(dicte) || string.IsNullOrWhiteSpace(copie)) return null;
+
+            var ecrits = MotsDuTexte(copie).ToList();
+            var lignes = new List<string>();
+            var vus = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var m in MotsLus(dicte))
+            {
+                var lettres = LettresDuMot(m);
+                if (string.IsNullOrEmpty(lettres) || m.Suivant is null || !LiaisonPossible(m)) continue;
+
+                var son = lettres[^1] switch { 's' or 'x' or 'z' => "z", 't' or 'd' => "t", _ => null };
+                if (son is null || !vus.Add($"{m.Mot} {m.Suivant}")) continue;
+
+                // « zamis » / « tenfan » (le son, puis le mot suivant ou ce qui lui ressemble), ou « deuzamis » (soudé,
+                // même début que le mot dicté).
+                var colle = son + m.Suivant;
+                var ecrit = ecrits.FirstOrDefault(e => e == colle || SansAccent(e) == SansAccent(colle))
+                    // à peu près seulement pour un mot suivant d'au moins 4 lettres : « te » ne passe pas pour « t-et »
+                    ?? ecrits.FirstOrDefault(e => m.Suivant.Length >= 4 && e.Length > 1
+                                                  && e.StartsWith(son, StringComparison.Ordinal) && Ressemble(m.Suivant, e[1..]))
+                    ?? ecrits.FirstOrDefault(e => e.Length > colle.Length && e.EndsWith(colle, StringComparison.Ordinal)
+                                                  && e[0] == m.Mot[0]);
+                if (ecrit is null) continue;
+
+                var derniere = lettres[^1];
+                var ligne = $"- « {m.Mot} {m.Suivant} » : il a écrit « {ecrit} ». Le « {son} » qu'il a entendu est une "
+                    + $"LIAISON : c'est la dernière lettre de « {m.Mot} », le « {derniere} », qui se lie au mot suivant "
+                    + $"(on dit « {m.Mot[..^lettres.Length]}-{son}-{m.Suivant} »). "
+                    + $"Ici, elle S'ENTEND : ne dis pas qu'elle est muette. À l'écrit, « {m.Suivant} » ne prend pas de "
+                    + $"« {son} » au début";
+                ligne += ecrits.Contains(m.Mot)
+                    ? "."
+                    : $", et « {m.Mot} » s'écrit avec « {lettres} » à la fin.";
+                lignes.Add(ligne);
+            }
+
+            if (lignes.Count == 0) return null;
+
+            return "[Vérifié par l'application — LIAISON entendue dans sa copie. Ce son ne vient PAS du mot suivant : "
+                + "il vient de la dernière lettre du mot d'avant, qui se lie à lui.\n"
+                + string.Join("\n", lignes.Take(6))
+                + "\nDis-le-lui ainsi : il a bien entendu un son, c'est la liaison ; elle s'écrit à la fin du premier mot.]";
+        }
+
+        /// <summary>« zà » → « za » : un enfant n'écrit pas toujours l'accent du petit mot qu'il colle.</summary>
+        private static string SansAccent(string mot) =>
+            new(mot.Normalize(NormalizationForm.FormD)
+                .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
+                            != System.Globalization.UnicodeCategory.NonSpacingMark)
+                .ToArray());
+
         /// <summary>Les lettres finales muettes d'un mot dicté, sans regarder le mot suivant.</summary>
         private static string? LettresDuMot(MotLu m)
         {

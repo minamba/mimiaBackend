@@ -904,6 +904,10 @@ namespace SchoolWebApp.Api.Builders.impl
                     : null;
                 if (finsMuettes is not null) rappel += "\n" + finsMuettes;
 
+                // #58 v6 : la liaison entendue (« deu zamis ») : d'où vient ce son, dit par le code.
+                var liaisons = francais ? LettresMuettes.FaitDesLiaisons(enAttente.TexteDicte, enAttente.Copie) : null;
+                if (liaisons is not null) rappel += "\n" + liaisons;
+
                 // #58 v5 : hors de ces faits, le professeur ne parle d'aucune lettre muette (« Inès », « David »).
                 if (francais) rappel += "\n" + LettresMuettes.Consigne;
 
@@ -2378,8 +2382,9 @@ namespace SchoolWebApp.Api.Builders.impl
             var sansNumeros = RappelDictee.TableauSansNumeros(dicte, copie) ? RappelDictee.SansNumeros : null;
             var muettes = francais ? LettresMuettes.Fait(dicte, copie) : null;
             var finsMuettes = francais ? LettresMuettes.FaitDesMotsDictes(dicte, copie) : null;
+            var liaisons = francais ? LettresMuettes.FaitDesLiaisons(dicte, copie) : null;
 
-            var faits = new[] { ecarts, sansNumeros, muettes, finsMuettes }.OfType<string>().ToList();
+            var faits = new[] { ecarts, sansNumeros, muettes, finsMuettes, liaisons }.OfType<string>().ToList();
 
             // #58 v5 : en dernier, la consigne générique — hors de ces faits, aucune lettre n'est dite muette.
             if (faits.Count > 0 && francais) faits.Add(LettresMuettes.Consigne);
