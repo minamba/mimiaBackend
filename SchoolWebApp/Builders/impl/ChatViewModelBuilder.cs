@@ -869,7 +869,9 @@ namespace SchoolWebApp.Api.Builders.impl
                 // d'écrire le repère ; il a annoncé « on reprend ta dictée » et
                 // posé sa question devant un tableau vide. Une garantie d'usage
                 // ne se demande pas : voir `tableauRepris`, qui se sert de l'Id.
-                var rappel = $"[Une dictée attend sa correction depuis le {enAttente.DateCreation:dd/MM} "
+                // En HEURE DE FRANCE (retour d'Omar sur #58 v3) : une dictée faite à 00 h 30 le 23 est stockée
+                // 23 h 30 le 22 en UTC, et le rappel aurait dit « depuis le 22/11 » à côté de « faite le 23/11 ».
+                var rappel = $"[Une dictée attend sa correction depuis le {HeureFrance.Locale(enAttente.DateCreation):dd/MM} "
                     + $"(n° {enAttente.Id}) : tu COMMENCES la séance par elle, avant toute autre "
                     + "chose — voir « UNE DICTÉE EN ATTENTE SE CORRIGE D'ABORD ». L'application la "
                     + "remet ELLE-MÊME au tableau à l'instant"
