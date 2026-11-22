@@ -318,42 +318,79 @@ namespace SchoolWebApp.Dal.Repositories
             !string.IsNullOrEmpty(contenu)
             && Suppression().Matches(contenu).Any(m => !m.Groups["corps"].Value.Any(char.IsDigit));
 
-        /// <summary>Deux textes de dictée assez proches pour être la même.</summary>
-        private static bool Ressemblent(HashSet<string> a, HashSet<string> b) =>
-            a.Count > 0 && b.Count > 0
-            && a.Count(b.Contains) * 2 >= Math.Min(a.Count, b.Count);
-
         /// <summary>
         /// LA DICTÉE EN ATTENTE À LAQUELLE RATTACHER UNE CORRECTION — ou null :
         /// aucune ne correspond, c'est une autre dictée (22/11/2026).
         ///
-        /// La clé exacte d'abord ; sinon la meilleure <see cref="Correspondance"/>,
-        /// la plus récente à égalité. JAMAIS « la seule en attente » par défaut :
-        /// c'est ce qui a réécrit la dictée « chat. » de la veille avec la copie
-        /// d'une dictée faite le lendemain (#58, commentaire 34).
+        /// La clé exacte d'abord (la plus récente à égalité) ; sinon, s'il n'y
+        /// en a qu'une, la <see cref="Correspondance"/>. JAMAIS « la seule en
+        /// attente » par défaut : c'est ce qui a réécrit la dictée « chat. » de
+        /// la veille avec la copie d'une dictée faite le lendemain (#58,
+        /// commentaire 34).
+        ///
+        /// PLUSIEURS EN ATTENTE : LA CLÉ EXACTE SEULEMENT (v2, contrôle d'Omar
+        /// du 22/11/2026) — c'était la règle du master, et elle reste : entre
+        /// deux dictées en attente, un rapprochement approché peut choisir la
+        /// mauvaise. Aucune clé exacte : une nouvelle dictée, rien n'est écrasé.
         /// </summary>
         internal static int? DicteeARattacher(
-            IReadOnlyList<(int Id, string? TexteDicte)> enAttente, string? texteDicte) =>
-            enAttente
-                .Select(c => (c.Id, Score: Correspondance(c.TexteDicte, texteDicte)))
-                .Where(c => c.Score is not null)
-                .OrderByDescending(c => c.Score)
-                .ThenByDescending(c => c.Id)
+            IReadOnlyList<(int Id, string? TexteDicte)> enAttente, string? texteDicte)
+        {
+            var exacte = CleDictee(texteDicte);
+            if (exacte.Length == 0) return null;
+
+            var memeTexte = enAttente
+                .Where(c => CleDictee(c.TexteDicte) == exacte)
                 .Select(c => (int?)c.Id)
-                .FirstOrDefault();
+                .Max();
+
+            if (memeTexte is not null || enAttente.Count != 1) return memeTexte;
+
+            return Correspondance(enAttente[0].TexteDicte, texteDicte) is null ? null : enAttente[0].Id;
+        }
+
+        /// <summary>
+        /// Les dictées en attente qui sont CELLE dont on parle — pour la
+        /// supprimer ou autoriser son archivage. Même règle que
+        /// <see cref="DicteeARattacher"/> : la clé exacte ; sinon, s'il n'y en
+        /// a qu'une, la <see cref="Correspondance"/> corrigée. Avant le
+        /// 22/11/2026, l'ancienne ressemblance (« la moitié du plus court »)
+        /// faisait supprimer la dictée « chat. » avec une dictée de mots qui
+        /// contenait « chat ».
+        /// </summary>
+        internal static List<int> DicteesCorrespondantes(
+            IReadOnlyList<(int Id, string? TexteDicte)> enAttente, string? texteDicte)
+        {
+            var exacte = CleDictee(texteDicte);
+            if (exacte.Length == 0) return [];
+
+            var memeTexte = enAttente.Where(c => CleDictee(c.TexteDicte) == exacte).Select(c => c.Id).ToList();
+            if (memeTexte.Count > 0 || enAttente.Count != 1) return memeTexte;
+
+            return Correspondance(enAttente[0].TexteDicte, texteDicte) is null ? [] : [enAttente[0].Id];
+        }
 
         /// <summary>
         /// À quel point le texte d'une dictée archivée est CELUI qu'on corrige —
         /// null s'il ne l'est pas.
         ///
-        /// DEUX BORNES, ET IL EN FAUT DEUX :
-        ///   - la moitié des mots du plus court se retrouve dans l'autre : le
-        ///     modèle régénère le texte (« planté » pour « plantés »), et une
-        ///     dictée archivée au départ de l'élève peut ne porter que le dernier
+        /// SEULS LES MOTS PLEINS COMPTENT (v2, contrôle d'Omar du 22/11/2026) :
+        /// « le », « est », « dans » sont dans toutes les phrases. Les compter
+        /// faisait correspondre « Le petit chat est dans le jardin. » et « Le
+        /// petit chien est dans la cour. ». Liste <see cref="MotsOutils"/>, la
+        /// même que celle de l'écran (`ligneDeCopie.js`).
+        ///
+        /// TROIS BORNES, ET IL EN FAUT TROIS :
+        ///   - DEUX mots pleins communs au moins : un seul ne dit pas que c'est
+        ///     le même texte (« chat. » contre une dictée de mots qui contient
+        ///     « chat ») ;
+        ///   - PLUS de la moitié des mots pleins du plus court : le modèle
+        ///     régénère le texte (« planté » pour « plantés »), et une dictée
+        ///     archivée au départ de l'élève peut ne porter que le dernier
         ///     passage dicté ;
-        ///   - un quart au moins des mots du plus long : sans elle, la dictée
-        ///     « chat. » correspondait à toute dictée de mots contenant
-        ///     « chat » — un mot commun sur un, c'est « la moitié du plus court ».
+        ///   - un quart au moins des mots pleins du plus long.
+        /// Exception : les mêmes mots pleins des deux côtés (« chat. » et
+        /// « chats. ») — c'est le même texte, même s'il n'a qu'un mot.
         ///
         /// Les mots sont comparés à leur racine (pluriel et e final retirés) :
         /// « chat » et « chats », « planté » et « plantés » sont le même mot.
@@ -369,17 +406,39 @@ namespace SchoolWebApp.Dal.Repositories
             var b = Racines(texteDicte);
             if (a.Count == 0 || b.Count == 0) return null;
 
+            if (a.SetEquals(b)) return 1.0;
+
             var communs = a.Count(b.Contains);
 
-            if (communs * 2 < Math.Min(a.Count, b.Count)) return null;
+            if (communs < 2) return null;
+            if (communs * 2 <= Math.Min(a.Count, b.Count)) return null;
             if (communs * 4 < Math.Max(a.Count, b.Count)) return null;
 
             return (double)communs / Math.Max(a.Count, b.Count);
         }
 
-        /// <summary>Les mots d'un texte, ramenés à leur racine — voir <see cref="Racine"/>.</summary>
+        /// <summary>
+        /// Les mots qui ne disent rien du texte : ils sont dans toutes les
+        /// phrases. Même liste que `MOTS_OUTILS` de l'écran
+        /// (`src/lib/storage/ligneDeCopie.js`), écritures de CP comprises.
+        /// </summary>
+        internal static readonly HashSet<string> MotsOutils =
+        [
+            "le", "la", "les", "l", "un", "une", "des", "de", "du", "d", "au", "aux",
+            "et", "ou", "a", "en", "dans", "sur", "sous", "pour", "par", "avec", "sans",
+            "je", "j", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles",
+            "me", "m", "te", "t", "se", "s", "ne", "n", "pas", "plus", "que", "qu", "qui",
+            "ce", "c", "cette", "ces", "mon", "ma", "mes", "ton", "ta", "tes", "son", "sa", "ses",
+            "est", "es", "suis", "sont", "y",
+            "o", "lo", "e",
+        ];
+
+        /// <summary>
+        /// Les mots PLEINS d'un texte, ramenés à leur racine — voir
+        /// <see cref="Racine"/> et <see cref="MotsOutils"/>.
+        /// </summary>
         private static HashSet<string> Racines(string texte) =>
-            Mots(texte).Select(Racine).ToHashSet();
+            Mots(texte).Where(m => !MotsOutils.Contains(m)).Select(Racine).ToHashSet();
 
         /// <summary>
         /// Le mot sans sa marque de pluriel ni son e final : « plantés » →
@@ -498,18 +557,20 @@ namespace SchoolWebApp.Dal.Repositories
 
             if (matiereId is null) return false;
 
-            var attendus = Mots(texteDicte);
-            if (attendus.Count == 0) return false;
+            if (Mots(texteDicte).Count == 0) return false;
 
             var enAttente = await _context.Dictees
                 .AsNoTracking()
                 .Where(d => d.EleveId == eleveId
                             && d.MatiereId == matiereId
                             && d.Etat == EtatDictee.EnAttente)
-                .Select(d => d.TexteDicte)
+                .Select(d => new { d.Id, d.TexteDicte })
                 .ToListAsync(ct);
 
-            return enAttente.Any(texte => Ressemblent(Mots(texte), attendus));
+            // Même règle que le rattachement (`DicteesCorrespondantes`) : ce
+            // qu'on autorise ici, `AjouterAsync` doit pouvoir le rattacher.
+            return DicteesCorrespondantes(
+                enAttente.Select(d => (d.Id, (string?)d.TexteDicte)).ToList(), texteDicte).Count > 0;
         }
 
         public async Task<int> SupprimerAsync(
@@ -553,15 +614,20 @@ namespace SchoolWebApp.Dal.Repositories
 
                 if (texte is null) return 0;
 
-                var attendus = Mots(texte);
-
                 var enAttente = await _context.Dictees
                     .Where(d => d.EleveId == eleveId
                                 && d.MatiereId == conversation.MatiereId
                                 && d.Etat == EtatDictee.EnAttente)
                     .ToListAsync(ct);
 
-                cibles = enAttente.Where(d => Ressemblent(Mots(d.TexteDicte), attendus)).ToList();
+                // Même règle que le rattachement (22/11/2026) : l'ancienne
+                // ressemblance supprimait aussi la dictée « chat. » de la veille
+                // quand l'élève ne voulait plus d'une dictée de mots qui
+                // contenait « chat ».
+                var ids = DicteesCorrespondantes(
+                    enAttente.Select(d => (d.Id, (string?)d.TexteDicte)).ToList(), texte);
+
+                cibles = enAttente.Where(d => ids.Contains(d.Id)).ToList();
             }
 
             if (cibles.Count == 0) return 0;
@@ -598,7 +664,7 @@ namespace SchoolWebApp.Dal.Repositories
 
         private const string DebutRemarqueSansCorrection = "La séance s'est terminée avant la correction";
 
-        /// <summary>Deux textes de dictée QUASI identiques — plus strict que <see cref="Ressemblent"/>.</summary>
+        /// <summary>Deux textes de dictée QUASI identiques — plus strict que <see cref="Correspondance"/>.</summary>
         private static bool Identiques(HashSet<string> a, HashSet<string> b) =>
             a.Count > 0 && b.Count > 0
             && a.Count(b.Contains) * 10 >= Math.Max(a.Count, b.Count) * 8;
