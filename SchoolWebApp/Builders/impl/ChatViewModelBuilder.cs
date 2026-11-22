@@ -904,6 +904,9 @@ namespace SchoolWebApp.Api.Builders.impl
                     : null;
                 if (finsMuettes is not null) rappel += "\n" + finsMuettes;
 
+                // #58 v5 : hors de ces faits, le professeur ne parle d'aucune lettre muette (« Inès », « David »).
+                if (francais) rappel += "\n" + LettresMuettes.Consigne;
+
                 return (rappel, enAttente.Id);
             }
             catch (Exception ex)
@@ -2377,6 +2380,10 @@ namespace SchoolWebApp.Api.Builders.impl
             var finsMuettes = francais ? LettresMuettes.FaitDesMotsDictes(dicte, copie) : null;
 
             var faits = new[] { ecarts, sansNumeros, muettes, finsMuettes }.OfType<string>().ToList();
+
+            // #58 v5 : en dernier, la consigne générique — hors de ces faits, aucune lettre n'est dite muette.
+            if (faits.Count > 0 && francais) faits.Add(LettresMuettes.Consigne);
+
             return faits.Count == 0 ? null : string.Join("\n\n", faits);
         }
 

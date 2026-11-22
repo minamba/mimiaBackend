@@ -100,18 +100,6 @@ namespace SchoolWebApp.Api.Services
         };
 
         /// <summary>
-        /// LES NOMS PROPRES — retour d'Omar sur #58 v3 : « Inès », « David », « Félix », « Aziz » sortaient « lettre
-        /// MUETTE ». Un mot à MAJUSCULE au milieu d'une phrase dictée est un nom propre : le code n'en dit RIEN (la
-        /// prononciation des noms propres ne suit pas la règle), sauf ceux-ci, dont on est sûr que la fin se tait.
-        /// </summary>
-        private static readonly HashSet<string> NomsPropresMuets = new(StringComparer.Ordinal)
-        {
-            "paris", "louis", "thomas", "nicolas", "denis", "françois", "arnaud", "bernard", "gérard", "richard",
-            "édouard", "renaud", "gaspard", "léonard", "robert", "albert", "gilbert", "hubert", "benoît", "vincent",
-            "laurent", "florent", "clément", "margot", "bordeaux", "calais", "durand", "dupont",
-        };
-
-        /// <summary>
         /// LE « -ENT » N'EST PAS TOUJOURS UN VERBE — retour d'Omar sur #58 (21/11/2026) : la règle « mot de cinq
         /// lettres ou plus en -ent, écrit sans le nt » faisait de « content » écrit « conte » un verbe au pluriel
         /// (« la fin -ent des verbes avec ils ou elles »), alors que le nt de « content » n'est pas muet : on y entend
@@ -294,13 +282,26 @@ namespace SchoolWebApp.Api.Services
             return null;
         }
 
-        /// <summary>Les écarts de lettres muettes de toute la copie, mot à mot, sans doublon.</summary>
-        public static IReadOnlyList<Ecart> Ecarts(string? dicte, string? copie) =>
-            EcartsDictee.MotsMalEcrits(dicte, copie)
+        /// <summary>
+        /// Les écarts de lettres muettes de toute la copie, mot à mot, sans doublon — SEULEMENT pour un mot du
+        /// lexique sûr (#58 v5, voir <see cref="LexiqueMuet"/>) : la lettre en cause doit être l'une de ses lettres
+        /// muettes sûres ; une lettre en trop, la marque du pluriel (« s », « x ») d'un mot connu.
+        /// </summary>
+        public static IReadOnlyList<Ecart> Ecarts(string? dicte, string? copie)
+        {
+            var surs = MotsSurs(dicte);
+            if (surs.Count == 0) return [];
+
+            return EcartsDictee.MotsMalEcrits(dicte, copie)
                 .Select(p => Lire(p.Dicte, p.Copie))
                 .OfType<Ecart>()
+                .Where(e => surs.TryGetValue(e.Dicte, out var sures)
+                    && (e.Sorte == Sorte.EnTrop
+                        ? e.Lettres is "s" or "x"
+                        : sures.Length > 0 && sures.EndsWith(e.Lettres, StringComparison.Ordinal)))
                 .DistinctBy(e => (e.Dicte, e.Copie))
                 .ToList();
+        }
 
         /// <summary>
         /// Le fait du tour pour une correction de dictée en FRANÇAIS, ou null s'il n'y a aucune lettre muette en cause.
@@ -334,141 +335,215 @@ namespace SchoolWebApp.Api.Services
         /// « i », « z » », puis « à la fin, on entend un petit « z », comme dans « zoo » ». Même fausse règle que
         /// « cha-t » : une lettre muette présentée comme un son.
         ///
-        /// Ici le code ne regarde que le TEXTE DICTÉ : chaque mot qui finit par une consonne muette (même prudence que
-        /// <see cref="FinMuette"/>, et jamais un « e ») et que l'élève n'a pas écrit tel quel — c'est de ceux-là que la
-        /// correction va parler. Les mots déjà décrits par <see cref="Fait"/> (copie comparable) n'y sont pas repris.
+        /// Ici le code ne regarde que le TEXTE DICTÉ : chaque mot du <see cref="LexiqueMuet">lexique sûr</see> que
+        /// l'élève n'a pas écrit tel quel — c'est de ceux-là que la correction va parler. Les mots déjà décrits par
+        /// <see cref="Fait"/> (copie comparable) n'y sont pas repris.
         /// </summary>
         public static IReadOnlyList<(string Mot, string Lettres)> FinsMuettesDictees(string? dicte, string? copie) =>
-            FinsDictees(dicte, copie).Select(f => (f.Mot, f.Lettres)).ToList();
+            LireLaDictee(dicte, copie).Select(f => (f.Mot, f.Lettres)).ToList();
 
-        /// <param name="NomPropre">Un nom propre de la liste sûre (« Paris ») : pas d'aide « pluriel ».</param>
-        private sealed record FinDictee(string Mot, string Lettres, bool NomPropre);
+        /// <param name="Ecrit">Ce qu'il a écrit à sa place, s'il lui ressemble ; null s'il n'est pas dans sa copie.</param>
+        private sealed record FinDictee(string Mot, string Lettres, string? Ecrit);
 
-        private static IReadOnlyList<FinDictee> FinsDictees(string? dicte, string? copie) => LireLaDictee(dicte, copie).Muettes;
+        // =====================================================================================================
+        // #58 v5 — UN LEXIQUE SÛR, ET RIEN EN DEHORS (décision du coordinateur, 22/11/2026, même principe que
+        // « des consignes plutôt que des filtres »). Les v3 et v4 partaient de « toute consonne finale est muette »
+        // et retiraient les exceptions par listes (FinPrononcee, NomsPropresMuets, PrononceesAmbigues, MotsOutils) :
+        // chaque tour, de nouveaux cas passaient (prénoms en tête de phrase, « je sens », « tarot », « Alexis »,
+        // « Lucas », « obus »…), et le fait inverse « la dernière lettre SE PRONONCE » inventait des prononciations.
+        // On renverse : le code n'affirme « lettre MUETTE » QUE pour un mot de ce lexique (noms communs, adjectifs
+        // et quelques verbes très courants de l'école primaire, dont la fin se tait sans aucun doute), leurs
+        // pluriels réguliers en -s / -x, et les verbes en -ent juste après « ils » / « elles ». Tout autre mot :
+        // le code ne dit RIEN, ni muet ni prononcé ; la consigne commune dit au professeur de ne pas en parler.
+        // =====================================================================================================
+
+        private static Dictionary<string, string> Lexique(params (string Lettres, string Mots)[] groupes)
+        {
+            var lexique = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (lettres, mots) in groupes)
+            {
+                foreach (var mot in mots.Split(' ', StringSplitOptions.RemoveEmptyEntries)) lexique[mot] = lettres;
+            }
+
+            return lexique;
+        }
 
         /// <summary>
-        /// Les mots de <see cref="FinPrononcee"/> dont la lecture dépend du sens (« os » / « des os », « je vis » /
-        /// « une vis », « six » / « six enfants », « but », « août », « fils ») : jamais annoncés « prononcés ».
+        /// LE LEXIQUE SÛR : le mot (en minuscules) → ses lettres finales muettes. Pas de nom propre, pas de mot
+        /// dont la fin s'entend parfois (« ananas », « fils », « os », « tous », « six », « but », « août », « nord »,
+        /// « vingt » : on entend son t dans « vingt et un »), pas de mot-outil.
         /// </summary>
-        private static readonly HashSet<string> PrononceesAmbigues = new(StringComparer.Ordinal)
-        {
-            "os", "vis", "lis", "six", "dix", "huit", "but", "août", "plus", "tous", "est", "as", "fils", "sus", "ès",
-            "ex", "ut", "gp", "mœurs", "moeurs", "mas", "net", "fat", "cet",
-        };
+        private static readonly Dictionary<string, string> LexiqueMuet = Lexique(
+            ("t", "chat rat lit petit enfant nuit minuit lait toit pot mot bout fruit biscuit sport port fort court "
+                + "plat chocolat abricot escargot robot haricot tricot sabot début bruit goût éléphant chant saut front "
+                + "climat dent vent parent serpent argent moment content méchant gant jouet poulet bonnet robinet "
+                + "muguet perroquet sifflet carnet navet forêt soldat avocat haut vert idiot dort sort part met dit rit "
+                + "voit boit"),
+            ("d", "nid pied grand blond rond lourd chaud froid bord sourd bavard renard canard lézard léopard homard "
+                + "brouillard retard regard tard bond fond marchand gourmand crapaud nœud noeud accord prend vend rend "
+                + "attend entend répond descend"),
+            ("z", "riz nez"),
+            ("s", "souris tapis gros gris bras dos bois jus repas radis colis tas bas gras palais marais mauvais frais "
+                + "épais fois mois pois cours concours secours discours français anglais"),
+            ("x", "prix noix voix croix choix deux faux doux roux jaloux heureux peureux joyeux curieux paresseux vieux "
+                + "chevaux yeux"),
+            ("p", "loup drap camp champ galop sirop coup"),
+            ("g", "long sang rang étang poing coing hareng"),
+            ("gt", "doigt"),
+            ("ts", "puits"),
+            ("ps", "temps corps"),
+            ("ds", "poids"));
 
-        private static (IReadOnlyList<FinDictee> Muettes, IReadOnlyList<(string Mot, char Lettre, bool NomPropre)> Prononcees)
-            LireLaDictee(string? dicte, string? copie)
+        /// <summary>
+        /// Les noms et adjectifs courants dont la fin S'ENTEND (une voyelle, un r, un l…) : seul leur PLURIEL en
+        /// -s / -x a une lettre muette, la marque du pluriel (« robes », « vélos », « bateaux »). Jamais un mot
+        /// dont le singulier + s fait un autre mot qui se prononce (« fil » / « fils »).
+        /// </summary>
+        private static readonly HashSet<string> SingulierQuiSEntend = new(
+            ("vélo moto robe ami amie école table pomme fleur livre maison garçon fille sac lac bol ballon crayon "
+                + "cahier stylo papa maman frère sœur soeur mur porte fenêtre chien lapin cochon mouton poule vache "
+                + "oiseau bateau gâteau chapeau cadeau château jeu feu cheveu chou bijou genou caillou hibou arbre "
+                + "feuille tomate carotte banane poire cerise fraise orange citron train avion voiture copain copine "
+                + "élève maître classe jardin chemin route rue ville image page ligne lettre phrase histoire dessin "
+                + "main tête jambe bouche oreille étoile lune soleil nuage montagne rivière plage poisson rose jaune "
+                + "rouge bleu noir joli jolie belle beau nouveau petite grande chaise poupée balle")
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries),
+            StringComparer.Ordinal);
+
+        /// <summary>
+        /// Les lettres finales muettes d'un mot dicté, lu dans sa phrase, ou null : le code n'en dit rien.
+        /// </summary>
+        private static string? LettresSures(MotLu m)
         {
-            if (string.IsNullOrWhiteSpace(dicte)) return (Array.Empty<FinDictee>(), Array.Empty<(string, char, bool)>());
+            // Nom propre (majuscule au milieu d'une phrase) ou sigle : jamais.
+            if (m.Brut.Count(char.IsUpper) >= 2) return null;
+            if (char.IsUpper(m.Brut[0]) && !m.DebutDePhrase) return null;
+
+            var mot = m.Mot;
+
+            // Juste après « ils » / « elles », un mot en -ent est un verbe : « nt » muet. Sauf si c'est aussi un nom,
+            // un adjectif ou un mot du lexique (« ils content une histoire », « ils président ») : rien.
+            if (m.VerbeAuPlurielSur && mot.Length >= 5 && mot.EndsWith("ent", StringComparison.Ordinal))
+            {
+                return LexiqueMuet.ContainsKey(mot) || SingulierQuiSEntend.Contains(mot) || PasUnVerbeEnEnt(mot)
+                    || HomographesEnEnt.Contains(mot)
+                    ? null
+                    : "nt";
+            }
+
+            if (LexiqueMuet.TryGetValue(mot, out var lettres)) return lettres;
+
+            // Pluriel régulier d'un mot connu : « chats » → ts, « robes » → s, « bateaux » → x.
+            if (mot.Length >= 3 && mot[^1] is 's' or 'x')
+            {
+                var singulier = mot[..^1];
+                if (LexiqueMuet.TryGetValue(singulier, out var duSingulier)) return duSingulier + mot[^1];
+                if (SingulierQuiSEntend.Contains(singulier)) return mot[^1].ToString();
+            }
+
+            // Un mot connu dont la fin s'entend (« robe ») : aucune lettre muette, mais « robes » écrit pour « robe »
+            // a bien un « s » muet en trop.
+            return SingulierQuiSEntend.Contains(mot) ? string.Empty : null;
+        }
+
+        /// <summary>
+        /// Les mots du texte dicté dont la fin muette est SÛRE, avec ses lettres (vide pour un mot connu dont la fin
+        /// s'entend, « robe »). Un mot lu de deux façons dans le même texte (« le content » et « ils content ») n'y
+        /// est pas : dans le doute, rien.
+        /// </summary>
+        private static Dictionary<string, string> MotsSurs(string? dicte)
+        {
+            var lus = new Dictionary<string, string?>(StringComparer.Ordinal);
+            if (string.IsNullOrWhiteSpace(dicte)) return new Dictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (var m in MotsLus(dicte))
+            {
+                var lettres = LettresSures(m);
+                if (!lus.TryGetValue(m.Mot, out var deja)) lus[m.Mot] = lettres;
+                else if (deja != lettres) lus[m.Mot] = null;
+            }
+
+            return lus.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value!, StringComparer.Ordinal);
+        }
+
+        private static IReadOnlyList<FinDictee> LireLaDictee(string? dicte, string? copie)
+        {
+            if (string.IsNullOrWhiteSpace(dicte)) return Array.Empty<FinDictee>();
+
+            var surs = MotsSurs(dicte);
+            if (surs.Count == 0) return Array.Empty<FinDictee>();
 
             var ecrits = MotsDuTexte(copie).ToHashSet(StringComparer.Ordinal);
             var dejaDits = Ecarts(dicte, copie).Select(e => e.Dicte).ToHashSet(StringComparer.Ordinal);
 
-            var fins = new List<FinDictee>();
-            var prononcees = new List<(string Mot, char Lettre, bool NomPropre)>();
-            foreach (var m in MotsLus(dicte))
+            // Ce qu'il a écrit en face de chaque mot dicté (alignement du tableau), seulement s'il lui ressemble :
+            // une copie polluée met « voudrais » en face de « riz », et le citer embrouillerait l'enfant.
+            var enFace = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (d, c) in EcartsDictee.MotsMalEcrits(dicte, copie))
             {
-                if (ecrits.Contains(m.Mot) || dejaDits.Contains(m.Mot) || HomographesEnEnt.Contains(m.Mot)) continue;
-
-                // Mots-outils (« les », « nous », « dans ») et verbes avec « nous » / « vous » (« allons », « chantez ») :
-                // leur fin muette est de la grammaire, pas ce que la correction explique — ils prenaient les 12 places
-                // et recevaient l'aide « marque du pluriel » (harnais v4).
-                if (MotsOutils.Contains(m.Mot) || m.ApresNousVous) continue;
-
-                // Sigle (« TGV », « USA ») : rien.
-                if (m.Brut.Count(char.IsUpper) >= 2) continue;
-
-                var majuscule = char.IsUpper(m.Brut[0]);
-
-                // LA CONSONNE FINALE QUI S'ENTEND, dite aussi — bout en bout v4 : sans fait sur « Inès » (écrit
-                // « Iné »), le modèle a conclu seul « le s d'Inès, on ne l'entend pas », et « pour David, le t est
-                // muet ». Seulement les mots de la liste sûre, jamais ceux dont la lecture dépend du sens.
-                if (FinPrononcee.Contains(m.Mot) && !PrononceesAmbigues.Contains(m.Mot)
-                    && ConsonnesMuettes.Contains(m.Mot[^1]))
-                {
-                    prononcees.Add((m.Mot, m.Mot[^1], majuscule));
-                    continue;
-                }
-
-                // NOM PROPRE (majuscule au milieu d'une phrase) : rien, sauf la liste sûre.
-                var nomPropre = majuscule && (!m.DebutDePhrase || NomsPropresMuets.Contains(m.Mot));
-                if (nomPropre && !NomsPropresMuets.Contains(m.Mot)) continue;
-
-                var lettres = FinConsonneMuette(m.Mot, m.VerbeAuPlurielSur);
-                if (lettres.Length > 0) fins.Add(new FinDictee(m.Mot, lettres, nomPropre));
+                if (!enFace.ContainsKey(d) && Ressemble(d, c)) enFace[d] = c;
             }
 
-            return (fins.DistinctBy(f => f.Mot).Take(12).ToList(), prononcees.DistinctBy(p => p.Mot).Take(6).ToList());
+            var fins = new List<FinDictee>();
+            foreach (var (mot, lettres) in surs)
+            {
+                if (lettres.Length == 0 || ecrits.Contains(mot) || dejaDits.Contains(mot)) continue;
+                fins.Add(new FinDictee(mot, lettres, enFace.GetValueOrDefault(mot)));
+            }
+
+            return fins.Take(12).ToList();
         }
+
+        /// <summary>Même première lettre, et pas plus de la moitié de lettres d'écart (« ptit » pour « petit »).</summary>
+        private static bool Ressemble(string dicte, string copie) =>
+            dicte.Length > 0 && copie.Length > 0 && dicte[0] == copie[0]
+            && Math.Abs(dicte.Length - copie.Length) <= Math.Max(1, dicte.Length / 2);
+
+        /// <summary>
+        /// LA CONSIGNE GÉNÉRIQUE qui remplace le fait « la dernière lettre SE PRONONCE » (#58 v5) : le professeur ne
+        /// parle de lettre muette que sur la foi de l'application. Ajoutée EN DERNIER aux faits d'une correction de
+        /// dictée en français, juste avant qu'il parle.
+        /// </summary>
+        public const string Consigne =
+            "[Lettres muettes : ne dis qu'une lettre est muette que si l'application te l'indique ; sinon, n'en parle pas.]";
 
         /// <summary>
         /// Le fait des lettres finales muettes des mots dictés (voir <see cref="FinsMuettesDictees"/>), ou null s'il
         /// n'y en a aucune. Français seulement, comme <see cref="Fait"/>. Sans crochet fermant avant la fin.
+        ///
+        /// L'ÉTAT DE LA COPIE DANS CHAQUE LIGNE — retour d'Omar sur #58 v4 : la ligne disait seulement « le z de
+        /// la fin est muet », et le professeur a félicité l'enfant pour des mots qu'il n'avait pas écrits juste.
         /// </summary>
         public static string? FaitDesMotsDictes(string? dicte, string? copie)
         {
-            var (mots, prononcees) = LireLaDictee(dicte, copie);
-            if (mots.Count == 0 && prononcees.Count == 0) return null;
+            var mots = LireLaDictee(dicte, copie);
+            if (mots.Count == 0) return null;
 
-            var texte = new StringBuilder("[Vérifié par l'application — ");
-
-            if (mots.Count > 0)
+            var texte = new StringBuilder("[Vérifié par l'application — LETTRES FINALES MUETTES dans les mots dictés "
+                + "qu'il n'a PAS écrits juste. Elles ne se prononcent pas : on ne les entend JAMAIS.");
+            foreach (var (mot, lettres, ecrit) in mots)
             {
-                texte.Append("LETTRES FINALES MUETTES dans les mots dictés. Elles ne se prononcent pas : on ne les entend "
-                    + "JAMAIS, quel que soit le mot.");
-                foreach (var (mot, lettres, nomPropre) in mots)
-                {
-                    texte.Append("\n- « ").Append(nomPropre ? Majuscule(mot) : mot).Append(" » : ")
-                        .Append(lettres.Length == 1
-                            ? $"la lettre « {lettres} » de la fin est MUETTE."
-                            : $"les lettres « {lettres} » de la fin sont MUETTES.");
+                var une = lettres.Length == 1;
+                var oubliee = ecrit is null || !ecrit.EndsWith(lettres, StringComparison.Ordinal);
 
-                    var aide = nomPropre ? "C'est un nom propre : elle se retient." : Aide(mot, lettres);
-                    if (aide is not null) texte.Append(' ').Append(aide);
-                }
+                texte.Append("\n- « ").Append(mot).Append(" » : ")
+                    .Append(ecrit is null ? "il ne l'a pas écrit dans sa copie" : $"il a écrit « {ecrit} »")
+                    .Append(" ; ")
+                    .Append(une ? $"le « {lettres} » final est MUET" : $"les lettres finales « {lettres} » sont MUETTES")
+                    .Append(ecrit is not null && oubliee ? (une ? ", il l'a oublié" : ", il les a oubliées") : string.Empty)
+                    .Append(" ; ce mot n'est PAS juste.");
 
-                texte.Append("\nQuand tu parles de l'un de ces mots, dis que cette lettre ne s'entend pas et qu'elle se "
-                    + "retient en regardant bien le mot, ou grâce au mot de la même famille quand il est donné ici. Ne la "
-                    + "présente JAMAIS comme un son : ne la compte pas parmi les sons du mot, ne dis pas qu'on l'entend à "
-                    + "la fin, ne la compare pas à un mot où cette lettre se prononce, ne découpe pas le mot pour la "
-                    + "faire sonner.");
+                var aide = Aide(mot, lettres);
+                if (aide is not null) texte.Append(' ').Append(aide);
             }
 
-            if (prononcees.Count > 0)
-            {
-                texte.Append(mots.Count > 0 ? "\n" : string.Empty)
-                    .Append("ATTENTION, toutes les consonnes finales ne sont pas muettes. Dans ces mots dictés, la "
-                        + "dernière lettre SE PRONONCE : on l'entend.");
-                foreach (var (mot, lettre, nomPropre) in prononcees)
-                {
-                    texte.Append("\n- « ").Append(nomPropre ? Majuscule(mot) : mot)
-                        .Append($" » : le « {lettre} » de la fin s'entend.");
-                }
-
-                texte.Append("\nNe dis JAMAIS que cette lettre est muette ni qu'on ne l'entend pas.");
-            }
+            texte.Append("\nQuand tu parles de l'un de ces mots, dis que cette lettre ne s'entend pas et qu'elle se "
+                + "retient en regardant bien le mot, ou grâce au mot de la même famille quand il est donné ici. Ne la "
+                + "présente JAMAIS comme un son : ne la compte pas parmi les sons du mot, ne dis pas qu'on l'entend à "
+                + "la fin, ne la compare pas à un mot où cette lettre se prononce, ne découpe pas le mot pour la "
+                + "faire sonner. Ne le félicite pas pour ces mots.");
 
             return texte.Append(']').ToString();
-        }
-
-        /// <summary>
-        /// La fin muette d'un mot, seulement si ce sont des CONSONNES (« riz » → z, « temps » → ps).
-        ///
-        /// « -ENT » : « nt » muet SEULEMENT pour un verbe sûr, c'est-à-dire avec « ils » ou « elles » juste avant
-        /// (« ils mangent ») — retour d'Omar sur #58 v3 : sur le texte dicté seul, « Laurent », « concurrent »,
-        /// « il ressent » sortaient « nt MUETTES… fin -ent des verbes avec ils/elles ». Sinon, seul le « t » est
-        /// donné muet (ce qui est vrai de tous ces mots, verbes compris).
-        /// </summary>
-        private static string FinConsonneMuette(string mot, bool verbeAuPlurielSur)
-        {
-            if (verbeAuPlurielSur && mot.Length >= 5 && mot.EndsWith("ent", StringComparison.Ordinal)
-                && !PasUnVerbeEnEnt(mot))
-            {
-                return "nt";
-            }
-
-            var fin = FinMuette(mot);
-            return fin.Length > 0 && fin.All(c => ConsonnesMuettes.Contains(c)) ? fin : string.Empty;
         }
 
         private const string MotDuTexte = @"[\p{L}]+(?:-[\p{L}]+)*";
@@ -492,29 +567,14 @@ namespace SchoolWebApp.Api.Services
         /// <param name="Brut">Tel qu'écrit dans le texte dicté (majuscules comprises).</param>
         /// <param name="DebutDePhrase">Premier mot du texte, d'une ligne, ou après « . ! ? … : ».</param>
         /// <param name="VerbeAuPlurielSur">« ils » ou « elles » juste avant (pronoms « ne », « se », « les »… permis entre).</param>
-        /// <param name="ApresNousVous">« nous » ou « vous » juste avant (même tolérance) : un verbe en -ons / -ez.</param>
-        private sealed record MotLu(string Mot, string Brut, bool DebutDePhrase, bool VerbeAuPlurielSur, bool ApresNousVous);
-
-        /// <summary>Les mots-outils à fin muette : jamais dans le fait des mots dictés.</summary>
-        private static readonly HashSet<string> MotsOutils = new(StringComparer.Ordinal)
-        {
-            "les", "des", "mes", "tes", "ses", "ces", "aux", "nos", "vos", "leurs", "nous", "vous", "ils", "et", "est",
-            "dans", "sous", "sans", "pas", "mais", "très", "plus", "tous", "chez", "dont", "quand", "alors", "puis",
-            "depuis", "jamais", "toujours", "moins", "vers", "avant", "devant", "pendant", "trop", "beaucoup", "après",
-            "près", "auprès", "dès", "tant", "autant", "quant", "lorsqu", "parfois", "toutefois", "désormais", "dessous",
-            "dessus", "ailleurs", "volontiers", "envers", "travers", "tout", "fait", "font", "sont", "ont", "vont",
-            "était", "étaient", "avait", "avaient", "suis", "es", "as", "vais", "vas", "fais", "dois", "doit", "peux",
-            "peut", "veux", "veut", "sais", "sait", "quelques", "plusieurs",
-        };
+        private sealed record MotLu(string Mot, string Brut, bool DebutDePhrase, bool VerbeAuPlurielSur);
 
         /// <summary>
-        /// Les pronoms qui peuvent se glisser entre le sujet et le verbe : « ils ne mangent », « elles se lavent »,
-        /// « nous les voyons ». Pas « nous » ni « vous » : ce sont eux qu'on cherche aussi comme sujet (« ils nous
-        /// voient » compte donc comme « nous » : le mot est laissé de côté, c'est le choix prudent).
+        /// Les pronoms qui peuvent se glisser entre le sujet et le verbe : « ils ne mangent », « elles se lavent ».
         /// </summary>
         private static readonly HashSet<string> PetitsMotsDuVerbe = new(StringComparer.Ordinal)
         {
-            "ne", "n", "se", "s", "me", "m", "te", "t", "le", "la", "l", "les", "lui", "leur", "y", "en",
+            "ne", "n", "se", "s", "me", "m", "te", "t", "le", "la", "l", "les", "lui", "leur", "y", "en", "nous", "vous",
         };
 
         private static IEnumerable<MotLu> MotsLus(string texte)
@@ -533,7 +593,7 @@ namespace SchoolWebApp.Api.Services
                 var mot = m.Value.ToLowerInvariant();
                 var sujet = precedents.AsEnumerable().Reverse().SkipWhile(PetitsMotsDuVerbe.Contains).FirstOrDefault();
 
-                yield return new MotLu(mot, m.Value, debut, sujet is "ils" or "elles", sujet is "nous" or "vous");
+                yield return new MotLu(mot, m.Value, debut, sujet is "ils" or "elles");
 
                 precedents.Add(mot);
                 fin = m.Index + m.Length;
@@ -563,6 +623,8 @@ namespace SchoolWebApp.Api.Services
                     + "Aucune des deux ne s'entend.",
             };
 
+            // L'état de la copie dit en clair (retour d'Omar sur #58 v4 : fausses félicitations).
+            constat += " Ce mot n'est donc PAS juste.";
             return aide is null ? constat : $"{constat} {aide}";
         }
 
