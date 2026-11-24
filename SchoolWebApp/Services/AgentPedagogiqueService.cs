@@ -217,6 +217,10 @@ namespace SchoolWebApp.Api.Services
             var cacheEcriture = 0;
             int? cacheEcriture1h = null;
 
+            // LA DROITE GRADUÉE DU TABLEAU, REDESSINÉE PAR LE CODE (signalement #77) — voir DroiteGraduee. Ici, au plus
+            // près du modèle : l'écran, la voix, le texte enregistré et l'historique relu voient tous la droite juste.
+            var droite = new DroiteGraduee.Filtre();
+
             await foreach (var evenement in _client.Messages.CreateStreaming(parameters, cancellationToken: ct))
             {
                 if (evenement.TryPickStart(out var debut))
@@ -234,13 +238,27 @@ namespace SchoolWebApp.Api.Services
                 }
                 else if (evenement.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var bloc))
                 {
-                    texte.Append(bloc.Text);
-                    yield return new FragmentReponse(bloc.Text);
+                    var redresse = droite.Passer(bloc.Text);
+                    if (redresse.Length == 0) continue;
+                    texte.Append(redresse);
+                    yield return new FragmentReponse(redresse);
                 }
                 else if (evenement.TryPickDelta(out var fin))
                 {
                     tokensSortie = (int)(fin.Usage?.OutputTokens ?? 0);
                 }
+            }
+
+            var finDuTableau = droite.Terminer();
+            if (finDuTableau.Length > 0)
+            {
+                texte.Append(finDuTableau);
+                yield return new FragmentReponse(finDuTableau);
+            }
+            if (droite.Redressees > 0)
+            {
+                _logger.LogInformation("Droite graduee du tableau redessinee par le code ({Nombre}) (conversation {ConversationId}).",
+                    droite.Redressees, conversation.Id);
             }
 
             var resultat = new BilanTour(
