@@ -486,6 +486,10 @@ namespace SchoolWebApp.Api.Services
             var messages = messagesDuProfesseur as IReadOnlyCollection<string?> ?? messagesDuProfesseur.ToList();
             if (Juger(messages, messageDeLEleve) is { SurOuiNon: true } ouiNon) return Fait(ouiNon);
 
+            // Signalement #72 : « oui » à « Prête ? » (question d'attente), pris pour la réponse au mot du tableau. Voir
+            // CalculAuTableau.Attente.cs.
+            if (FaitApresUneAttente(messages, messageDeLEleve) is { } attente) return attente;
+
             if (!NeSaitPas().IsMatch(messageDeLEleve)) return null;
             if (Regex.IsMatch(EnChiffres(VirgulesQuiSeparent(messageDeLEleve)), @"\d")) return null;
             if (DerniereQuestion(messages) is not { Suite: { } s }) return null;
