@@ -20,7 +20,8 @@ namespace SchoolWebApp.Api.Services
     /// </summary>
     public static partial class CalculAuTableau
     {
-        public enum Jugement { Juste, Faux, Incomplet, AutreDecomposition }
+        /// <summary><c>Demande</c> (signalement #63) : l'élève demande quelque chose au lieu de répondre, ni juste ni faux.</summary>
+        public enum Jugement { Juste, Faux, Incomplet, AutreDecomposition, Demande }
 
         /// <summary>La question lue, la valeur attendue, ce que l'élève a donné et le verdict.</summary>
         public sealed record Verdict(string Question, string Attendu, string Donne, Jugement Jugement)
@@ -166,6 +167,15 @@ namespace SchoolWebApp.Api.Services
             var messages = messagesDuProfesseur as IReadOnlyCollection<string?> ?? messagesDuProfesseur.ToList();
             if (JugerOuiNonSeul(messages, reponse) is { } ouiNon) return ouiNon;
 
+            // Signalement #63 : « On revient au nombre juste après 80 ? Demande-le-moi. » est une demande, pas la réponse 80.
+            // Sans les phrases de demande, ce qui reste se juge ; s'il ne reste aucun nombre, ce n'est pas une réponse.
+            var (reste, avecDemande) = SansLesDemandes(reponse);
+            if (avecDemande)
+            {
+                if (!Regex.IsMatch(EnChiffres(VirgulesQuiSeparent(reste)), @"\d")) return VerdictDeDemande(reponse, DerniereQuestion(messages));
+                reponse = reste;
+            }
+
             var question = DerniereQuestion(messages);
             if (question is null) return null;
 
@@ -266,8 +276,10 @@ namespace SchoolWebApp.Api.Services
             if (!string.IsNullOrWhiteSpace(messageDeLEleve))
             {
                 // Un « non » JUSTE à « est-ce que 3 + 3 + 3 fait bien 12 ? » (#78) ne dit pas 9 : il le cherche encore.
-                if (Juger(messages, messageDeLEleve) is { Jugement: Jugement.Juste or Jugement.Incomplet, SurOuiNon: false }) return null;
-                if (NombresDuMessage(messageDeLEleve).Contains(valeur)) return null;
+                var lu = Juger(messages, messageDeLEleve);
+                if (lu is { Jugement: Jugement.Juste or Jugement.Incomplet, SurOuiNon: false }) return null;
+                // Une demande qui cite le nombre attendu (« Tu peux me demander après 11 ? », #63) ne l'a pas trouvé.
+                if (lu is not { Jugement: Jugement.Demande } && NombresDuMessage(messageDeLEleve).Contains(valeur)) return null;
             }
 
             return (enonce, valeur);
