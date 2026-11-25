@@ -27,6 +27,15 @@ namespace SchoolWebApp.Api.Services
         {
             /// <summary>Un indice calculé à donner sur une réponse fausse (suite des nombres, #53) ; null sinon.</summary>
             public string? Indice { get; init; }
+
+            /// <summary>
+            /// Un « oui » ou un « non » à une question fermée sur un calcul (« est-ce que 3 + 3 + 3 fait bien 12 ? », signalement
+            /// #78) : même JUSTE, il n'a pas donné le résultat, qui reste protégé (<see cref="ReponseCherchee"/>).
+            /// </summary>
+            public bool SurOuiNon { get; init; }
+
+            /// <summary>Le fait propre à ce verdict (question fermée, #78), qui remplace le fait ordinaire ; null sinon.</summary>
+            public string? Consigne { get; init; }
         }
 
         // Un nombre : entier ou décimal à virgule (« 2,3 »). Neuf chiffres au plus : pas de débordement.
@@ -152,7 +161,12 @@ namespace SchoolWebApp.Api.Services
             var reponse = Regex.Replace(messageDeLEleve, @"\[[^\]]*\]", " ").Trim();
             if (reponse.Length == 0 || reponse.Length > LongueurMaxReponse) return null;
 
-            var question = DerniereQuestion(messagesDuProfesseur);
+            // Signalement #78 : « oui » à « est-ce que 3 + 3 + 3 fait bien 12 ? ». Un oui ou un non seul ne répond qu'à la question
+            // fermée qui termine le dernier message ; sinon, rien ne change (aucun juge ne lit un oui).
+            var messages = messagesDuProfesseur as IReadOnlyCollection<string?> ?? messagesDuProfesseur.ToList();
+            if (JugerOuiNonSeul(messages, reponse) is { } ouiNon) return ouiNon;
+
+            var question = DerniereQuestion(messages);
             if (question is null) return null;
 
             if (question.Value.Suite is { } suite) return JugerSuite(suite, reponse);
@@ -161,6 +175,9 @@ namespace SchoolWebApp.Api.Services
 
             // Signalement #76 : « entre 820 et 802, lequel est le plus grand ? ».
             if (question.Value.Comparaison is { } comparaison) return JugerComparaison(comparaison, reponse);
+
+            // Signalement #78 : « 9 », « non, ça fait 9 », « oui, 12 » à « est-ce que 3 + 3 + 3 fait bien 12 ? ».
+            if (question.Value.Proposition is { } proposition) return JugerProposition(proposition, reponse);
 
             var verdict = JugerCalcul(question.Value.Expression!, question.Value.Resultat, reponse);
 
@@ -183,7 +200,7 @@ namespace SchoolWebApp.Api.Services
         public static string? Fait(IEnumerable<string?> messagesDuProfesseur, string? messageDeLEleve) =>
             Juger(messagesDuProfesseur, messageDeLEleve) is { } verdict ? Fait(verdict) : null;
 
-        public static string Fait(Verdict v) => v.Jugement switch
+        public static string Fait(Verdict v) => v.Consigne ?? v.Jugement switch
         {
             Jugement.Juste =>
                 $"[Vérifié par l'application : la question posée était « {v.Question} », et la bonne réponse est "
@@ -229,6 +246,10 @@ namespace SchoolWebApp.Api.Services
             {
                 // Ni décomposition, ni comparaison (#76) : le professeur doit pouvoir citer les deux nombres comparés.
                 if (question.Decomposition is not null || question.Comparaison is not null) return null;
+
+                // Signalement #78 : « est-ce que 4 + 4 + 4 fait bien 12 ? » dit déjà le résultat, rien à cacher. Une proposition
+                // fausse (« … fait bien 12 ? » pour 3 + 3 + 3), si : 9 reste à trouver.
+                if (question.Proposition is { Vraie: true }) return null;
                 if (!decimal.TryParse(question.Resultat.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out valeur))
                     return null;
                 enonce = question.Suite is { } s ? s.Enonce : question.Expression + " = ?";
@@ -244,7 +265,8 @@ namespace SchoolWebApp.Api.Services
 
             if (!string.IsNullOrWhiteSpace(messageDeLEleve))
             {
-                if (Juger(messages, messageDeLEleve) is { Jugement: Jugement.Juste or Jugement.Incomplet }) return null;
+                // Un « non » JUSTE à « est-ce que 3 + 3 + 3 fait bien 12 ? » (#78) ne dit pas 9 : il le cherche encore.
+                if (Juger(messages, messageDeLEleve) is { Jugement: Jugement.Juste or Jugement.Incomplet, SurOuiNon: false }) return null;
                 if (NombresDuMessage(messageDeLEleve).Contains(valeur)) return null;
             }
 
@@ -278,6 +300,7 @@ namespace SchoolWebApp.Api.Services
                 if (Decompositions(message) is not { Count: 0 }) return null;
                 if (Suites(message) is { Count: > 0 }) return null;
                 if (Comparaisons(message) is not { Count: 0 }) return null;
+                if (Propositions(message) is not { Count: 0 }) return null;
             }
 
             return null;
@@ -298,6 +321,9 @@ namespace SchoolWebApp.Api.Services
             if (string.IsNullOrWhiteSpace(reponseDuProfesseur)) return false;
             var debut = reponseDuProfesseur.TrimStart();
 
+            // « non » JUSTE à « est-ce que 3 + 3 + 3 fait bien 12 ? » (#78) : « Non, ça ne fait pas 12 » ne le contredit pas.
+            if (verdict.SurOuiNon && verdict.Jugement == Jugement.Juste && verdict.Donne == "non") return false;
+
             return verdict.Jugement switch
             {
                 Jugement.Juste => OuvertureQuiRefuse().IsMatch(debut),
@@ -312,8 +338,9 @@ namespace SchoolWebApp.Api.Services
 
         /// <param name="Retenue">La retenue nommée dans le calcul (« 2 + 1 + la retenue de 1 », signalement #70), sinon null.</param>
         /// <param name="Comparaison">« entre 820 et 802, lequel est le plus grand ? » (signalement #76), sinon null.</param>
+        /// <param name="Proposition">« est-ce que 3 + 3 + 3 fait bien 12 ? » (signalement #78), sinon null.</param>
         private readonly record struct Question(string? Expression, string Resultat, DecompositionPosee? Decomposition, SuitePosee? Suite = null, decimal? Retenue = null,
-            ComparaisonPosee? Comparaison = null);
+            ComparaisonPosee? Comparaison = null, PropositionPosee? Proposition = null);
 
         /// <summary>
         /// Une décomposition à donner : le nombre, la valeur attendue de chaque rang (c, d, u), les rangs qu'on demande
@@ -402,6 +429,9 @@ namespace SchoolWebApp.Api.Services
             // Une relance traversée ne peut relancer qu'une suite des nombres (tableau réécrit, ou simple refus en tête).
             var seulementUneSuite = false;
 
+            // Une relance a été traversée (« Compte de 3 en 3 : ça fait combien ? ») : pour une question fermée (#78), tout nombre se juge.
+            var relanceTraversee = false;
+
             var recents = messagesDuProfesseur.Reverse().Take(MessagesRemontes).ToList();
             for (var j = 0; j < recents.Count; j++)
             {
@@ -432,6 +462,32 @@ namespace SchoolWebApp.Api.Services
                 var comparaisons = Comparaisons(message);
                 if (comparaisons is null) return null;
 
+                // Signalement #78 : « est-ce que 3 + 3 + 3 fait bien 12 ? ». Deux propositions différentes rendent le message illisible.
+                var propositions = Propositions(message);
+
+                // #78 v2 : deux vérifications différentes déjà répondues, puis un nouveau calcul (« 3 + 5 fait 8 ? Oui. 2 + 2 fait 4 ?
+                // Oui. [ARDOISE]23 + 15 = ?[/ARDOISE] ») : la dernière question est le calcul. On ne choisit pas seulement quand les
+                // propositions terminent le message.
+                if (propositions is null && suites is not null && calculs.Count + decompositions.Count + suites.Count + comparaisons.Count > 0
+                    && DernierePropositionLue(message) is { } derniereProposition
+                    && QuestionApresLaProposition(message, derniereProposition) is true) propositions = [];
+                if (propositions is null) return null;
+
+                // Le même calcul posé aussi au tableau (« [ARDOISE]3 + 3 + 3 = ?[/ARDOISE] … est-ce que 3 + 3 + 3 fait bien 12 ? »), ou
+                // lu par le juge des calculs dans « 12, c'est 3 + 3 + 3 ? » : c'est une seule question, la proposition.
+                if (propositions.Count == 1 && calculs.Count == 1 && calculs[0].Expression == propositions[0].Expression) calculs = [];
+
+                // #78 v2 (contrôle d'Omar) : une proposition ET une AUTRE question dans le même message (« Vérifions : 3 + 5 fait bien
+                // 8 ? Oui ! Maintenant, [ARDOISE]23 + 15 = ?[/ARDOISE] Combien ça fait ? ») comptaient pour deux questions : aucun
+                // verdict, et le modèle jugeait seul « 37 » (la faille de #70/#71/#76). Seule la question qui TERMINE le message compte :
+                // s'il reste une question lue après la proposition, elle tombe ; sinon ce sont les questions d'avant qui tombent.
+                if (propositions.Count == 1 && suites is not null && calculs.Count + decompositions.Count + suites.Count + comparaisons.Count > 0)
+                {
+                    if (QuestionApresLaProposition(message, propositions[0]) is not { } apres) return null;
+                    if (apres) propositions = [];
+                    else (calculs, decompositions, suites, comparaisons) = ([], [], [], []);
+                }
+
                 // UNE RELANCE QUE LE JUGE DE SUITE NE SAIT PAS LIRE — tâche 1941 (bout en bout, conv. 749) : « compte
                 // encore 5 de plus en disant : 8, 9, 10, 11… à quel nombre tu arrives ? » (le pas annoncé, 5, n'est pas
                 // celui de la suite écrite) rendait le message illisible et faisait tomber le calcul posé plus haut : ni
@@ -439,13 +495,13 @@ namespace SchoolWebApp.Api.Services
                 // message est lu comme ses autres relances (mêmes règles, plus bas).
                 if (suites is null)
                 {
-                    if (calculs.Count + decompositions.Count + comparaisons.Count > 0
+                    if (calculs.Count + decompositions.Count + comparaisons.Count + propositions.Count > 0
                         || j + 1 >= recents.Count
                         || DerniereQuestion(recents.Skip(j + 1).Reverse()) is not { Expression: not null }) return null;
                     suites = [];
                 }
 
-                if (calculs.Count + decompositions.Count + suites.Count + comparaisons.Count > 1) return null;
+                if (calculs.Count + decompositions.Count + suites.Count + comparaisons.Count + propositions.Count > 1) return null;
 
                 if (suites.Count == 1)
                 {
@@ -477,7 +533,20 @@ namespace SchoolWebApp.Api.Services
                 }
 
                 // Un tableau réécrit, ou une relance qui n'est qu'un refus (« Non, … »), ne laisse ouverte qu'une SUITE.
-                if (seulementUneSuite && calculs.Count + decompositions.Count + comparaisons.Count > 0) return null;
+                if (seulementUneSuite && calculs.Count + decompositions.Count + comparaisons.Count + propositions.Count > 0) return null;
+
+                if (propositions.Count == 1)
+                {
+                    // Une relance « combien d'unités ? » ne parle pas d'un calcul.
+                    if (rangDeLaRelance != '\0') return null;
+
+                    // Une relance parle du calcul comme pour « 3 + 3 + 3 = ? » (termes, comptage jusqu'au résultat), et peut redire
+                    // le nombre proposé (« tu disais 12 »).
+                    var p = propositions[0];
+                    return nombresDesRelances.All(NombresDUneRelance(p.Expression, p.Valeur, [p.Proposee]).Contains)
+                        ? new Question(p.Expression, Ecrire(p.Valeur), null, Proposition: p with { Directe = !relanceTraversee })
+                        : null;
+                }
 
                 if (comparaisons.Count == 1)
                 {
@@ -573,6 +642,7 @@ namespace SchoolWebApp.Api.Services
                 if (rangs.Count > 0 && (TotalDuRang().IsMatch(message) || DesObjets().IsMatch(message))) return null;
 
                 nombresDesRelances.AddRange(nombres);
+                relanceTraversee = true;
                 var refuses = NombresRefuses(message);
                 nombresDesRelancesSansRefus.AddRange(nombres.Where(x => !refuses.Contains(x)));
 

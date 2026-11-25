@@ -480,9 +480,15 @@ namespace SchoolWebApp.Api.Services
         public static string? FaitSansReponse(IEnumerable<string?> messagesDuProfesseur, string? messageDeLEleve)
         {
             if (string.IsNullOrWhiteSpace(messageDeLEleve) || messageDeLEleve.Length > 80) return null;
+
+            // Signalement #78 : « oui » (sans nombre) à « est-ce que 3 + 3 + 3 fait bien 12 ? ». Le builder n'appelle le juge que
+            // pour une réponse chiffrée ; une réponse sans nombre passe par ici : le verdict du oui / non part par ce fait.
+            var messages = messagesDuProfesseur as IReadOnlyCollection<string?> ?? messagesDuProfesseur.ToList();
+            if (Juger(messages, messageDeLEleve) is { SurOuiNon: true } ouiNon) return Fait(ouiNon);
+
             if (!NeSaitPas().IsMatch(messageDeLEleve)) return null;
             if (Regex.IsMatch(EnChiffres(VirgulesQuiSeparent(messageDeLEleve)), @"\d")) return null;
-            if (DerniereQuestion(messagesDuProfesseur) is not { Suite: { } s }) return null;
+            if (DerniereQuestion(messages) is not { Suite: { } s }) return null;
 
             return $"[Vérifié par l'application : la question posée était « {s.Enonce} », et la bonne réponse est "
                 + $"{s.Attendu.ToString(CultureInfo.InvariantCulture)}. L'élève dit qu'il ne sait pas : ce n'est pas une réponse "
