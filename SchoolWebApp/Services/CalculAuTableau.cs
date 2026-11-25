@@ -169,14 +169,15 @@ namespace SchoolWebApp.Api.Services
 
             // Signalement #63 : « On revient au nombre juste après 80 ? Demande-le-moi. » est une demande, pas la réponse 80.
             // Sans les phrases de demande, ce qui reste se juge ; s'il ne reste aucun nombre, ce n'est pas une réponse.
-            var (reste, avecDemande) = SansLesDemandes(reponse);
+            // v2 : la question ouverte sert à reconnaître la réponse dite dans la phrase de la demande (« Tu me demandes après 10, c'est 11 »).
+            var question = DerniereQuestion(messages);
+            var (reste, avecDemande) = SansLesDemandes(reponse, question);
             if (avecDemande)
             {
-                if (!Regex.IsMatch(EnChiffres(VirgulesQuiSeparent(reste)), @"\d")) return VerdictDeDemande(reponse, DerniereQuestion(messages));
+                if (!Regex.IsMatch(EnChiffres(VirgulesQuiSeparent(reste)), @"\d")) return VerdictDeDemande(reponse, question);
                 reponse = reste;
             }
 
-            var question = DerniereQuestion(messages);
             if (question is null) return null;
 
             if (question.Value.Suite is { } suite) return JugerSuite(suite, reponse);
