@@ -26,6 +26,21 @@ namespace SchoolWebApp.Api.Services
     /// Branché sans toucher au builder : une réponse sans nombre passe par <see cref="FaitSansReponse"/> (comme le oui / non
     /// de #78), qui garde ses exclusions (contrôle noté, lecture des nombres). Portée : générique (tous les professeurs,
     /// toutes les matières), comme le reste du juge.
+    ///
+    /// v2 (CORRIGER d'Omar sur la v1, 25/11/2026) :
+    /// <list type="bullet">
+    /// <item>le fait est VRAI dans tous les contextes : une question d'attente vient aussi avant une explication, une histoire
+    /// ou une lecture (« Je vais t'expliquer ce qu'est un nom commun. Prête ? »). Il ne dit plus « lance l'exercice », mais
+    /// « fais ce que tu as annoncé » (un exercice : le poser en entier ; une explication : la continuer). Il reprend tout ce
+    /// que disait <c>InvitationAContinuer.Rappel</c>, que le builder n'envoie plus quand ce fait part (else-if) ;</item>
+    /// <item>le choix du support d'une évaluation est fait (<c>[SUPPORT_EVALUATION]</c>, dans N'IMPORTE LEQUEL des messages
+    /// transmis) et le top départ n'est pas encore donné (ni <c>[DEBUT_EVALUATION]</c> ni <c>[/EVALUATION]</c> après lui) :
+    /// pas de fait, le « Tu es prêt ? » qui suit appartient au circuit de l'évaluation (#68 : « C'est parti, bon courage » +
+    /// <c>[DEBUT_EVALUATION]</c>) ;</item>
+    /// <item>formes lues en plus (« tu en veux un autre ? », « on en fait encore un ? », « prêt·e ? », « au suivant ? »,
+    /// « Prête, ma grande ? », « oui 👍 », « ouii », « wi », « c'est bon »…) ; vraies questions fermées retirées (« tu es prête
+    /// à dire que c'est juste ? », une question en « est-ce que » juste avant l'attente).</item>
+    /// </list>
     /// </summary>
     public static partial class CalculAuTableau
     {
@@ -41,10 +56,21 @@ namespace SchoolWebApp.Api.Services
             + "oui|ouais|ok|okay|d accord|daccord|super|parfait|tres bien|bien sur|alors|"
             + "ben|bah|euh|stp|s il te plait|merci|maintenant|donc";
 
+        /// <summary>
+        /// v2 (sondes d'Omar) : les formes d'enfant lues EN PLUS, ici seulement (le Rappel d'<c>InvitationAContinuer</c> ne les
+        /// lisait pas : rien ne change pour lui) : « ouii », « ouai », « wi », « oké », « c'est bon », « on y va »,
+        /// « oui maîtresse ».
+        /// </summary>
+        private const string MotsDEnfant = "oui+|ouai|wi|oke|c est bon|on y va|maitresse|maitre";
+
         [GeneratedRegex(
-            @"^(?:" + MotsDAcquiescement + @")(?:[\s,!.]+(?:" + MotsDAcquiescement + @"))*[\s,!.…]*$",
+            @"^(?:" + MotsDAcquiescement + "|" + MotsDEnfant + @")(?:[\s,!.]+(?:" + MotsDAcquiescement + "|" + MotsDEnfant + @"))*[\s,!.…]*$",
             RegexOptions.IgnoreCase)]
         private static partial Regex AcquiescementSeul();
+
+        /// <summary>Émoticônes et pictogrammes de la réponse de l'élève (« oui 👍 ») : retirés avant de lire ses mots.</summary>
+        [GeneratedRegex(@"[\p{So}\p{Sk}\p{Cs}️‍]")]
+        private static partial Regex Pictogrammes();
 
         /// <summary>
         /// La question d'attente, une fois normalisée (minuscules, sans accents, apostrophes, tirets et virgules en espaces) :
@@ -66,16 +92,21 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(
             @"^(?:(?:alors|bon|ok|allez|et|donc|bien|super|parfait|tres bien|bravo|hop|maintenant)\s+)*"
             + @"(?:"
-            + @"(?:(?:tu es|t es|es tu|tu te sens|vous etes|etes vous)\s+)?(?:(?:bien|fin)\s+)?prete?s?(?:\s+(?:a|pour)(?:\s+(?!ou\b|sinon\b)[\p{L}0-9]+){1,6})?"
-            + @"|on y va|on commence|on demarre|on se lance|on s y met|on continue|on enchaine|on reprend|on essaie|on attaque|c est parti"
+            + @"(?:(?:tu es|t es|es tu|tu te sens|vous etes|etes vous)\s+)?(?:(?:bien|fin)\s+)?prete?s?(?:\s+(?:a|pour)(?:\s+(?!ou\b|sinon\b|que\b|qu\b|si\b)[\p{L}0-9]+){1,6})?"
+            + @"|on y va|on commence|on demarre|on se lance|on s y met|on continue|on enchaine|on reprend|on recommence|on essaie|on attaque|c est parti"
+            + @"|au suivant|a la suivante|tu veux essayer"
             + @"|on peut (?:commencer|y aller|continuer)|tu veux (?:commencer|continuer|qu on (?:commence|continue|y aille))"
             + @"|on passe (?:au|a la) (?:suivant|suivante|suite|prochain|prochaine|mot suivant|question suivante|calcul suivant|exercice suivant)"
-            + @"|(?:(?:tu veux|on|tu)\s+)?(?:qu on\s+)?(?:continue avec\s+|en\s+)?"
-            + @"(?:(?:faire|fait|fais|essayer|essaie|essaies|essaye|essayes|reessayer|reessaye|reessaie|tenter|tente)\s+)?(?:avec\s+)?(?:encore\s+)?(?:un|une)\s+autre"
+            + @"|(?:(?:tu veux|on|tu)\s+)?(?:qu on\s+)?(?:(?:continue|recommence) avec\s+|en\s+)?"
+            + @"(?:(?:faire|fait|fais|essayer|essaie|essaies|essaye|essayes|reessayer|reessaye|reessaie|tenter|tente|veux)\s+)?(?:avec\s+)?(?:encore\s+)?(?:un|une)\s+autre"
             + AutreExercice
-            + @"|encore (?:un|une)" + AutreExercice
+            + @"|(?:(?:tu veux|on|tu)\s+)?(?:en\s+)?(?:(?:faire|fait|fais|refaire|refait|refais|veux)\s+)?encore (?:un|une)" + AutreExercice
             + @")$")]
         private static partial Regex QuestionDAttente();
+
+        /// <summary>L'écriture inclusive de « prêt » (« prêt·e », « prêt.e », « prêt(e) ») ramenée à « prêt » avant de couper les phrases.</summary>
+        [GeneratedRegex(@"(pr[eéê]t)(?:[·.](?:es|e|s)(?![\p{L}])|\((?:es|e|s)\))", RegexOptions.IgnoreCase)]
+        private static partial Regex PretInclusif();
 
         /// <summary>« un autre » + nom d'exercice + un adjectif au plus + un complément à préposition (cinq mots, sans « ou »).</summary>
         private const string AutreExercice =
@@ -98,8 +129,11 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"\[(?<b>[A-Z][A-Z_]*)[^\]]*\][\s\S]*?\[/\k<b>\]|\[[^\]]*\]")]
         private static partial Regex Balises();
 
-        /// <summary>Le prénom en apostrophe à la fin de la question : « Prête, Adam ? », « On y va, Test Adam ? ».</summary>
-        [GeneratedRegex(@",\s*\p{Lu}[\p{L}\-]*(?:\s+\p{Lu}[\p{L}\-]*)*\s*$")]
+        /// <summary>
+        /// Le prénom en apostrophe à la fin de la question : « Prête, Adam ? », « On y va, Test Adam ? » ; v2 : ou un petit nom
+        /// affectueux (« Prête, ma grande ? », « On y va, mon champion ? »).
+        /// </summary>
+        [GeneratedRegex(@",\s*(?:\p{Lu}[\p{L}\-]*(?:\s+\p{Lu}[\p{L}\-]*)*|(?:ma|mon)\s+(?:grande|grand|belle|puce|championne|champion|chérie|chéri|cherie|cheri))\s*$")]
         private static partial Regex PrenomEnApostrophe();
 
         /// <summary>
@@ -110,31 +144,54 @@ namespace SchoolWebApp.Api.Services
         {
             if (string.IsNullOrWhiteSpace(messageDeLEleve) || messagesDuProfesseur.Count == 0) return null;
 
-            // Les faits entre crochets accrochés par l'application ne viennent pas de l'élève.
+            // Les faits entre crochets accrochés par l'application ne viennent pas de l'élève ; ses émoticônes non plus.
             var dit = Regex.Replace(Regex.Replace(messageDeLEleve, @"\[[^\]]*\]", " "), @"\s+", " ").Trim();
-            var normalise = Normaliser(dit);
+            var normalise = Normaliser(Pictogrammes().Replace(dit, " "));
             if (normalise.Length == 0 || normalise.Length > 40 || !AcquiescementSeul().IsMatch(normalise)) return null;
 
             var dernier = messagesDuProfesseur.Last();
             if (string.IsNullOrWhiteSpace(dernier) || BaliseAvecSesRegles().IsMatch(dernier)) return null;
+            if (SupportChoisiSansDepart(messagesDuProfesseur)) return null;
+            // Règle 17 : une évaluation, un contrôle ou une dictée NOMMÉS dans le texte dit du message. Elle reste sur TOUT le
+            // message : resserrée à la question et la phrase d'avant, elle laissait partir le fait avant de vrais tops départs
+            // d'évaluation du corpus réel (« … tu es prête à y aller maintenant ? » suivi de [DEBUT_EVALUATION], mesure v3 du
+            // 25/11). Défaut connu, déclaré : un mot de contexte (« ton contrôle de vendredi ») éteint aussi le fait.
             if (ExerciceAvecSesRegles().IsMatch(Normaliser(Balises().Replace(dernier, " ")))) return null;
             if (DerniereQuestionDAttente(dernier) is not { } question) return null;
 
-            var cite = dit.Replace("«", "").Replace("»", "").Trim();
-            return $"[« {cite} » N'EST PAS UNE RÉPONSE À L'EXERCICE : ta dernière question était « {question} », et l'élève "
-                + "ne fait qu'y répondre. Il n'a donné AUCUNE réponse : ne valide rien, ne dis ni « oui, … ! » ni « bravo », "
-                + "ne donne pas la réponse à sa place et ne fais pas comme s'il l'avait trouvée. Lance maintenant l'exercice : "
-                + "dis-lui clairement ce qu'il doit trouver (le mot, le calcul ou la question, même s'il est déjà écrit au "
-                + "tableau), puis attends sa réponse.]";
+            var cite = Regex.Replace(Pictogrammes().Replace(dit, " ").Replace("«", "").Replace("»", ""), @"\s+", " ").Trim();
+            return $"[« {cite} » RÉPOND SEULEMENT À TA QUESTION « {question} » : ce n'est la réponse à rien, donc ne valide rien, "
+                + "ne dis ni « oui, … ! » ni « bravo », ne donne aucune réponse à sa place et ne fais pas comme s'il avait "
+                + "trouvé quelque chose. Fais ce que tu as annoncé : si c'est un exercice, pose-le en entier (dis-lui clairement "
+                + "ce qu'il doit trouver, même s'il est déjà écrit au tableau) et attends sa réponse ; si c'est une explication "
+                + "(ou une histoire, une lecture), continue-la.]";
+        }
+
+        /// <summary>
+        /// v2 (#68, sondes H d'Omar) : le choix du support d'une évaluation est fait (<c>[SUPPORT_EVALUATION]</c> dans l'un des
+        /// messages transmis) et ni <c>[DEBUT_EVALUATION]</c> ni <c>[/EVALUATION]</c> ne vient après lui : on est entre le
+        /// choix du support et le top départ (« Très bien, ton cahier ! … Tu es prêt ? »), le circuit de l'évaluation décide.
+        /// </summary>
+        private static bool SupportChoisiSansDepart(IEnumerable<string?> messagesDuProfesseur)
+        {
+            var fenetre = string.Join("\n", messagesDuProfesseur.Select(m => m ?? ""));
+            var support = fenetre.LastIndexOf("[SUPPORT_EVALUATION", StringComparison.OrdinalIgnoreCase);
+            return support >= 0
+                && fenetre.IndexOf("[DEBUT_EVALUATION]", support, StringComparison.OrdinalIgnoreCase) < 0
+                && fenetre.IndexOf("[/EVALUATION]", support, StringComparison.OrdinalIgnoreCase) < 0;
         }
 
         /// <summary>
         /// La dernière question DITE du message (hors balises et tableau), si c'est une question d'attente ; null sinon.
-        /// La question va du dernier « . ! ? … : » ou saut de ligne qui la précède jusqu'au dernier « ? ».
+        /// La question va du dernier « . ! ? … : » ou saut de ligne qui la précède jusqu'au dernier « ? ». v2 : l'écriture
+        /// inclusive de « prêt » est lue ; pas d'attente si la phrase dite juste avant (ou, pour « …, prête ? »,
+        /// le début de la même phrase) est une question en « est-ce que » : « oui » peut y répondre (« Est-ce que « petit »
+        /// est le contraire de « grand », prête ? »).
         /// </summary>
         private static string? DerniereQuestionDAttente(string message)
         {
-            var texte = Balises().Replace(message, "\n").Replace('\u00A0', ' ').Replace('\u202F', ' ').Replace("*", "");
+            var texte = PretInclusif().Replace(Balises().Replace(message, "\n"), "$1")
+                .Replace('\u00A0', ' ').Replace('\u202F', ' ').Replace("*", "");
             var fin = texte.LastIndexOf('?');
             if (fin < 0) return null;
 
@@ -143,13 +200,24 @@ namespace SchoolWebApp.Api.Services
             var question = Regex.Replace(texte[debut..(fin + 1)], @"\s+", " ").Trim();
             if (question.Length > 120) return null;
 
+            // La phrase dite juste avant la question (les blancs et les sauts de ligne laissés par le tableau sautés).
+            var avant = texte[..debut].TrimEnd();
+            var debutAvant = avant.Length == 0 ? 0 : avant.LastIndexOfAny(['.', '!', '?', '…', ':', '\n'], Math.Max(0, avant.Length - 2)) + 1;
+            var phraseDAvant = Regex.Replace(avant[debutAvant..], @"\s+", " ").Trim();
+            if (phraseDAvant.EndsWith('?') && EstCeQue(phraseDAvant)) return null;
+
             var sansPrenom = Regex.Replace(PrenomEnApostrophe().Replace(question.TrimEnd('?').TrimEnd(), ""), @"\((?:e|s|es)\)", "");
             if (QuestionDAttente().IsMatch(Normaliser(sansPrenom))) return question;
 
             // Sinon, l'attente après la dernière virgule : « Je te donne un nouveau triangle avec d'autres nombres, prêt ? ».
             var virgule = sansPrenom.LastIndexOf(',');
-            return virgule >= 0 && QuestionDAttente().IsMatch(Normaliser(sansPrenom[(virgule + 1)..])) ? question : null;
+            return virgule >= 0 && !EstCeQue(sansPrenom[..virgule]) && QuestionDAttente().IsMatch(Normaliser(sansPrenom[(virgule + 1)..]))
+                ? question
+                : null;
         }
+
+        /// <summary>Une question fermée en « est-ce que / est-ce qu' » (normalisée : « est ce qu… »).</summary>
+        private static bool EstCeQue(string phrase) => Normaliser(phrase).StartsWith("est ce qu", StringComparison.Ordinal);
 
         /// <summary>Minuscules, sans accents ; apostrophes, tirets, virgules et ponctuation finale en espaces.</summary>
         private static string Normaliser(string texte)
