@@ -5052,6 +5052,22 @@ namespace SchoolWebApp.Api.Builders.impl
                 {
                     declencheur += "\n\n" + LecteurFigure.Rappel;
                 }
+
+                // LE DESSIN ANNONCÉ, ABSENT DU TABLEAU (25/11/2026, signalement #79) — voir LecteurFigure.FaitDessinAbsent :
+                // « Regarde cette pizza » sur un tableau qui n'en porte que la description. Les formes du primaire le disent
+                // déjà dans leur propre fait (FormesAuTableau), on ne le répète pas.
+                if (formesDuTour is not { FigureAuTableau: false })
+                {
+                    var faitDessinAbsent = LecteurFigure.FaitDessinAbsent(
+                        historique.Where(m => m.Role == "assistant" && !string.IsNullOrWhiteSpace(m.Contenu)
+                                && !Services.Voix.ImageAuTableau.EstTechnique(m.Contenu))
+                            .Select(m => m.Contenu).TakeLast(LecteurFigure.MessagesSuivis).ToList());
+                    if (faitDessinAbsent is not null)
+                    {
+                        declencheur += "\n\n" + faitDessinAbsent;
+                        _logger.LogInformation("Dessin annonce absent du tableau (conversation {ConversationId}).", conversationId);
+                    }
+                }
             }
 
             // LE GENRE DU PROFESSEUR, À CHAQUE TOUR — voir MarqueurGenre : un

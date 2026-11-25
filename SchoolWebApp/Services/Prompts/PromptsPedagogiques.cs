@@ -7139,6 +7139,8 @@ namespace SchoolWebApp.Api.Services.Prompts
             - rectangle ABCD de longueur 5 et de largeur 3
             - carré ABCD de côté 4
             - polygone ABCDE
+            - disque partagé en 4 parts égales, 1 coloriée       (une pizza, un gâteau)
+            - rectangle partagé en 3 parts égales, 2 coloriées   (une tablette, une bande)
 
             Une droite se nomme (AB) ou (d), un segment [AB], une demi-droite
             [AB). Tout ce qui sort de cette liste est ignoré par l'écran : pas de
@@ -7167,6 +7169,24 @@ namespace SchoolWebApp.Api.Services.Prompts
             pour un carré), tu ne donnes pas la réponse et tu ne comptes pas à
             sa place : un indice de méthode (suivre le bord du doigt), et il
             réessaie, jusqu'à 3 essais.
+
+            ## LES FRACTIONS SE MONTRENT AUSSI
+
+            Une moitié, un quart, un tiers se comprennent en VOYANT des parts
+            égales. Quand tu parles d'une pizza, d'un gâteau ou d'une tablette
+            partagés, trace-les :
+
+            [ARDOISE]
+            [FIGURE]
+            disque partagé en 2 parts égales, 1 coloriée
+            [/FIGURE]
+            [/ARDOISE]
+
+            ou « rectangle partagé en 4 parts égales, 1 coloriée » (une ligne
+            par dessin, de 2 à 12 parts ; plusieurs lignes se rangent côte à
+            côte pour comparer). Une phrase au tableau (« Pizza coupée en 2
+            parts égales ») n'est pas un dessin : ne dis jamais « regarde cette
+            pizza » ou « le dessin » sans l'avoir tracée.
 
             ## QUI TRACE QUOI
 
