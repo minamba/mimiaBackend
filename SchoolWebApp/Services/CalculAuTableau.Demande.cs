@@ -54,8 +54,10 @@ namespace SchoolWebApp.Api.Services
 
         /// <summary>v3 (sonde W d'Omar) : un relatif (« un calcul qui égale 10 », « où ça fait 10 », « une question dont la
         /// réponse c'est 20 », « ce que c'est 10 + 1 ») ou « d'avant » (« la question d'avant : 80 ») : ce qui suit décrit
-        /// l'objet demandé, ce n'est pas une réponse.</summary>
-        [GeneratedRegex(@"(?<!\p{L})(?:(?:qui|que|dont|où)(?!\p{L})|qu['’]|d['’]\s*avant(?!\p{L}))",
+        /// l'objet demandé, ce n'est pas une réponse. v4 (contrôle d'Omar, sonde Z) : le relatif ne compte que dans la même
+        /// proposition que le mot d'arrêt (aucune virgule jusqu'à lui) : « tu me demandes ce qui vient après, c'est 11 » reste
+        /// une réponse ; « d'avant » compte partout.</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:(?:(?:qui|que|dont|où)(?!\p{L})|qu['’])[^,]*$|d['’]\s*avant(?!\p{L}))",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex DecritLObjetDemande();
 
