@@ -4588,7 +4588,24 @@ namespace SchoolWebApp.Api.Builders.impl
                 var nomLangue = LangueEtrangereAuTour.NomDeLaLangueDu(contexte.Conversation.AgentSlug);
                 string? rappelSansFaute = null;
                 if (ReponseCourte.Concerne(contenu, dernierDuProfesseur))
+                {
                     rappelSansFaute = ReponseCourte.Rappel + suffixeLangue;
+
+                    // LE NOM DEMANDÉ DANS LE TEXTE DU TABLEAU (25/11/2026, signalement #80 : « Noir » pour le chat Minou, « tu as
+                    // bien repéré une partie du mot ») — voir ReponseCourte.FaitNomDuTexte. Mêmes messages que ci-dessus.
+                    var messagesDuProfesseur = historique
+                        .Where(m => m.Role == "assistant"
+                            && !string.IsNullOrWhiteSpace(m.Contenu)
+                            && !m.Contenu!.TrimStart().StartsWith("[FICHE]", StringComparison.OrdinalIgnoreCase)
+                            && !m.Contenu.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase))
+                        .Select(m => m.Contenu).TakeLast(ReponseCourte.MessagesSuivis).ToList();
+                    var faitNomDuTexte = ReponseCourte.FaitNomDuTexte(contenu, messagesDuProfesseur.LastOrDefault(), messagesDuProfesseur);
+                    if (faitNomDuTexte is not null)
+                    {
+                        declencheur += "\n\n" + faitNomDuTexte;
+                        _logger.LogInformation("Nom demande absent du texte au tableau (conversation {ConversationId}).", conversationId);
+                    }
+                }
                 // #87 v2 : cède au rappel d'exercice type (#90) et à une copie déjà jugée (#88, rien de plus sur une copie).
                 // #80 : FaitNomDuTexte reste dans la branche Concerne ci-dessus ; ce rappel reste en else if.
                 else if (!exercicesTypeEnJeu && longueurApresCopie is null
