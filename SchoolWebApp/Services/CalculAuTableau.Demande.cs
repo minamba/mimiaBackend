@@ -30,6 +30,11 @@ namespace SchoolWebApp.Api.Services
     /// cite que des nombres de la question ouverte. « Donne-moi une seconde » n'est pas une demande. Élargi aussi : « tu
     /// peut », « jveux que tu me demandes », « je préférerais revenir », « Nora tu peux me demander » (sans virgule),
     /// « C'est quoi après 80 ? / Après 80 ? Demande-le-moi. ».
+    ///
+    /// v3 (contrôle d'Omar sur la v2) : une demande qui ne cite aucun nombre de la question ne libère une réponse qu'après
+    /// « tu me demandes / tu me poses » (reformulation), jamais après un relatif (qui, que, dont, où) ni « d'avant » :
+    /// « pose-moi : 20 + 1 », « Donne-moi un calcul où ça fait 10 », « On revient à celui d'avant c'est 80 » redeviennent des
+    /// demandes (la v2 les jugeait FAUX). « Fais-moi confiance, c'est 11 » n'est pas une demande.
     /// </summary>
     public static partial class CalculAuTableau
     {
@@ -44,6 +49,16 @@ namespace SchoolWebApp.Api.Services
         private const string PasUneDuree =
             @"(?![-\s]+(?:(?:encore\s+)?(?:une|un|deux|trois|\d+|du|un\s+peu\s+de|le)\s+)?(?:secondes?|minutes?|instant|moment|temps)(?!\p{L}))";
 
+        // v3 (sonde S5 d'Omar) : « fais-moi confiance, c'est 11 » est une réponse, pas une demande.
+        private const string PasLaConfiance = @"(?![-\s]+confiance(?!\p{L}))";
+
+        /// <summary>v3 (sonde W d'Omar) : un relatif (« un calcul qui égale 10 », « où ça fait 10 », « une question dont la
+        /// réponse c'est 20 », « ce que c'est 10 + 1 ») ou « d'avant » (« la question d'avant : 80 ») : ce qui suit décrit
+        /// l'objet demandé, ce n'est pas une réponse.</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:(?:qui|que|dont|où)(?!\p{L})|qu['’]|d['’]\s*avant(?!\p{L}))",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex DecritLObjetDemande();
+
         /// <summary>v2 (sonde S d'Omar) : un mot qui annonce une réponse, dans la phrase de la demande (« Tu me demandes après
         /// 10, c'est 11 », « ok tu me demandes apres 10 donc 11 », « revenons à 4 + 3 : 7 »). La virgule seule ne compte
         /// pas : « Donne-moi des nombres plus grands, entre 20 et 30 » (corpus) reste une demande.</summary>
@@ -55,13 +70,14 @@ namespace SchoolWebApp.Api.Services
         /// demander ») qui peut renvoyer à la phrase d'avant.</summary>
         [GeneratedRegex(TeteDeDemande + @"(?<demande>"
             // « (re)demande(-le)-moi », « pose-la-moi », « donne-moi », « interroge-moi », « fais-moi » ; pas « demande-moi pas ».
-            + @"(?:re)?(?:demande|pose|donne|interroge|fais)s?(?:[-\s]+(?<renvoi>" + Pronom + @"))?[-\s]+moi(?!\p{L})(?!\s*pas(?!\p{L}))" + PasUneDuree
+            + @"(?:re)?(?:demande|pose|donne|interroge|fais)s?(?:[-\s]+(?<renvoi>" + Pronom + @"))?[-\s]+moi(?!\p{L})(?!\s*pas(?!\p{L}))" + PasUneDuree + PasLaConfiance
             // « tu peux me (le) demander », « est-ce que tu pourrais me poser », « tu veux bien me donner ».
             + @"|(?:est[-\s]ce\s+(?:que|qu['’])\s*)?tu\s+(?:peux|peut|pourrais|pourrait|veux(?:\s+bien)?|veut(?:\s+bien)?|voudrais|voudrait|vas)\s+me\s+(?:(?<renvoi>" + Pronom + @")\s*)?(?:re)?(?:demander|poser|donner|faire|interroger)(?!\p{L})"
             // « peux-tu me poser », « pourrais-tu me demander ».
             + @"|(?:peux|peut|pourrais|pourrait|veux)[-\s]tu\s+me\s+(?:(?<renvoi>" + Pronom + @")\s*)?(?:re)?(?:demander|poser|donner|faire|interroger)(?!\p{L})"
-            // « tu me (re)demandes … ? ».
-            + @"|tu\s+me\s+(?:(?<renvoi>" + Pronom + @")\s*)?(?:re)?(?:demandes|poses|donnes|interroges)(?!\p{L})"
+            // « tu me (re)demandes … ? » ; v3 : « tu me demandes / tu me poses » reformule la question ouverte (groupe « reformule »).
+            + @"|(?<reformule>tu\s+me\s+(?:(?<renvoi>" + Pronom + @")\s*)?(?:re)?(?:demandes|poses))(?!\p{L})"
+            + @"|tu\s+me\s+(?:(?<renvoi>" + Pronom + @")\s*)?(?:re)?(?:donnes|interroges)(?!\p{L})"
             // « je voudrais que tu me demandes », « j'aimerais bien que tu me poses ».
             + @"|(?:je\s+|j['’]?\s*)(?:veux|voudrais|aimerais|pr[ée]f[èée]re(?:rais)?)\s+(?:bien\s+)?(?:que|qu['’])\s*tu\s+me\s+(?:(?<renvoi>" + Pronom + @")\s*)?(?:re)?(?:demandes|poses|donnes|interroges|fasses)(?!\p{L})"
             // « je veux revenir à 80 » (pas « je veux dire 11 »).
@@ -119,21 +135,29 @@ namespace SchoolWebApp.Api.Services
                 if (tete.Trim().Length > 0) gardees.Add(tete);
 
                 // v2 : la réponse dite dans la même phrase (« … c'est 11 », « … ça fait 7 », « … : 7 ») reste une réponse.
-                if (ReponseDansLaDemande(reste, nombresDeLaQuestion) is { } dite) gardees.Add(dite);
+                if (ReponseDansLaDemande(reste, nombresDeLaQuestion, m.Groups["reformule"].Success) is { } dite) gardees.Add(dite);
             }
 
             return demande ? (string.Join(" ", gardees).Trim(), true) : (reponse, false);
         }
 
         /// <summary>v2 : ce qui suit le premier mot qui annonce une réponse suivi d'un nombre, quand la demande avant lui ne
-        /// cite que des nombres de la question ouverte ; null sinon (la phrase entière est une demande).</summary>
-        private static string? ReponseDansLaDemande(string apresLeVerbe, HashSet<string> nombresDeLaQuestion)
+        /// cite que des nombres de la question ouverte ; null sinon (la phrase entière est une demande).
+        /// v3 (contrôle d'Omar, sonde W) : une demande qui ne cite AUCUN nombre de la question (ensemble vide, toujours inclus)
+        /// ne libère plus rien (« pose-moi : 20 + 1 », « On revient à celui d'avant c'est 80 », « donne-moi un plus grand
+        /// nombre, genre c'est 100 » étaient jugés FAUX), sauf après « tu me demandes / tu me poses », qui reformule la
+        /// question ouverte (« tu me demandes lequel est le plus grand c'est 820 »), et jamais après un relatif ou « d'avant »
+        /// (<see cref="DecritLObjetDemande"/> : « tu me demandes ce que c'est 10 + 1 ? »).</summary>
+        private static string? ReponseDansLaDemande(string apresLeVerbe, HashSet<string> nombresDeLaQuestion, bool reformule)
         {
             foreach (Match a in AnnonceDeReponse().Matches(apresLeVerbe))
             {
                 var suite = apresLeVerbe[(a.Index + a.Length)..];
                 if (!Regex.IsMatch(EnChiffres(VirgulesQuiSeparent(suite)), @"^\s*\d")) continue;
-                if (!NombresEcrits(apresLeVerbe[..a.Index]).IsSubsetOf(nombresDeLaQuestion)) return null;
+                var avant = apresLeVerbe[..a.Index];
+                var cites = NombresEcrits(avant);
+                if (!cites.IsSubsetOf(nombresDeLaQuestion)) return null;
+                if (cites.Count == 0 && (!reformule || DecritLObjetDemande().IsMatch(avant))) return null;
                 return a.Value.TrimStart().StartsWith(':') ? suite.Trim() : apresLeVerbe[a.Index..].Trim();
             }
             return null;
