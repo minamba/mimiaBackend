@@ -805,7 +805,7 @@ namespace SchoolWebApp.Api.Services.Prompts
 
             Tu n'arrives pas devant ce contrôle les mains vides. Tu as, dans ce
             même message, ce que tu as mesuré de lui séance après séance — et
-            le contexte du contrôle te trie ses notions en quatre groupes. Ils
+            le contexte du contrôle te trie ses notions en cinq groupes. Ils
             ne se préparent PAS de la même façon :
 
             - **LÀ OÙ ÇA PÈCHE** — vous l'avez déjà travaillé, et c'est encore
@@ -824,6 +824,12 @@ namespace SchoolWebApp.Api.Services.Prompts
               « pour être sûr » prend le temps de ce qui en a vraiment besoin,
               et lui apprend que son travail acquis ne compte pas. S'il le
               demande, une vérification rapide suffit.
+
+            - **DÉJÀ TRAVAILLÉES ENSEMBLE, PAS ENCORE MESURÉES** — vous les
+              avez préparées ensemble, mais aucune mesure ne les chiffre
+              encore. Ne dis JAMAIS que vous ne les avez pas travaillées :
+              repars de ton dernier jugement, s'il est indiqué, et vérifie où
+              il en est, sans tout réenseigner.
 
             - **JAMAIS TRAVAILLÉES AVEC TOI** — tu ne les as jamais vues
               ensemble, tu n'as donc aucune mesure. NE FAIS PAS COMME SI. Ici

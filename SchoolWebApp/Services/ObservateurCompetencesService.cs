@@ -635,18 +635,10 @@ namespace SchoolWebApp.Api.Services
             {
                 corpus.AppendLine($"## {domaine.Key}");
 
+                // Signalement #74 : voir EtatNotionPourLeProfesseur.
                 foreach (var notion in domaine)
                 {
-                    var etat = notion.EtatMesure switch
-                    {
-                        "acquise" => "tenue",
-                        "a-confirmer" => "à confirmer",
-                        "en-cours" => "en cours",
-                        "fragile" => "fragile",
-                        _ => "jamais travaillée",
-                    };
-
-                    corpus.AppendLine($"- {notion.Libelle} : {etat}");
+                    corpus.AppendLine($"- {notion.Libelle} : {EtatNotionPourLeProfesseur.Libelle(notion)}");
                 }
             }
 
@@ -817,15 +809,9 @@ namespace SchoolWebApp.Api.Services
             //
             // Sur `EtatMesure` et non `Etat` : l'encouragement affiché à
             // l'enfant ferait passer une notion fragile pour consolidée.
-            static string EtatPourConclusion(string etatMesure) => etatMesure switch
-            {
-                "acquise" => "tenue",
-                "a-confirmer" => "à confirmer",
-                "en-cours" => "en cours",
-                "fragile" => "fragile",
-                _ => "jamais travaillée",
-            };
-
+            //
+            // « Jamais travaillée » seulement si rien ne dit le contraire :
+            // signalement #74, voir EtatNotionPourLeProfesseur.
             var preparation = await _controles.GetPreparationAsync(seance.EleveId, controle.Id, ct);
 
             corpus.AppendLine("# Le programme du contrôle, à couvrir EN ENTIER dans l'observation");
@@ -837,7 +823,7 @@ namespace SchoolWebApp.Api.Services
             {
                 foreach (var notion in preparation.Notions)
                 {
-                    corpus.AppendLine($"- {notion.Libelle} : {EtatPourConclusion(notion.EtatMesure)}");
+                    corpus.AppendLine($"- {notion.Libelle} : {EtatNotionPourLeProfesseur.Libelle(notion)}");
                 }
             }
 

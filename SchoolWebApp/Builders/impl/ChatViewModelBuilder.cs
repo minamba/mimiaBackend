@@ -1332,12 +1332,17 @@ namespace SchoolWebApp.Api.Builders.impl
                         p.Notions.Where(n => n.EtatMesure is "en-cours" or "a-confirmer").Select(n => n.Libelle).Take(5))
                     + Liste(" VALIDÉES PAR UNE NOTE — ne propose PAS de nouvelle évaluation dessus : ",
                         p.Notions.Where(n => n.ValideeParMesure).Select(n => n.Libelle).Take(4))
+                    // Signalement #74 : travaillée sans mesure ≠ jamais vue (voir EtatNotionPourLeProfesseur).
+                    + Liste(" DÉJÀ TRAVAILLÉES ENSEMBLE EN PRÉPARATION, PAS ENCORE MESURÉES (à reprendre "
+                        + "là où vous en étiez, pas à présenter comme nouvelles) : ",
+                        p.Notions.Where(EtatNotionPourLeProfesseur.TravailleeSansMesure)
+                            .Select(EtatNotionPourLeProfesseur.AvecJugement).Take(5))
                     + Liste(" JAMAIS TRAVAILLÉES AVEC TOI (à enseigner, pas à réviser), par exemple : ",
-                        p.Notions.Where(n => n.EtatMesure == "a-decouvrir").Select(n => n.Libelle).Take(5))
+                        p.Notions.Where(EtatNotionPourLeProfesseur.JamaisTravaillee).Select(n => n.Libelle).Take(5))
                     + "\nINTENTION : un examen se prépare dans la durée. Pars de ce qui pèche s'il y en a ; "
                     + "sinon, propose-lui un plan — un domaine du programme à la fois — et annonce-le en une "
                     + "phrase. Quand une notion est tenue, entraîne-le au FORMAT de l'épreuve décrit ci-dessus.\n"
-                    + VerdictPrecedent(p)
+                    + VerdictPrecedent(p, aLArrivee: true)
                     + "Dis tout cela AVEC TES MOTS, ne récite pas ce texte. "
                     + "ET À LA FIN DE CETTE SÉANCE — dans ton message de conclusion, avant [FIN_SEANCE] —, "
                     + $"écris [EXAMEN_PRET] avec epreuve: {epreuve.Code}, ton verdict (`pret`, `bientot` ou "
@@ -1422,7 +1427,7 @@ namespace SchoolWebApp.Api.Builders.impl
                 return $"[CETTE SÉANCE A ÉTÉ OUVERTE POUR PRÉPARER l'épreuve « {epreuve.Libelle} » du "
                     + $"{epreuve.ExamenLibelle.ToLowerInvariant()} {epreuve.Session}, en {matiere.Libelle}.\n"
                     + ProgrammeEpreuvePourVerdict(matiere.Preparation) + "\n"
-                    + VerdictPrecedent(matiere.Preparation)
+                    + VerdictPrecedent(matiere.Preparation, aLArrivee: false)
                     + "TON VERDICT EST DÛ DANS CE MESSAGE, avant [FIN_SEANCE] : écris [EXAMEN_PRET] avec "
                     + $"epreuve: {epreuve.Code}, ton verdict et une observation qui passe en revue le programme "
                     + "DOMAINE PAR DOMAINE — ce qui est tenu, ce qui pèche, ce qui n'a pas encore été vu — et une "
@@ -1458,13 +1463,14 @@ namespace SchoolWebApp.Api.Builders.impl
 
             foreach (var domaine in preparation.Notions.GroupBy(n => string.IsNullOrWhiteSpace(n.Domaine) ? "Autres notions" : n.Domaine))
             {
-                var vues = domaine.Where(n => n.EtatMesure != "a-decouvrir").ToList();
-                var jamais = domaine.Where(n => n.EtatMesure == "a-decouvrir").Select(n => n.Libelle).ToList();
+                // Signalement #74 : une notion jugée ou travaillée sans mesure est « vue ».
+                var vues = domaine.Where(n => !EtatNotionPourLeProfesseur.JamaisTravaillee(n)).ToList();
+                var jamais = domaine.Where(EtatNotionPourLeProfesseur.JamaisTravaillee).Select(n => n.Libelle).ToList();
 
                 lignes.Add($"## {domaine.Key} — {domaine.Count(n => n.EtatMesure == "acquise")} tenue(s) sur {domaine.Count()}");
 
                 lignes.AddRange(vues.Select(n =>
-                    $"- {n.Libelle} : {EtatPourVerdict(n.EtatMesure)} ({n.Pourcent} %)"
+                    $"- {n.Libelle} : {EtatNotionPourLeProfesseur.Libelle(n)} ({n.Pourcent} %)"
                     + (n.ValideeParMesure ? " — validée par une note" : "")));
 
                 if (jamais.Count > 0)
@@ -2071,8 +2077,17 @@ namespace SchoolWebApp.Api.Builders.impl
                     + Liste(" DÉJÀ TENUES (n'y reviens que s'il le demande) : ",
                         preparation.Notions.Where(n => n.EtatMesure == "acquise")
                             .Select(n => n.Libelle).Take(3))
+                    // TRAVAILLÉE N'EST PAS « JAMAIS VUE » (signalement #74) :
+                    // sans mesure de maîtrise, une notion déjà préparée ensemble
+                    // tombait dans la liste d'en dessous, et le professeur
+                    // annonçait « on ne l'a pas encore travaillé ensemble » à la
+                    // 6e séance. Voir EtatNotionPourLeProfesseur.
+                    + Liste(" DÉJÀ TRAVAILLÉES ENSEMBLE EN PRÉPARATION, PAS ENCORE MESURÉES (à reprendre "
+                        + "là où vous en étiez, pas à présenter comme nouvelles) : ",
+                        preparation.Notions.Where(EtatNotionPourLeProfesseur.TravailleeSansMesure)
+                            .Select(EtatNotionPourLeProfesseur.AvecJugement).Take(4))
                     + Liste(" JAMAIS TRAVAILLÉES AVEC TOI (à enseigner, pas à réviser) : ",
-                        preparation.Notions.Where(n => n.EtatMesure == "a-decouvrir")
+                        preparation.Notions.Where(EtatNotionPourLeProfesseur.JamaisTravaillee)
                             .Select(n => n.Libelle).Take(4)),
 
                 _ => string.Empty,
@@ -2083,7 +2098,7 @@ namespace SchoolWebApp.Api.Builders.impl
                 + (controle.HeureControle is TimeSpan heure ? $" à {heure:hh\\hmm}" : "")
                 + $", sujet : {controle.Sujet ?? "non précisé"}. {quand} {etat}\n"
                 + $"{intention}\n"
-                + VerdictPrecedent(preparation)
+                + VerdictPrecedent(preparation, aLArrivee: true)
                 + "Il est venu pour ce contrôle : c'est le sujet de la séance. S'il veut faire autre "
                 + "chose en cours de route, tu le suis sans insister. "
                 + "Dis tout cela AVEC TES MOTS, ne récite pas ce texte. "
@@ -2128,7 +2143,7 @@ namespace SchoolWebApp.Api.Builders.impl
                 return $"[CETTE SÉANCE A ÉTÉ OUVERTE POUR PRÉPARER le contrôle de {prochain.MatiereLibelle} "
                     + $"n° {prochain.Id}, le {prochain.DateControle:dd/MM}, sujet : {prochain.Sujet ?? "non précisé"}.\n"
                     + ProgrammePourVerdict(preparation) + "\n"
-                    + VerdictPrecedent(preparation)
+                    + VerdictPrecedent(preparation, aLArrivee: false)
                     + "TON VERDICT EST DÛ DANS CE MESSAGE, avant [FIN_SEANCE] : écris [CONTROLE_PRET] "
                     + $"avec controle: {prochain.Id}, ton verdict et une observation qui passe en "
                     + "revue TOUT le programme. Ce que tu lui dis de vive voix ne change rien à sa "
@@ -2169,22 +2184,15 @@ namespace SchoolWebApp.Api.Builders.impl
                     + "plutôt que de juger sur une partie seulement.";
             }
 
+            // « Jamais travaillée » seulement si rien ne dit le contraire
+            // (signalement #74, voir EtatNotionPourLeProfesseur).
             var lignes = preparation.Notions.Select(n =>
-                $"- {n.Libelle} : {EtatPourVerdict(n.EtatMesure)} ({n.Pourcent} %)"
+                $"- {n.Libelle} : {EtatNotionPourLeProfesseur.Libelle(n)} ({n.Pourcent} %)"
                 + (n.ValideeParMesure ? " — validée par une note" : ""));
 
             return "LE PROGRAMME COMPLET, À COUVRIR EN ENTIER DANS TON OBSERVATION :\n"
                 + string.Join("\n", lignes);
         }
-
-        private static string EtatPourVerdict(string etatMesure) => etatMesure switch
-        {
-            "acquise" => "tenue",
-            "a-confirmer" => "à confirmer",
-            "en-cours" => "en cours",
-            "fragile" => "fragile",
-            _ => "jamais travaillée avec toi",
-        };
 
         /// <summary>
         /// CE QU'IL AVAIT LUI-MÊME CONCLU LA DERNIÈRE FOIS.
@@ -2203,7 +2211,13 @@ namespace SchoolWebApp.Api.Builders.impl
         /// Vide quand il ne s'est jamais prononcé : il n'y a alors rien à
         /// faire évoluer, et annoncer une absence n'apprendrait rien.
         /// </summary>
-        private static string VerdictPrecedent(PreparationControle? preparation)
+        /// <param name="aLArrivee">
+        /// Tour d'arrivée : tout verdict déjà posé vient d'une séance passée.
+        /// Au tour de conclusion, il peut venir de CETTE séance (fin imminente
+        /// puis fin) : il n'est dit « d'une séance passée » que s'il précède
+        /// l'ouverture de la préparation.
+        /// </param>
+        private static string VerdictPrecedent(PreparationControle? preparation, bool aLArrivee)
         {
             if (preparation?.PretStatut is not string statut) return string.Empty;
             if (statut == PretControle.StatutPasCommence) return string.Empty;
@@ -2219,9 +2233,22 @@ namespace SchoolWebApp.Api.Builders.impl
                 ? $" le {HeureFrance.Locale(le):dd/MM}"
                 : "";
 
+            // CE SONT LES MOTS D'UNE SÉANCE PASSÉE, PAS UN FAIT DU JOUR
+            // (signalement #74) : servis sans le dire, le professeur les
+            // reprenait au présent — « tu as redonné la formule dès le début de
+            // la séance » dans l'au revoir d'une séance où l'élève n'avait rien
+            // écrit, recopié de son observation précédente.
+            var seancePassee = aLArrivee
+                || (preparation.PretLe is DateTime pose
+                    && preparation.DernierePreparationLe is DateTime ouverte
+                    && pose < ouverte);
+
             var mot = string.IsNullOrWhiteSpace(preparation.PretObservation)
                 ? ""
-                : $" Tu lui avais dit : « {preparation.PretObservation} »";
+                : seancePassee
+                    ? $" Tu lui avais dit ce jour-là : « {preparation.PretObservation} » — ce sont tes mots "
+                        + "d'une séance passée : ne les redis pas comme s'ils parlaient d'aujourd'hui."
+                    : $" Tu lui avais dit : « {preparation.PretObservation} »";
 
             return $"LA DERNIÈRE FOIS TU L'AVAIS DÉCLARÉ {dit}{quand}.{mot} "
                 + "Reprends à partir de là : s'il a progressé depuis, dis-le-lui et "
@@ -3558,6 +3585,16 @@ namespace SchoolWebApp.Api.Builders.impl
                 // d'exercices de langue doit pouvoir l'ignorer — son « un texte à dicter » chargeait les consignes de
                 // dictée (~16 000 jetons) à chaque arrivée et à chaque retour de tous les cours de langue.
                 declencheur += "\n\n" + PromptsPedagogiques.FaitTableauEfface;
+
+                // Le contenu exact, relu dans l'historique, plutôt que « tu t'en
+                // souviens » (signalement #74, CE1 : « 3 paquets » au lieu de 2).
+                // Fait À PART, après la constante laissée intacte : le détecteur la
+                // retire toujours ; le contenu, lui, est déjà dans la fenêtre
+                // d'historique qu'il lit (aucun déclenchement nouveau).
+                var tableauPrecedent = TableauPrecedent.DernierContenu(
+                    historique.Select(m => ((string?)m.Role, (string?)m.Contenu)));
+                if (tableauPrecedent is not null)
+                    declencheur += "\n[" + TableauPrecedent.CeQuiYEtait(tableauPrecedent) + "]";
             }
             else if (!nouvelleArrivee)
             {
@@ -3619,10 +3656,18 @@ namespace SchoolWebApp.Api.Builders.impl
             // mesure.
             if (conclusion)
             {
+                // RIEN RÉPONDU DANS CETTE PRÉPARATION : pas de bilan à faire,
+                // et le code le dit au lieu de demander un verdict (signalement
+                // #74 : « tu as redonné la formule dès le début de la séance »
+                // dans une séance d'une minute sans un mot de l'élève). Même
+                // règle que le refus du verdict après coup, plus bas.
                 var aConclure = mode switch
                 {
-                    ModesSeance.Controle => await ControleAConclureAsync(
-                        contexte.Eleve.Id, contexte.Conversation.MatiereId, controleMode!.Value, ct),
+                    ModesSeance.Controle => await EnfantARepondu(
+                            contexte.Eleve.Id, controleMode!.Value, nouvelleArrivee, typeAccueil, historique, ct)
+                        ? await ControleAConclureAsync(
+                            contexte.Eleve.Id, contexte.Conversation.MatiereId, controleMode.Value, ct)
+                        : VerdictsDuTour.FaitSeanceSansReponse,
                     ModesSeance.Examen => await ExamenAConclureAsync(
                         contexte.Eleve.Id, contexte.Eleve.NiveauCode, contexte.Conversation.MatiereId,
                         epreuveMode!, ct),

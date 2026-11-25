@@ -57,6 +57,29 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
+        /// LE FAIT DU TOUR DE CONCLUSION QUAND L'ENFANT N'A RIEN RÉPONDU DANS
+        /// CETTE PRÉPARATION (signalement #74 d'Adam, 23/11/2026).
+        ///
+        /// Séance « Test · 1 minute » où l'élève n'écrit rien : l'au revoir
+        /// disait qu'il « a redonné la formule correctement dès le début de la
+        /// séance ». Le tour de conclusion recevait le programme et « TON
+        /// VERDICT EST DÛ DANS CE MESSAGE » : le modèle résumait donc une séance
+        /// qui n'avait pas eu lieu, avec ce qu'il lisait plus haut dans
+        /// l'historique — des séances d'avant, sans date ni frontière.
+        ///
+        /// Le serveur, lui, sait qu'il n'y a eu aucune réponse (même règle que
+        /// le refus du verdict, <see cref="EnfantARepondu"/>) : il le DIT au
+        /// lieu de demander un bilan. Vrai par construction, puisqu'il ne part
+        /// que dans ce cas.
+        /// </summary>
+        public const string FaitSeanceSansReponse =
+            "[DANS CETTE SÉANCE-CI, L'ÉLÈVE N'A ENCORE RIEN ÉCRIT NI DIT : tout ce que tu lis plus haut "
+            + "date de séances précédentes. Ne lui attribue AUCUNE réponse ni AUCUNE réussite "
+            + "d'aujourd'hui, et ne fais pas le bilan de la séance. Dis-lui simplement au revoir, avec ce "
+            + "que vous ferez la prochaine fois. N'écris ni [RAPPORT], ni [FICHE], ni [CONTROLE_PRET] : "
+            + "son dernier verdict reste.]";
+
+        /// <summary>
         /// Les messages qui appartiennent à la préparation ouverte à
         /// <paramref name="preparationOuverteLe"/> — ceux d'avant viennent
         /// d'une autre séance (un autre contrôle, un cours ordinaire). Tous si
