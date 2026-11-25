@@ -38,8 +38,9 @@ namespace SchoolWebApp.Api.Services
     /// pas de fait, le « Tu es prêt ? » qui suit appartient au circuit de l'évaluation (#68 : « C'est parti, bon courage » +
     /// <c>[DEBUT_EVALUATION]</c>) ;</item>
     /// <item>formes lues en plus (« tu en veux un autre ? », « on en fait encore un ? », « prêt·e ? », « au suivant ? »,
-    /// « Prête, ma grande ? », « oui 👍 », « ouii », « wi », « c'est bon »…) ; vraies questions fermées retirées (« tu es prête
-    /// à dire que c'est juste ? », une question en « est-ce que » juste avant l'attente).</item>
+    /// « Prête, ma grande ? », « oui 👍 », « ouii », « wi »… ; pas « c'est bon », qui peut vouloir dire « ça suffit ») ; vraies
+    /// questions fermées retirées (« tu es prête à dire que c'est juste ? », une question en « est-ce que » juste avant
+    /// l'attente).</item>
     /// </list>
     /// </summary>
     public static partial class CalculAuTableau
@@ -58,10 +59,11 @@ namespace SchoolWebApp.Api.Services
 
         /// <summary>
         /// v2 (sondes d'Omar) : les formes d'enfant lues EN PLUS, ici seulement (le Rappel d'<c>InvitationAContinuer</c> ne les
-        /// lisait pas : rien ne change pour lui) : « ouii », « ouai », « wi », « oké », « c'est bon », « on y va »,
-        /// « oui maîtresse ».
+        /// lisait pas : rien ne change pour lui) : « ouii », « ouai », « wi », « oké », « on y va », « oui maîtresse ».
+        /// v3 (Omar, K1/K2) : PAS « c'est bon », qui veut dire « non merci, ça suffit » après « On continue ? » ou « Tu en veux
+        /// encore un ? ».
         /// </summary>
-        private const string MotsDEnfant = "oui+|ouai|wi|oke|c est bon|on y va|maitresse|maitre";
+        private const string MotsDEnfant = "oui+|ouai|wi|oke|on y va|maitresse|maitre";
 
         [GeneratedRegex(
             @"^(?:" + MotsDAcquiescement + "|" + MotsDEnfant + @")(?:[\s,!.]+(?:" + MotsDAcquiescement + "|" + MotsDEnfant + @"))*[\s,!.…]*$",
