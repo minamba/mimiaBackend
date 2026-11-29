@@ -24,6 +24,9 @@ namespace SchoolWebApp.Tests
         [InlineData("7 ans", "How old are you?")]
         [InlineData("Adam, je m'appelle Adam", "Adam, what's your name?")]
         [InlineData("Je m'appelle Zoé", "[EN]What's your name?[/EN]")]
+        // v3 : « six » et « an » sont neutres, mais la phrase française déclenche toujours.
+        [InlineData("J'ai six ans", "[EN]How old are you?[/EN]")]
+        [InlineData("un an", "[EN]How old are you?[/EN]")]
         public void Reponse_en_francais_a_une_question_en_anglais(string eleve, string prof)
         {
             var fait = Fait(eleve, prof);
@@ -58,6 +61,10 @@ namespace SchoolWebApp.Tests
         [InlineData("Orléans", "[EN]Where do you live?[/EN]")]
         [InlineData("orange", "[EN]What's your favourite colour?[/EN]")]
         [InlineData("rose", "[EN]What's your favourite colour?[/EN]")]
+        // Contrôle d'Omar v2 (29/11) : « six » et « an » sont aussi des mots anglais.
+        [InlineData("six", "[EN]How old are you?[/EN]")]
+        [InlineData("six", "[EN]How many cats do you have?[/EN]")]
+        [InlineData("an elephant", "[EN]What's your favourite animal?[/EN]")]
         // Sa dernière question est en français, ou il permet le français, ou il demande le sens.
         [InlineData("bleu", "[EN]Blue[/EN]. Comment dit-on ta couleur préférée ?")]
         [InlineData("je m'appelle Adam", "Et toi, comment tu t'appelles ?")]

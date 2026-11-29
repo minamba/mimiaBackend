@@ -93,12 +93,14 @@ namespace SchoolWebApp.Api.Services
             "orange", "rose",
         };
 
-        /// <summary>Mots français courants d'une réponse de présentation (minuscules, sans accent).</summary>
+        /// <summary>Mots français courants d'une réponse de présentation (minuscules, sans accent).
+        /// « six » et « an » sont aussi anglais (contrôle d'Omar, 29/11) : ils ne sont ni ici ni dans <see cref="MotAnglais"/>,
+        /// pour que « six » ou « an elephant » ne déclenchent rien et que « J'ai six ans » / « un an » déclenchent toujours.</summary>
         private static readonly HashSet<string> MotFrancais = new(StringComparer.Ordinal)
         {
-            "je", "j", "m", "appelle", "mappelle", "suis", "ai", "ans", "an", "oui", "non", "mon", "ma", "mes", "habite", "aime",
+            "je", "j", "m", "appelle", "mappelle", "suis", "ai", "ans", "oui", "non", "mon", "ma", "mes", "habite", "aime",
             "adore", "prefere", "preferee", "couleur", "chien", "chat", "frere", "soeur", "et", "c", "est", "moi", "aussi", "pas",
-            "il", "elle", "nom", "au", "aux", "chez", "un", "une", "deux", "trois", "quatre", "cinq", "six", "sept", "huit",
+            "il", "elle", "nom", "au", "aux", "chez", "un", "une", "deux", "trois", "quatre", "cinq", "sept", "huit",
             "neuf", "dix", "bleu", "bleue", "rouge", "vert", "verte", "jaune", "noir", "noire", "blanc", "blanche", "gris", "marron",
             "bien", "merci", "bonjour", "salut", "ca", "va",
         };
