@@ -23,6 +23,7 @@ namespace SchoolWebApp.Tests
         [InlineData("j'habite à Paris", "Good! [EN]Where do you live?[/EN]")]
         [InlineData("7 ans", "How old are you?")]
         [InlineData("Adam, je m'appelle Adam", "Adam, what's your name?")]
+        [InlineData("Je m'appelle Zoé", "[EN]What's your name?[/EN]")]
         public void Reponse_en_francais_a_une_question_en_anglais(string eleve, string prof)
         {
             var fait = Fait(eleve, prof);
@@ -49,6 +50,14 @@ namespace SchoolWebApp.Tests
         [InlineData("Paris", "[EN]Where do you live?[/EN]")]
         [InlineData("7", "[EN]How old are you?[/EN]")]
         [InlineData("yes", "[EN]Do you have a pet?[/EN]")]
+        // Contrôle d'Omar (29/11) : un prénom ou une ville accentués sont une bonne réponse, pas du français.
+        [InlineData("Zoé", "[EN]What's your name?[/EN]")]
+        [InlineData("Léa", "[EN]What's your name?[/EN]")]
+        [InlineData("Chloé", "[EN]What's your name?[/EN]")]
+        [InlineData("Inès", "[EN]What's your name?[/EN]")]
+        [InlineData("Orléans", "[EN]Where do you live?[/EN]")]
+        [InlineData("orange", "[EN]What's your favourite colour?[/EN]")]
+        [InlineData("rose", "[EN]What's your favourite colour?[/EN]")]
         // Sa dernière question est en français, ou il permet le français, ou il demande le sens.
         [InlineData("bleu", "[EN]Blue[/EN]. Comment dit-on ta couleur préférée ?")]
         [InlineData("je m'appelle Adam", "Et toi, comment tu t'appelles ?")]

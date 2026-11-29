@@ -43,8 +43,9 @@ namespace SchoolWebApp.Api.Services
             var mots = Mots(dit);
             if (mots.Count is 0 or > 12) return null;
             if (mots.Any(MotAnglais.Contains)) return null;
-            var francais = Regex.IsMatch(dit, "[éèêëàâçùûîïôœ]", RegexOptions.IgnoreCase)
-                           || mots.Any(m => MotFrancais.Contains(m) || TraductionAnglaise(m) is not null);
+            // Un accent SEUL ne suffit pas (contrôle d'Omar, 29/11) : « Zoé », « Léa », « Inès », « Orléans » sont un prénom ou
+            // une ville, une bonne réponse à « What's your name? » / « Where do you live? ». Il faut un mot français connu.
+            var francais = mots.Any(m => MotFrancais.Contains(m) || TraductionAnglaise(m) is not null);
             if (!francais) return null;
 
             // Les mots de sa réponse qu'on sait traduire (« sept » → seven, « bleu » → blue) : une aide, pas la réponse imposée.
@@ -88,6 +89,8 @@ namespace SchoolWebApp.Api.Services
             "they", "are", "was", "from", "with", "dog", "cat", "pet", "brother", "sister", "blue", "red", "green", "yellow",
             "black", "white", "pink", "brown", "grey", "gray", "purple", "fine", "thank", "thanks", "hello", "hi", "good",
             "one", "two", "three", "four", "five", "seven", "eight", "nine", "ten", "eleven", "twelve",
+            // Mots des deux langues (couleurs) : on ne peut pas dire que c'est du français.
+            "orange", "rose",
         };
 
         /// <summary>Mots français courants d'une réponse de présentation (minuscules, sans accent).</summary>
