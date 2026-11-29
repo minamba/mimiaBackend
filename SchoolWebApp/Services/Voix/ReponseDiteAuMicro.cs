@@ -15,13 +15,14 @@ namespace SchoolWebApp.Api.Services.Voix
     /// </summary>
     public static class ReponseDiteAuMicro
     {
+        /// <summary>
+        /// COURT PAR CONSTRUCTION (~110 jetons) : posé à chaque réponse dite au micro, hors cache.
+        /// </summary>
         public const string Texte =
-            "[Ce message de l'élève a été DIT AU MICRO, puis transcrit : un mot court de la langue étudiée peut "
-            + "arriver écrit à la française (« se » → « C », « te » → « T. », « se llama » → « seyama »). Pour CE "
-            + "message, juge le SON de sa réponse, pas l'orthographe : même son que la réponse attendue = juste "
-            + "(valide, puis montre comment ça s'écrit : « oui, \"se\", s-e ») ; son différent = faux, même si "
-            + "l'écriture ressemble. Si l'exercice porte sur l'écriture (orthographe, accents) ou en cas de doute, "
-            + "fais-le TAPER : une réponse tapée se juge sur l'orthographe.]";
+            "[DIT AU MICRO, puis transcrit : un mot court de la langue étudiée peut arriver écrit à la française "
+            + "(« se » → « C », « se llama » → « seyama »). Pour CE message, juge le SON, pas l'orthographe : même son "
+            + "= juste (valide, puis montre l'écriture) ; son différent = faux. Exercice d'écriture ou doute : "
+            + "fais-le TAPER, une réponse tapée se juge sur l'orthographe.]";
 
         /// <summary>
         /// Le fait à poser au tour, ou null : message tapé, ou cours qui n'est pas une langue étrangère (français,
