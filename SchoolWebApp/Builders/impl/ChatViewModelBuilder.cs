@@ -2344,22 +2344,38 @@ namespace SchoolWebApp.Api.Builders.impl
             }
         }
 
+        /// <summary>Les faits d'un tour de correction ouverte, selon le message de l'élève : voir <see cref="EcartsDictee.Reecriture"/>.</summary>
+        internal static string? FaitsDeCorrectionAuTour(string? dicte, string? copie, bool francais, string? message)
+        {
+            if (EcartsDictee.Reecriture(dicte, copie, message) is not { } reecriture)
+                return FaitsDeCorrection(dicte, copie, francais);
+
+            var muettes = francais ? LettresMuettes.Fait(dicte, message) : null;
+            return string.Join("\n\n", new[] { EcartsDictee.Marqueur(dicte, copie), reecriture, muettes }.OfType<string>());
+        }
+
         /// <summary>
         /// Les écarts numérotés de la dictée en correction, tels que le tableau
         /// les montre — voir <see cref="EcartsDictee"/>. Null si rien ne permet
         /// de les recalculer : le rappel de correction part alors seul.
         /// </summary>
-        private async Task<string?> EcartsAuTableauAsync(CorrectionDictee correction, int eleveId, bool francais)
+        private async Task<string?> EcartsAuTableauAsync(CorrectionDictee correction, int eleveId, bool francais, string? message)
         {
+            // SA RÉÉCRITURE SE JUGE SUR SON MESSAGE, PAS SUR LA PREMIÈRE COPIE — retest KO #83 (Adam, 29/11/2026) :
+            // « loup feuille jarden » réécrit, le professeur ne recevait que les faits de « lou jarden » et a dit
+            // « jardin corrigé, il manque encore le p de loup ». Les numéros du tableau restent (ils décrivent l'écran),
+            // les faits de la première copie (bilan, lettres muettes) cèdent la place à ceux de la réécriture.
+            string? FaitsDuTour(string? dicte, string? copie) => FaitsDeCorrectionAuTour(dicte, copie, francais, message);
+
             try
             {
                 if (correction.DicteeId is int id)
                 {
                     var dictee = await _dictees.GetDetailAsync(id, eleveId);
-                    return dictee is null ? null : FaitsDeCorrection(dictee.TexteDicte, dictee.Copie, francais);
+                    return dictee is null ? null : FaitsDuTour(dictee.TexteDicte, dictee.Copie);
                 }
 
-                return FaitsDeCorrection(correction.Dicte, correction.Copie, francais);
+                return FaitsDuTour(correction.Dicte, correction.Copie);
             }
             catch (Exception ex)
             {
@@ -4113,7 +4129,7 @@ namespace SchoolWebApp.Api.Builders.impl
                 // La même dictée que celle reprise à l'accueil : ses faits sont déjà dans le rappel d'attente.
                 var dejaRappelee = dicteeEnAttenteId is int idRappele && correctionDictee.DicteeId == idRappele;
                 var ecarts = dejaRappelee ? null : await EcartsAuTableauAsync(
-                    correctionDictee, contexte.Eleve.Id, contexte.Conversation.AgentSlug == AgentFrancais);
+                    correctionDictee, contexte.Eleve.Id, contexte.Conversation.AgentSlug == AgentFrancais, contenu);
                 if (ecarts is not null) declencheur += "\n\n" + ecarts;
 
                 // Les mots sont au tableau : ils se citent en clair (signalement #61, voir VoixEnClair).

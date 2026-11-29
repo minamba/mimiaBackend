@@ -353,11 +353,77 @@ namespace SchoolWebApp.Api.Services
 
             Fermer();
 
+            // Retest KO #83 (Adam, 29/11/2026) : « lou jarden » pour « loup. feuille. jardin. » — le bilan disait
+            // « jardin : mal écrit », et le professeur n'a cité que « lou » et « feuille ». La liste à reprendre, en entier.
+            var aReprendre = operations
+                .Where(op => op.Type is TypeOp.Faute or TypeOp.Oubli)
+                .Select(op => $"« {Nu(motsDicte[op.A].Texte)} »")
+                .ToList();
+
             return "[SA COPIE COMPARÉE À LA DICTÉE, MOT À MOT — calculé par l'application ; le tableau ne numérote "
                 + "rien, la copie est trop loin du texte :\n"
                 + string.Join("\n", lignes) + "\n"
                 + "Bien écrits : " + (bienEcrits.Count == 0 ? "aucun" : string.Join(", ", bienEcrits)) + ". "
+                + (aReprendre.Count == 0 ? string.Empty
+                    : $"À reprendre, TOUS ({aReprendre.Count}) : {string.Join(", ", aReprendre)} — quand tu fais le point "
+                        + "ou lui demandes de réécrire, nomme chacun, aucun n'est oublié. ")
                 + Regle;
+        }
+
+        /// <summary>
+        /// SA RÉÉCRITURE PENDANT LA CORRECTION, JUGÉE MOT À MOT — retest KO #83 (Adam, 29/11/2026). Copie « lou jarden »,
+        /// le professeur fait réécrire, l'enfant tape « loup feuille jarden » : le professeur ne recevait que les faits de
+        /// la PREMIÈRE copie (« lou », le « p » muet) et a répondu « tu as bien corrigé jardin ; pour loup, il manque
+        /// encore le p ». Ce fait compare le message qu'il vient d'envoyer aux mots dictés.
+        /// Null si le message ne ressemble pas à une réécriture (moins de 60 % de ses mots sont des mots dictés, bien
+        /// ou mal écrits ; ou un seul mot approché et aucun juste), s'il est la copie elle-même, ou si rien n'a été dicté.
+        /// </summary>
+        public static string? Reecriture(string? dicte, string? copie, string? message)
+        {
+            var motsDicte = Mots(dicte);
+            var motsMessage = Mots(message);
+            if (motsDicte.Count == 0 || motsMessage.Count == 0) return null;
+
+            var clesMessage = motsMessage.Select(m => m.Cle).ToList();
+            if (clesMessage.SequenceEqual(Mots(copie).Select(m => m.Cle))) return null;
+
+            var operations = Aligner(motsDicte.Select(m => m.Cle).ToList(), clesMessage);
+            var rapproches = operations.Count(op => op.Type is TypeOp.Egal or TypeOp.Faute);
+            // Un seul mot approché ne suffit pas : « oui » ressemble à « loup » (2 lettres d'écart).
+            var justes = operations.Count(op => op.Type == TypeOp.Egal);
+            if (rapproches < motsMessage.Count * 0.6 || (justes == 0 && rapproches < 2)) return null;
+
+            string Nu(string texte) => BordsNonLettres().Replace(texte, string.Empty);
+
+            var lignes = new List<string>();
+            var bien = new List<string>();
+            var mal = new List<string>();
+
+            foreach (var op in operations)
+            {
+                switch (op.Type)
+                {
+                    case TypeOp.Egal:
+                        lignes.Add($"« {Nu(motsDicte[op.A].Texte)} » : bien écrit");
+                        bien.Add($"« {Nu(motsDicte[op.A].Texte)} »");
+                        break;
+                    case TypeOp.Faute:
+                        lignes.Add($"« {Nu(motsDicte[op.A].Texte)} » : TOUJOURS MAL ÉCRIT (« {Nu(motsMessage[op.B].Texte)} »)");
+                        mal.Add($"« {Nu(motsDicte[op.A].Texte)} »");
+                        break;
+                    case TypeOp.Ajout:
+                        lignes.Add($"« {Nu(motsMessage[op.B].Texte)} » : pas dans la dictée");
+                        break;
+                }
+            }
+
+            return "[SA RÉÉCRITURE, COMPARÉE À LA DICTÉE — calculé par l'application sur le message qu'il vient "
+                + "d'envoyer (le tableau montre toujours sa PREMIÈRE copie, qui ne compte plus pour ces mots) :\n"
+                + string.Join("\n", lignes) + "\n"
+                + "Bien écrits maintenant : " + (bien.Count == 0 ? "aucun" : string.Join(", ", bien)) + ". "
+                + "Encore faux : " + (mal.Count == 0 ? "aucun" : string.Join(", ", mal)) + ". "
+                + "Juge sa réécriture avec cette liste SEULEMENT : ne dis jamais qu'un mot « bien écrit » est faux ou qu'il "
+                + "lui manque une lettre, ni qu'un mot « encore faux » est corrigé.]";
         }
     }
 }
