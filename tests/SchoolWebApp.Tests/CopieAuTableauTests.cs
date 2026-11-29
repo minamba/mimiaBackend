@@ -154,15 +154,35 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
-        public void Phrase_sans_majuscule_ni_point_au_tableau_les_autres_ecarts_restent_juges()
+        public void Phrase_sans_majuscule_au_tableau_n_a_jamais_de_verdict()
         {
+            // v3 (Ismail) : une phrase au tableau sans majuscule n'est pas un modèle à recopier tel quel.
             const string prof = "Recopie : « le petit chat dort »";
-            Assert.True(Juger("le petit chat dort", prof)!.Juste);
-            var v = Juger("Le petit chat dor.", prof);
-            Assert.NotNull(v);
-            Assert.False(v!.Juste);
-            Assert.Single(v.Ecarts);
-            Assert.Contains(v.Ecarts, e => e.Contains("« dor » au lieu de « dort »"));
+            Assert.Null(Juger("le petit chat dort", prof));
+            Assert.Null(Juger("Le petit chat dor.", prof));
+        }
+
+        [Theory]
+        // v3 🟠 : copie identique au modèle volontairement fautif → pas de faux JUSTE.
+        [InlineData("le chat dort", "Recopie cette phrase en mettant les majuscules et le point : « le chat dort »")]
+        [InlineData("le chat dort.", "Recopie la phrase en mettant la majuscule : [ARDOISE]le chat dort.[/ARDOISE]")]
+        public void Copie_inchangee_d_une_phrase_sans_majuscule_pas_de_verdict(string copie, string prof)
+        {
+            Assert.Null(Juger(copie, prof));
+        }
+
+        [Fact]
+        public void Copie_corrigee_d_une_phrase_sans_majuscule_pas_de_faux_FAUX()
+        {
+            Assert.Null(Juger("Le chat dort.", "Recopie cette phrase en mettant les majuscules et le point : « le chat dort »"));
+            Assert.Null(Juger("Le chat dort.", "Recopie la phrase en mettant la majuscule : [ARDOISE]le chat dort.[/ARDOISE]"));
+        }
+
+        [Fact]
+        public void Un_mot_seul_sans_majuscule_reste_juge()
+        {
+            // La garde v3 ne vise que les phrases (2 mots ou plus) : un mot seul au tableau reste jugé.
+            Assert.True(Juger("maison", "Recopie le mot : [ARDOISE]maison[/ARDOISE]")!.Juste);
         }
 
         [Fact]

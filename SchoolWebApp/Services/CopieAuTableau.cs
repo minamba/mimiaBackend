@@ -158,18 +158,13 @@ namespace SchoolWebApp.Api.Services
             // Un mot ou une phrase sans ponctuation finale au tableau : la ponctuation finale de l'élève n'est pas jugée
             // (v2 : « ! », « ? », « … » comme « . »).
             if (m.Count > 0 && !EstPonct(m[^1]) && c.Count > 0 && c[^1] is "." or "!" or "?" or "…") c.RemoveAt(c.Count - 1);
-            // v2 : une PHRASE au tableau sans majuscule au début (« ponctue / mets les majuscules : « le chat dort » ») —
-            // la majuscule du 1er mot n'est pas jugée, et une copie qui ne diffère que par la majuscule ou la ponctuation
-            // finale n'a pas de verdict (le professeur juge seul, comme avant #88).
+            // v3 : une PHRASE (2 mots ou plus) au tableau sans majuscule au début n'est jamais un modèle à recopier tel
+            // quel (« mets les majuscules et le point : « le chat dort » ») : pas de verdict, le professeur juge seul,
+            // comme avant #88 (sinon une copie identique au modèle fautif serait validée JUSTE).
             var motsDuModele = m.Where(j => !EstPonct(j)).ToList();
-            var phraseSansMajuscule = motsDuModele.Count >= 2 && char.IsLower(motsDuModele[0][0]);
-            if (phraseSansMajuscule)
-            {
-                var i = c.FindIndex(j => !EstPonct(j));
-                if (i >= 0 && string.Equals(Canon(c[i]), Canon(motsDuModele[0]), StringComparison.OrdinalIgnoreCase)) c[i] = motsDuModele[0];
-            }
+            if (motsDuModele.Count >= 2 && char.IsLower(motsDuModele[0][0])) return null;
             if (m.Select(Canon).SequenceEqual(c.Select(Canon), StringComparer.Ordinal))
-                return phraseSansMajuscule && copie != modele ? null : new Verdict(true, modele, copie, []);
+                return new Verdict(true, modele, copie, []);
 
             var ecarts = new List<string>();
             var motsM = m.Where(j => !EstPonct(j)).ToList();
