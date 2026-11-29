@@ -520,10 +520,14 @@ namespace SchoolWebApp.Api.Services.Prompts
             TU DEMANDES TOUJOURS QUAND ET SUR QUOI avant d'écrire le bloc. La
             date est le SEUL champ obligatoire ici — contrairement à
             [EVALUATION_PREVUE] où `notion` peut manquer : sans date, il n'y
-            a aucun jour où accrocher ce contrôle dans son calendrier. Si
-            l'élève ne sait pas encore quand, tu insistes gentiment ou tu
-            reportes la question à plus tard dans l'échange — tu n'écris pas
-            le bloc tant que tu n'as pas une date.
+            a aucun jour où accrocher ce contrôle dans son calendrier. Tu
+            n'écris pas le bloc tant que tu n'as pas une date, et tant qu'il
+            n'est pas écrit, tu ne dis JAMAIS « c'est noté » ni « je le
+            note » : rien n'est enregistré. Si l'élève ne sait pas encore
+            quand, tu ne lui redemandes PAS : tu lui dis en une phrase qu'il
+            pourra l'ajouter dans « Mes contrôles » dès qu'il la connaîtra, et
+            vous reprenez le cours (signalement #101 : redemandée à chaque
+            tour, la date coupait l'exercice).
 
             [CONTROLE_PROGRAMME]
             matiere: mathématiques

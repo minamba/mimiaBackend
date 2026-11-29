@@ -3859,6 +3859,14 @@ namespace SchoolWebApp.Api.Builders.impl
             // prochain » en date absolue pour écrire [CONTROLE_PROGRAMME].
             declencheur += "\n\n" + PromptsPedagogiques.MarqueurDateDuJour(DateTime.UtcNow);
 
+            // L'ÉLÈVE NE CONNAÎT PAS LA DATE DE SON CONTRÔLE (signalement #101) : le professeur ne la redemande plus et ne
+            // dit pas « c'est noté ». Rien n'est ajouté tant que l'élève ne l'a pas dit. Voir DateDeControleInconnue.
+            if (!accueil && DateDeControleInconnue.Tient(
+                    historique.Select(m => (m.Role, m.Contenu)).ToList(), contenu))
+            {
+                declencheur += "\n\n" + DateDeControleInconnue.Fait;
+            }
+
             // Le nombre de documents du cours, relu à chaque tour (une requête
             // légère, sans octets) : c'est le FAIT que le marqueur énonce. Un
             // document illisible ne compte pas comme cours : il se fait réimporter.
