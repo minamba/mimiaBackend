@@ -83,6 +83,7 @@ namespace SchoolWebApp.Tests
                 PromptsPedagogiques.MarqueurDateDuJour(new DateTime(2026, 11, 27, 18, 0, 0, DateTimeKind.Utc)),
                 PromptsPedagogiques.DeclencheurDeRetour(TimeSpan.FromMinutes(7)),
                 ReponseCourte.Rappel,
+                NouvelleVersionDuTexte.Rappel,
                 InvitationAContinuer.Rappel,
                 ChangementDExercice.RappelDeSuite,
                 ChangementDExercice.RappelHistoire);

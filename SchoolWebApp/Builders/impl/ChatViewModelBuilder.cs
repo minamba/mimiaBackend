@@ -4369,7 +4369,18 @@ namespace SchoolWebApp.Api.Builders.impl
             // leur propre verdict compté par le code (sons, lecture et dictée des nombres), ni pendant un contrôle noté.
             // Ni quand il demande à changer d'exercice : ce n'est pas une réponse à juger.
             // #87 : une réponse courte SUIVIE D'UNE QUESTION (« Sous une feuille. Et il est content ? ») reçoit son propre rappel.
-            if (!controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres && !change
+            // SON TEXTE RENVOYÉ APRÈS UNE RETOUCHE SE RELIT EN ENTIER (signalement #89, Adam, 25/11/2026) — voir
+            // NouvelleVersionDuTexte. Il passe AVANT la réponse courte, qui pousse vers un « Oui » d'entrée. Pas pendant
+            // la correction d'une dictée : elle a son tableau numéroté et son bloc corrigé à elle. Cède comme #87 v2 au
+            // rappel d'exercice type (#90) et à une copie déjà jugée par le code (#88).
+            var nouvelleVersionDuTexte = !controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres
+                && !change && !correctionDictee.Ouverte && !exercicesTypeEnJeu && longueurApresCopie is null
+                && NouvelleVersionDuTexte.Concerne(contenu, historique.LastOrDefault(m => m.Role == "user")?.Contenu);
+            if (nouvelleVersionDuTexte)
+            {
+                declencheur += "\n\n" + NouvelleVersionDuTexte.Rappel;
+            }
+            else if (!controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres && !change
                 && !ReponseChiffree.Contient(contenu))
             {
                 var dernierDuProfesseur = historique.LastOrDefault(m => m.Role == "assistant"
