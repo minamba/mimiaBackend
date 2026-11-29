@@ -405,6 +405,7 @@ namespace SchoolWebApp.Api.Services.Voix
             foreach (Match m in Demande().Matches(message))
             {
                 if (!pourquoiPas && m.Groups["pourquoi"].Success) continue;
+                if (UnPronom(m)) continue;
                 if (NombreQuiSuit(m.Groups["suite"].Value) is { } lu) return lu;
             }
 
@@ -424,6 +425,25 @@ namespace SchoolWebApp.Api.Services.Voix
                 if (NombreQuiSuit(mots.Groups["suite"].Value) is { } lu) return lu;
             }
             return null;
+        }
+
+        // « UN » SEUL APRÈS LE VERBE = UN PRONOM, PAS LE NOMBRE 1 — signalement #91 (Adam, 29/11/2026, brevet blanc 3e) :
+        // « Je préfère faire tout de suite un exercice type brevet. Tu peux m'en DONNER UN ? » était lu comme « affiche le
+        // nombre 1 » : la lecture des nombres s'ouvrait (« lis ce nombre à voix haute », image nb-1) au lieu de l'exercice.
+        // « Donne-m'en un », « tu m'en montres une ? », « propose-moi un » : « un » / « une » écrit en lettres, seul, renvoie
+        // à une chose dont on parle. Il ne demande le nombre 1 que s'il le nomme (« affiche le chiffre un », « écris le un »),
+        // l'écrit en chiffre (« affiche 1 ») ou le met au tableau (« écris un au tableau »).
+        [GeneratedRegex(@"^une?(?!\p{L})(?![\s,]*(?:au|sur\s+le)\s+tableau)", RegexOptions.IgnoreCase)]
+        private static partial Regex UnSeul();
+
+        [GeneratedRegex(@"(?<!\p{L})(?:nombre|chiffre|le|la|l)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex NommeLeNombre();
+
+        private static bool UnPronom(Match m)
+        {
+            var suite = m.Groups["suite"];
+            if (!UnSeul().IsMatch(suite.Value.TrimStart())) return false;
+            return !NommeLeNombre().IsMatch(m.Value[..(suite.Index - m.Index)]);
         }
 
         /// <summary>Le nombre au début de ce texte, mot à mot (« 23 au tableau et je te le lis » → « 23 »), ou null.</summary>
