@@ -2351,7 +2351,7 @@ namespace SchoolWebApp.Api.Builders.impl
             // (sans-numéros, lettres muettes, fins muettes, liaisons, puis la consigne #58 v5 en dernier),
             // les faits de lettres étant calculés sur le message réécrit.
             return EcartsDictee.Reecriture(dicte, copie, message) is { } reecriture
-                ? FaitsDeCorrection(dicte, copie, francais, reecriture, message)
+                ? ComposerFaitsDeCorrection(dicte, copie, francais, reecriture, message)
                 : FaitsDeCorrection(dicte, copie, francais);
         }
 
@@ -2390,8 +2390,15 @@ namespace SchoolWebApp.Api.Builders.impl
         /// Les faits d'une correction de dictée : les écarts numérotés du tableau, et en français les lettres
         /// muettes en cause (signalement #58 — voir <see cref="LettresMuettes"/>). Null s'il n'y a rien à dire.
         /// </summary>
-        private static string? FaitsDeCorrection(string? dicte, string? copie, bool francais,
-            string? reecriture = null, string? message = null)
+        private static string? FaitsDeCorrection(string? dicte, string? copie, bool francais)
+            => ComposerFaitsDeCorrection(dicte, copie, francais, null, null);
+
+        /// <summary>
+        /// La composition commune à la 1re correction et au tour de réécriture (contrôle d'Omar, #83 sur lot 4) :
+        /// avec <paramref name="reecriture"/>, les faits de lettres sont calculés sur <paramref name="message"/>.
+        /// </summary>
+        private static string? ComposerFaitsDeCorrection(string? dicte, string? copie, bool francais,
+            string? reecriture, string? message)
         {
             // Sans numéros (copie trop loin du texte), le bilan mot à mot — signalement #83. Au tour de réécriture
             // (retest #83), les numéros du tableau restent et le bilan de la 1re copie cède la place à la réécriture.
