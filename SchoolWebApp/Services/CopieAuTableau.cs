@@ -48,11 +48,13 @@ namespace SchoolWebApp.Api.Services
 
         // Seulement dans le message de la consigne : « recopie en corrigeant les erreurs », « complète la phrase »,
         // « change le verbe ». Pas dans une relance (« il y a une petite erreur, corrige ta copie »).
-        [GeneratedRegex(@"\b(?:en corrigeant|corrige(?:r|z)? (?:la|les|cette|ces) (?:phrases?|erreurs|fautes)|(?:les|ses|des) (?:erreurs|fautes) (?:de|dans) (?:la|cette) phrase|complet\w*|change\w*|negati\w*|interrogati\w*)\b")]
+        [GeneratedRegex(@"\b(?:en corrigeant|corrige(?:r|z)? (?:la|les|cette|ces) (?:phrases?|erreurs|fautes)|(?:les|ses|des) (?:erreurs|fautes) (?:de|dans) (?:la|cette) phrase|complet\w*|change\w*|negati\w*|interrogati\w*"
+            // v2 (Ismail, 29/11) : exercices à choix ou de ponctuation, la phrase du tableau n'est pas la réponse.
+            + @"|ponctue|ponctuez|ponctuer|ajout\w* (?:la |de la )?ponctuation|(?:avec|copi\w*|ecri\w*) (?:la|le|les) (?:bonnes? reponses?|bons? mots?|bonnes? formes?)|choisi\w*|choix|entour\w*)\b")]
         private static partial Regex TransformationDeLaConsigne();
 
         // Mot (lettres, chiffres, apostrophe ou trait d'union intérieurs) ou signe de ponctuation.
-        [GeneratedRegex(@"[\p{L}\p{N}]+(?:['\-][\p{L}\p{N}]+)*|[.,;:!?…]")]
+        [GeneratedRegex(@"[\p{L}\p{M}\p{N}]+(?:['\-][\p{L}\p{M}\p{N}]+)*|\.{3}|[.,;:!?…]")]
         private static partial Regex Jeton();
 
         public static Verdict? Juger(IEnumerable<string?> messagesDuProfesseur, string? messageDeLEleve)
@@ -74,9 +76,12 @@ namespace SchoolWebApp.Api.Services
                 var consigne = SansGuillemetsNiArdoise(sansAccents);
                 if (Transformation().IsMatch(consigne)) return null;
                 if (!VerbeCopier().IsMatch(sansAccents)) continue;
-                var modele = Candidats(message).FirstOrDefault(c => Ressemble(Lache(c), copieLache));
-                if (modele is null) continue;
-                return TransformationDeLaConsigne().IsMatch(consigne) ? null : Comparer(modele, copie);
+                // v2 (Ismail, 29/11) : plusieurs propositions qui ressemblent à la copie (« « vert » ou « verre » »), ou
+                // une phrase à trous / à choix (« ( », « / », « ___ », « … » au milieu) : pas de verdict.
+                var proches = Candidats(message).Where(c => Ressemble(Lache(c.Modele), copieLache)).ToList();
+                if (proches.Count == 0) continue;
+                if (proches.Any(c => c.ATrousOuAChoix) || proches.Select(c => c.Modele).Distinct().Count() > 1) return null;
+                return TransformationDeLaConsigne().IsMatch(consigne) ? null : Comparer(proches[0].Modele, copie);
             }
             return null;
         }
@@ -95,22 +100,28 @@ namespace SchoolWebApp.Api.Services
 
         // ------------------------------------------------------------------------------------------------------------
 
-        private static IEnumerable<string> Candidats(string message)
+        private static IEnumerable<(string Modele, bool ATrousOuAChoix)> Candidats(string message)
         {
+            message = message.Normalize(NormalizationForm.FormC);
             foreach (Match a in Ardoise().Matches(message))
             {
                 foreach (var ligne in a.Groups["c"].Value.Split('\n'))
                 {
                     var l = Nettoyer(ligne);
-                    if (l.Length > 0 && l.Length <= LongueurMaxModele) yield return l;
+                    if (l.Length > 0 && l.Length <= LongueurMaxModele) yield return (l, ATrousOuAChoix(ligne));
                 }
             }
             foreach (Match g in Guillemets().Matches(message))
             {
                 var l = Nettoyer(g.Groups["c"].Value);
-                if (l.Length > 0 && l.Length <= LongueurMaxModele) yield return l;
+                if (l.Length > 0 && l.Length <= LongueurMaxModele) yield return (l, ATrousOuAChoix(g.Groups["c"].Value));
             }
         }
+
+        /// <summary>v2 : « Le chat (et/est) noir. », « Le chat ___ sur le lit. », « Le chat … sur le lit. » (lu AVANT
+        /// Nettoyer, qui retire les « _ »). Des points de suspension en FIN de phrase restent une ponctuation à recopier.</summary>
+        private static bool ATrousOuAChoix(string brut) =>
+            brut.Contains('(') || brut.Contains('/') || Regex.IsMatch(brut, @"_{2,}|(?:…|\.{2,})\s*[\p{L}\p{N}]");
 
         private static string SansGuillemetsNiArdoise(string texte) =>
             Guillemets().Replace(Ardoise().Replace(texte, " "), " ");
@@ -118,7 +129,7 @@ namespace SchoolWebApp.Api.Services
         /// <summary>Retire la mise en forme (gras, puces, titres) et les guillemets d'encadrement ; ’ → '.</summary>
         private static string Nettoyer(string texte)
         {
-            var t = texte.Replace('’', '\'').Replace('‘', '\'').Replace(' ', ' ').Replace(' ', ' ');
+            var t = texte.Normalize(NormalizationForm.FormC).Replace('’', '\'').Replace('‘', '\'').Replace(' ', ' ').Replace(' ', ' ');
             t = Regex.Replace(t, @"[*_#`]", "");
             t = Regex.Replace(t, @"^\s*[-•·]\s+", "");
             t = Regex.Replace(t, @"\s+", " ").Trim();
@@ -128,7 +139,7 @@ namespace SchoolWebApp.Api.Services
 
         /// <summary>Minuscules, sans accents, lettres et chiffres seulement, un espace entre les mots.</summary>
         private static string Lache(string texte) =>
-            Regex.Replace(Regex.Replace(SansAccents(texte).ToLowerInvariant(), @"[^\p{L}\p{N}]+", " "), @"\s+", " ").Trim();
+            Regex.Replace(Regex.Replace(SansLigatures(SansAccents(texte).ToLowerInvariant()), @"[^\p{L}\p{N}]+", " "), @"\s+", " ").Trim();
 
         private static bool Ressemble(string modele, string copie)
         {
@@ -138,16 +149,29 @@ namespace SchoolWebApp.Api.Services
             return Math.Abs(modele.Length - copie.Length) <= tolerance && Distance(modele, copie) <= tolerance;
         }
 
-        private static Verdict Comparer(string modele, string copie)
+        private static Verdict? Comparer(string modele, string copie)
         {
-            var m = Jeton().Matches(modele).Select(x => x.Value).ToList();
-            var c = Jeton().Matches(copie).Select(x => x.Value).ToList();
-            // Un mot ou une phrase sans ponctuation au tableau : un point ajouté par l'élève n'est pas une faute.
-            if (m.Count > 0 && m[^1] is not ("." or "!" or "?" or "…") && c.Count > 0 && c[^1] == ".") c.RemoveAt(c.Count - 1);
-            if (m.SequenceEqual(c, StringComparer.Ordinal)) return new Verdict(true, modele, copie, []);
+            static bool EstPonct(string j) => j.Length == 1 && ".,;:!?…".Contains(j[0]);
+            static string Jet(string j) => j == "..." ? "…" : j;
+            var m = Jeton().Matches(modele).Select(x => Jet(x.Value)).ToList();
+            var c = Jeton().Matches(copie).Select(x => Jet(x.Value)).ToList();
+            // Un mot ou une phrase sans ponctuation finale au tableau : la ponctuation finale de l'élève n'est pas jugée
+            // (v2 : « ! », « ? », « … » comme « . »).
+            if (m.Count > 0 && !EstPonct(m[^1]) && c.Count > 0 && c[^1] is "." or "!" or "?" or "…") c.RemoveAt(c.Count - 1);
+            // v2 : une PHRASE au tableau sans majuscule au début (« ponctue / mets les majuscules : « le chat dort » ») —
+            // la majuscule du 1er mot n'est pas jugée, et une copie qui ne diffère que par la majuscule ou la ponctuation
+            // finale n'a pas de verdict (le professeur juge seul, comme avant #88).
+            var motsDuModele = m.Where(j => !EstPonct(j)).ToList();
+            var phraseSansMajuscule = motsDuModele.Count >= 2 && char.IsLower(motsDuModele[0][0]);
+            if (phraseSansMajuscule)
+            {
+                var i = c.FindIndex(j => !EstPonct(j));
+                if (i >= 0 && string.Equals(Canon(c[i]), Canon(motsDuModele[0]), StringComparison.OrdinalIgnoreCase)) c[i] = motsDuModele[0];
+            }
+            if (m.Select(Canon).SequenceEqual(c.Select(Canon), StringComparer.Ordinal))
+                return phraseSansMajuscule && copie != modele ? null : new Verdict(true, modele, copie, []);
 
             var ecarts = new List<string>();
-            static bool EstPonct(string j) => j.Length == 1 && ".,;:!?…".Contains(j[0]);
             var motsM = m.Where(j => !EstPonct(j)).ToList();
             var motsC = c.Where(j => !EstPonct(j)).ToList();
 
@@ -177,7 +201,7 @@ namespace SchoolWebApp.Api.Services
                 if (mm is not null) dejaUnMotDuModele = true;
                 if (mm is not null && mc is null) ecarts.Add($"il manque le mot « {mm} »");
                 else if (mm is null && mc is not null) ecarts.Add($"le mot « {mc} » est en trop");
-                else if (mm != mc)
+                else if (Canon(mm!) != Canon(mc!))
                 {
                     if (string.Equals(mm, mc, StringComparison.OrdinalIgnoreCase))
                     {
@@ -263,6 +287,20 @@ namespace SchoolWebApp.Api.Services
                 }
             }
             return d[b.Length];
+        }
+
+        private static string SansLigatures(string texte) =>
+            texte.Replace("œ", "oe").Replace("Œ", "Oe").Replace("æ", "ae").Replace("Æ", "Ae");
+
+        /// <summary>Forme de comparaison (v2, Ismail) : « coeur » = « cœur », et une MAJUSCULE sans accent vaut la
+        /// majuscule accentuée (« Ecole » = « École », « A » = « À » : un clavier de PC ne les tape pas). Les minuscules
+        /// gardent leurs accents.</summary>
+        private static string Canon(string jeton)
+        {
+            var sb = new StringBuilder(jeton.Length);
+            foreach (var ch in SansLigatures(jeton.Normalize(NormalizationForm.FormC)))
+                sb.Append(char.IsUpper(ch) ? SansAccents(ch.ToString()) : ch.ToString());
+            return sb.ToString();
         }
 
         private static string SansAccents(string texte)

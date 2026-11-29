@@ -130,5 +130,98 @@ namespace SchoolWebApp.Tests
             Assert.True(Juger("maison", prof)!.Juste);
             Assert.False(Juger("maizon", prof)!.Juste);
         }
+
+        // ---- v2 (CORRIGER d'Ismail, 29/11) : de faux FAUX ----
+
+        [Theory]
+        // 🟠1 Phrase du tableau qui n'est pas la réponse attendue : choix, trous, ponctuation à ajouter.
+        [InlineData("Le chat est noir.", "Recopie la phrase avec le bon mot : « Le chat (et/est) noir. »")]
+        [InlineData("Le chat est noir.", "Recopie la phrase : [ARDOISE]Le chat et/est noir.[/ARDOISE]")]
+        [InlineData("Le chien dort.", "Copie la bonne réponse : « Le chat dort. » ou « Le chien dort. »")]
+        [InlineData("Le chien dort.", "Recopie : « Le chat dort. » ou « Le chien dort. »")]
+        [InlineData("verre", "Recopie le bon mot : « vert » ou « verre » ?")]
+        [InlineData("verre", "Recopie : « vert » ou « verre » ?")]
+        [InlineData("Le chat dort sur le lit.", "Recopie la phrase en ajoutant le mot qui manque : [ARDOISE]Le chat ___ sur le lit.[/ARDOISE]")]
+        [InlineData("Le chat dort sur le lit.", "Recopie : [ARDOISE]Le chat … sur le lit.[/ARDOISE]")]
+        [InlineData("Le chat dort.", "Recopie la phrase et ajoute la ponctuation : [ARDOISE]le chat dort[/ARDOISE]")]
+        [InlineData("Le chat dort.", "Recopie cette phrase en mettant les majuscules et le point : « le chat dort »")]
+        [InlineData("Le chat dort.", "Recopie et ponctue : [ARDOISE]Le chat dort[/ARDOISE]")]
+        [InlineData("Le chat dort.", "Choisis la phrase juste et recopie-la : « Le chat dort. »")]
+        [InlineData("Le chat dort.", "Recopie la phrase et entoure le verbe : « Le chat dort. »")]
+        public void Pas_de_verdict_quand_la_phrase_du_tableau_n_est_pas_la_reponse(string copie, string prof)
+        {
+            Assert.Null(Juger(copie, prof));
+        }
+
+        [Fact]
+        public void Phrase_sans_majuscule_ni_point_au_tableau_les_autres_ecarts_restent_juges()
+        {
+            const string prof = "Recopie : « le petit chat dort »";
+            Assert.True(Juger("le petit chat dort", prof)!.Juste);
+            var v = Juger("Le petit chat dor.", prof);
+            Assert.NotNull(v);
+            Assert.False(v!.Juste);
+            Assert.Single(v.Ecarts);
+            Assert.Contains(v.Ecarts, e => e.Contains("« dor » au lieu de « dort »"));
+        }
+
+        [Fact]
+        public void Ponctuation_finale_ajoutee_a_une_phrase_qui_n_en_a_pas()
+        {
+            Assert.True(Juger("Le chat dort !", "Recopie : [ARDOISE]Le chat dort[/ARDOISE]")!.Juste);
+        }
+
+        [Fact]
+        public void La_consigne_du_signalement_garde_son_verdict()
+        {
+            // « avec la majuscule et le point » n'est pas une exclusion ; une relance « bonne réponse » non plus.
+            Assert.False(Juger("le chat dort", Consigne88)!.Juste);
+            Assert.False(Juger("le chat dort", "Bonne réponse ! " + Consigne88)!.Juste);
+            Assert.True(Juger("Le chat dort...", "Recopie : [ARDOISE]Le chat dort…[/ARDOISE]")!.Juste);
+        }
+
+        [Theory]
+        // 🟠2 Différences de saisie : pas des fautes.
+        [InlineData("Ecole fermée demain.", "École fermée demain.")]
+        [InlineData("A midi, je mange.", "À midi, je mange.")]
+        [InlineData("Mon coeur bat vite.", "Mon cœur bat vite.")]
+        [InlineData("Le chat dort...", "Le chat dort…")]
+        public void Differences_de_saisie_ne_sont_pas_des_fautes(string copie, string modele)
+        {
+            var v = Juger(copie, $"Recopie : [ARDOISE]{modele}[/ARDOISE]");
+            Assert.NotNull(v);
+            Assert.True(v!.Juste);
+        }
+
+        [Fact]
+        public void Accents_decomposes_NFD_dans_la_copie_ou_le_modele()
+        {
+            const string phrase = "Léa a été à l'école.";
+            var nfd = phrase.Normalize(System.Text.NormalizationForm.FormD);
+            Assert.True(Juger(nfd, $"Recopie : [ARDOISE]{phrase}[/ARDOISE]")!.Juste);
+            Assert.True(Juger(phrase, $"Recopie : [ARDOISE]{nfd}[/ARDOISE]")!.Juste);
+            // Une vraie faute d'accent (minuscule) reste une faute, et une seule.
+            var v = Juger("Léa a ete à l'école.".Normalize(System.Text.NormalizationForm.FormD), $"Recopie : [ARDOISE]{phrase}[/ARDOISE]");
+            Assert.False(v!.Juste);
+            Assert.Equal("« ete » au lieu de « été » (accent)", Assert.Single(v.Ecarts));
+        }
+
+        [Fact]
+        public void Les_minuscules_accentuees_restent_jugees()
+        {
+            var v = Juger("Il va a l'école.", "Recopie : [ARDOISE]Il va à l'école.[/ARDOISE]");
+            Assert.False(v!.Juste);
+            Assert.Contains(v.Ecarts, e => e.Contains("(accent)"));
+        }
+
+        [Fact]
+        public void Une_copie_avec_un_nombre_est_jugee_comme_copie()
+        {
+            // Le builder n'ajoute alors PAS le rappel « SA RÉPONSE CONTIENT UN RÉSULTAT » (copieJugee).
+            var v = Juger("J'ai 3 chat.", "Recopie : [ARDOISE]J'ai 3 chats.[/ARDOISE]");
+            Assert.NotNull(v);
+            Assert.False(v!.Juste);
+            Assert.True(ReponseChiffree.Contient("J'ai 3 chat."));
+        }
     }
 }

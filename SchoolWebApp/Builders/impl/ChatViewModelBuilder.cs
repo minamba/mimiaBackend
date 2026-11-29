@@ -3841,6 +3841,7 @@ namespace SchoolWebApp.Api.Builders.impl
             var controleOuvert = LecteurEvaluation.EstOuvert(
                 historique.Where(m => m.Role == "assistant").Select(m => m.Contenu));
 
+            int? longueurApresCopie = null;
             if (controleOuvert)
             {
                 declencheur += "\n\n" + PromptsPedagogiques.MarqueurEvaluationEnCours();
@@ -3860,6 +3861,7 @@ namespace SchoolWebApp.Api.Builders.impl
             {
                 _logger.LogInformation("Copie jugee (conversation {ConversationId}) : {Fait}", conversationId, faitCopie);
                 declencheur += "\n\n" + faitCopie;
+                longueurApresCopie = declencheur.Length;
             }
 
             // UN RÉSULTAT DONNÉ PAR L'ÉLÈVE SE VÉRIFIE AVANT D'ÊTRE JUGÉ — voir
@@ -3964,6 +3966,12 @@ namespace SchoolWebApp.Api.Builders.impl
             {
                 declencheur += "\n\n" + InvitationAContinuer.Rappel;
             }
+
+            // #88 v2 (Ismail) : une copie jugée (« J'ai 3 chats. ») ne reçoit pas en plus ce que les juges de calcul
+            // viennent d'ajouter (rappel « SA RÉPONSE CONTIENT UN RÉSULTAT », etc.) : deux faits contradictoires.
+            // Sans copie jugée, rien ne change.
+            if (longueurApresCopie is int finDeLaCopie && declencheur.Length > finDeLaCopie)
+                declencheur = declencheur[..finDeLaCopie];
 
             // LA RÉPONSE QU'IL CHERCHE ENCORE NE LUI EST PAS DONNÉE — tâche 1941 (Omar, sur master : « 7 + 5, ça fait 12 : je
             // te le dis cette fois », environ 10 réponses sur 40). Camara et Min's : on ne donne JAMAIS la réponse. Le code
