@@ -152,10 +152,33 @@ namespace SchoolWebApp.Api.Services
         public async Task<string?> ApercuAsync(
             int eleveId, DateTime? finSemaine = null, CancellationToken ct = default)
         {
-            var fin = (finSemaine ?? LundiPrecedent(DateTime.UtcNow)).Date;
-            var debut = fin.AddDays(-7);
+            BilanEleve? bilan;
 
-            var bilan = (await _bilans.GetBilansAsync(debut, fin, eleveId, ct: ct)).FirstOrDefault();
+            if (finSemaine is not null)
+            {
+                var fin = finSemaine.Value.Date;
+                bilan = (await _bilans.GetBilansAsync(fin.AddDays(-7), fin, eleveId, ct: ct)).FirstOrDefault();
+            }
+            else
+            {
+                // LA SEMAINE EN COURS QUAND L'ENFANT Y A TRAVAILLÉ (#102).
+                //
+                // Le dimanche 29/11, après deux séances le jour même, l'aperçu
+                // montrait la semaine close du 16 au 22 : « Semaine du 16 au
+                // 22 novembre », « n'a pas travaillé », « aucune séance depuis
+                // le 29 novembre ». Le parent qui clique veut le bilan qui
+                // partira lundi : celui de la semaine en cours, dès qu'elle
+                // compte une séance. Sinon (lundi matin, semaine vide), la
+                // dernière semaine close, comme avant.
+                var lundi = LundiPrecedent(DateTime.UtcNow).Date;
+                bilan = (await _bilans.GetBilansAsync(lundi, lundi.AddDays(7), eleveId, ct: ct)).FirstOrDefault();
+
+                if (bilan is null || !bilan.Actif)
+                {
+                    bilan = (await _bilans.GetBilansAsync(lundi.AddDays(-7), lundi, eleveId, ct: ct)).FirstOrDefault();
+                }
+            }
+
             if (bilan is null) return null;
 
             await _redacteur.RedigerAsync(bilan, ct);
@@ -252,7 +275,7 @@ namespace SchoolWebApp.Api.Services
                         ["prenom"] = Echapper(bilan.Prenom),
                         ["classe"] = Echapper(bilan.NiveauLibelle),
                         ["periode"] = periode,
-                        ["derniereFois"] = DerniereFois(bilan.DerniereActivite),
+                        ["derniereFois"] = DerniereFois(bilan.DerniereActivite, bilan.Fin),
                         ["rappel"] = Rappel(bilan),
                         ["lien"] = $"{site}/eleves",
                     });
@@ -446,8 +469,16 @@ namespace SchoolWebApp.Api.Services
                 ? $"{bilan.Prenom} n'a encore jamais ouvert de cours. Le premier est le plus difficile à lancer — ensuite, l'habitude fait le reste."
                 : $"Son professeur se souvient de tout ce qu'{(bilan.Sexe == Sexe.Fille ? "elle" : "il")} a vu : reprendre ne veut pas dire recommencer.";
 
-        private static string DerniereFois(DateTime? date) =>
-            date is null ? "l'inscription" : $"le {Jour(date.Value)}";
+        /// <summary>
+        /// « Aucune séance n'a eu lieu depuis … ». Une activité APRÈS la fin de
+        /// la semaine résumée ne peut pas servir de repère : la phrase disait
+        /// « depuis le 29 novembre » dans le bilan du 16 au 22 (#102). On
+        /// s'en tient alors à la semaine elle-même.
+        /// </summary>
+        private static string DerniereFois(DateTime? date, DateTime finSemaine) =>
+            date is null ? "l'inscription"
+            : date.Value >= finSemaine ? "le début de cette semaine"
+            : $"le {Jour(date.Value)}";
 
         /// <summary>
         /// Un jour, à l'heure de Paris. Une séance de 00 h 30 est stockée la

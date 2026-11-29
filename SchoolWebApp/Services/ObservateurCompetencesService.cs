@@ -279,8 +279,13 @@ namespace SchoolWebApp.Api.Services
                 return 0;
             }
 
-            var reponse = await AppelerAsync(seance, candidates, ct);
-            var observations = Analyser(reponse, candidates);
+            // #102 : sans preuve d'oral, les compétences de prononciation et
+            // d'expression orale ne sont ni proposées au modèle ni acceptées.
+            var observables = CandidatesObservables(candidates, seance.OralProuve);
+            if (observables.Count == 0) return 0;
+
+            var reponse = await AppelerAsync(seance, observables, ct);
+            var observations = Analyser(reponse, observables);
 
             // UNE NOTION ÉVALUÉE NE SE REJUGE PAS À L'IMPRESSION.
             //
@@ -785,6 +790,7 @@ namespace SchoolWebApp.Api.Services
                 Jusqua = seance.Jusqua,
                 Messages = messages,
                 Exercices = seance.Exercices.Where(e => e.Date >= debut).ToList(),
+                OralProuve = seance.OralProuve,
             };
         }
 
@@ -1285,6 +1291,35 @@ namespace SchoolWebApp.Api.Services
 
             return texte.Length > LongueurMessage ? texte[..LongueurMessage] + "…" : texte;
         }
+
+        /// <summary>
+        /// PAS DE NOTE D'ORAL SANS ORAL (#102).
+        ///
+        /// Un élève de 5e a fait deux séances d'espagnol entièrement au
+        /// clavier ; sa fiche affichait « Prononcer à l'espagnole e, u, j, ñ… »
+        /// à 65 % et « Se présenter » (expression orale) à 91 %, « acquise ».
+        /// L'observateur lit une transcription où rien ne dit si un message a
+        /// été dit ou tapé : il a pris « Me llamo… » écrit pour de l'oral.
+        ///
+        /// La prononciation (« Phonologie ») et l'expression orale ne se
+        /// notent donc que si la fenêtre PROUVE que l'élève a parlé : un son
+        /// jugé par la voix, ou une expression orale archivée. Générique :
+        /// toutes les langues, puisque le filtre porte sur le domaine du
+        /// référentiel, pas sur une matière. La compréhension de l'oral
+        /// (écouter) n'est pas concernée : l'élève y répond comme il veut.
+        /// </summary>
+        /// Retirées de la LISTE envoyée au modèle (et non filtrées après coup) :
+        /// il ne peut pas les choisir, ses trois à six observations vont à ce
+        /// que la séance montre, et la consigne est plus courte.
+        public static List<CompetenceCandidate> CandidatesObservables(
+            List<CompetenceCandidate> candidates, bool oralProuve) =>
+            oralProuve ? candidates : candidates.Where(c => !ExigeOral(c.Domaine)).ToList();
+
+        /// <summary>Les domaines du référentiel qui ne se mesurent qu'en entendant l'élève.</summary>
+        public static bool ExigeOral(string? domaine) =>
+            domaine is not null
+            && (domaine.Trim().Equals("Phonologie", StringComparison.OrdinalIgnoreCase)
+                || domaine.Trim().Equals("Expression orale", StringComparison.OrdinalIgnoreCase));
 
         private List<ObservationCompetence> Analyser(
             string reponse, List<CompetenceCandidate> candidates)

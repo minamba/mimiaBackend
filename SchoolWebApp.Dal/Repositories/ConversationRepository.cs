@@ -360,6 +360,17 @@ namespace SchoolWebApp.Dal.Repositories
 
                 element.Seance.Exercices =
                     await ExercicesAsync(element.Seance.ConversationId, depuis, ct);
+
+                // #102 : une preuve que l'élève a PARLÉ dans la fenêtre — un son
+                // jugé par la voix, ou une expression orale archivée. Sans elle,
+                // rien ne distingue un message dit d'un message tapé.
+                var id = element.Seance.ConversationId;
+                element.Seance.OralProuve =
+                    await _context.Messages.AnyAsync(m => m.ConversationId == id
+                        && m.SonJuste != null
+                        && (depuis == null || m.DateCreation > depuis), ct)
+                    || await _context.ExpressionsOrales.AnyAsync(e => e.ConversationId == id
+                        && (depuis == null || e.DateCreation > depuis), ct);
             }
 
             return seances.Select(e => e.Seance).ToList();

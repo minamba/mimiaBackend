@@ -103,6 +103,15 @@ namespace SchoolWebApp.Domain.Models
         /// exercices notés en aurait raté les deux tiers.
         /// </summary>
         public List<ExerciceObserve> Exercices { get; set; } = [];
+
+        /// <summary>
+        /// L'élève a-t-il PARLÉ pendant la fenêtre observée, de façon prouvée :
+        /// un son demandé jugé par la voix (`Message.SonJuste`) ou une
+        /// expression orale archivée. Sans cette preuve, la transcription ne
+        /// dit pas si un message a été dit ou tapé, et une compétence de
+        /// prononciation ou d'expression orale ne peut pas être notée (#102).
+        /// </summary>
+        public bool OralProuve { get; set; }
     }
 
     /// <summary>
