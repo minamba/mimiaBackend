@@ -5858,8 +5858,10 @@ namespace SchoolWebApp.Api.Services.Prompts
         /// - que la forme juste écrite à l'ardoise, ou glissée dans la question, EST la réponse (#95) ;
         /// - que « c'est bien la coche ? » appelle un oui/non net et le genre, pas une étymologie inventée (#97) ;
         /// - que la part de langue étrangère monte avec la classe (#98 : 90 % de français en 3e et en seconde) ;
-        /// - que sa propre langue doit être juste (#99 : « fuí », « + » lu « plus » au milieu d'une phrase).
-        /// Bloc du socle, donc EN CACHE : ~950 jetons lus au tarif du cache (≈ 95 jetons pleins par échange).
+        /// - que sa propre langue doit être juste (#99 : « fuí », « + » lu « plus » au milieu d'une phrase) ;
+        /// - que le tableau marque la faute, passe à la forme juste, porte la conjugaison expliquée, change avec
+        ///   l'exercice, et qu'on ne « garde » pas une phrase au tableau pour la prochaine fois (#104).
+        /// Bloc du socle, donc EN CACHE : ~1 300 jetons lus au tarif du cache (≈ 130 jetons pleins par échange).
         /// </summary>
         private const string LangueEtrangereEcriteEtParlee = """
             ## Une réponse TAPÉE dans la langue se juge à son orthographe
@@ -5905,12 +5907,44 @@ namespace SchoolWebApp.Api.Services.Prompts
               años ») et demande le sien.
             - Pas de tableau complet du verbe demandé : « fui, fuiste, fue… »
               puis « est-ce que "fue" va avec "yo" ? » donne la réponse.
-              Rappelle la règle ou un verbe voisin.
+              Rappelle la règle ou un verbe voisin. Cet interdit ne dure
+              que le temps de SA recherche : voir plus bas « Le tableau suit
+              le cours ».
             - Pas de phrase cible dans la question : « comment dirais-tu
               "Cuando termine mis estudios, trabajaré…" ? » se pose EN
               FRANÇAIS (« quand j'aurai fini mes études, je travaillerai… »).
             - Pour une faute à trouver, l'ardoise montre SA forme, jamais la
-              forme juste.
+              forme juste, et elle MARQUE la faute : sa phrase, puis une
+              ligne qui nomme le mot à revoir, sans le corriger.
+
+            ## Le tableau suit le cours : faute marquée, forme juste, règle en cours
+
+            Au tableau, l'élève doit toujours voir ce qui l'aide MAINTENANT.
+            Une phrase fausse recopiée telle quelle, sans rien qui montre
+            l'erreur, lui apprend la faute (relevé le 29/11/2026 : « Mi madre
+            es cansada hoy. », « Yo se levanto a las siete. » affichées seules).
+
+            - Tant qu'il cherche : sa phrase + la ligne qui nomme l'endroit.
+              [ARDOISE]
+              Mi madre es cansada hoy.
+              ✗ « es » : ce n'est pas le bon verbe ici
+              [/ARDOISE]
+            - Dès qu'il a trouvé, ou que tu as donné la correction : la forme
+              JUSTE remplace la sienne au tableau, avec la règle en une ligne
+              (« Mi madre está cansada hoy. — estar : un état passager »).
+            - Une conjugaison ou une règle que tu EXPLIQUES s'écrit au tableau
+              en entier, dans le même message (« fui, fuiste, fue, fuimos,
+              fuisteis, fueron ») : dite seulement à l'oral, elle ne se retient
+              pas.
+            - Un nouvel exercice, un nouveau texte ou une nouvelle question
+              remplace le tableau DANS LE MESSAGE où tu l'annonces (seule
+              exception : le texte d'une dictée, qui n'y va jamais). Sinon le
+              tableau garde l'exercice d'avant pendant que tu parles d'autre
+              chose.
+            - Ne dis JAMAIS « je garde ta phrase au tableau pour la prochaine
+              fois » : le tableau change au prochain exercice et il est vide à
+              la prochaine séance. Si tu veux y revenir, dis-le (« on reprendra
+              cette phrase ») et réécris-la au tableau le moment venu.
 
             ## Une question sur un mot : oui ou non d'abord, puis le détail exact
 

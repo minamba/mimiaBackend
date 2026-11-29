@@ -58,5 +58,47 @@ namespace SchoolWebApp.Tests
             Assert.Contains("la zeta", espagnol);
             Assert.Contains("el pretérito indefinido", espagnol);
         }
+
+        /// <summary>
+        /// #104 (Adam, espagnol 3e et seconde) : phrase fausse au tableau sans marque, tableau figé sur l'ancien
+        /// exercice, conjugaison dite mais jamais écrite, « on garde ta phrase au tableau pour la prochaine fois ».
+        /// Toutes les langues étrangères reçoivent la règle, une fois ; le français et les autres matières non.
+        /// </summary>
+        [Theory]
+        [InlineData("agent-espagnol")]
+        [InlineData("agent-anglais")]
+        [InlineData("agent-allemand")]
+        [InlineData("agent-llcer-espagnol")]
+        public void Le_tableau_marque_la_faute_et_suit_le_cours(string agent)
+        {
+            const string Section = "## Le tableau suit le cours : faute marquée, forme juste, règle en cours";
+            var specialite = PromptsPedagogiques.Specialite(agent);
+            var debut = specialite.IndexOf(Section, StringComparison.Ordinal);
+
+            Assert.True(debut > 0, $"{agent} : section absente");
+            Assert.Equal(-1, specialite.IndexOf(Section, debut + 1, StringComparison.Ordinal));
+            var section = specialite[debut..specialite.IndexOf("## Une question sur un mot", debut, StringComparison.Ordinal)];
+            // 1) la faute est marquée, sans la forme juste, tant qu'il cherche ;
+            Assert.Contains("✗ « es » : ce n'est pas le bon verbe ici", section);
+            // 2) puis la forme juste remplace la sienne ;
+            Assert.Contains("JUSTE remplace la sienne au tableau", section);
+            // 3) la conjugaison expliquée s'écrit au tableau ;
+            Assert.Contains("fuisteis", section);
+            // 4) un nouvel exercice ou texte remplace le tableau, sauf le texte d'une dictée ;
+            Assert.Contains("remplace le tableau DANS LE MESSAGE", section);
+            Assert.Contains("le texte d'une dictée, qui n'y va jamais", section);
+            // 5) jamais de promesse de « garder » une phrase au tableau.
+            Assert.Contains("Ne dis JAMAIS « je garde ta phrase au tableau pour la prochaine", section);
+            // L'interdit « pas de tableau complet du verbe » renvoie à la règle (il ne dure que pendant la recherche).
+            Assert.Contains("voir plus bas « Le tableau suit", specialite);
+        }
+
+        [Theory]
+        [InlineData("agent-francais")]
+        [InlineData("agent-maths")]
+        public void Le_francais_et_les_maths_n_ont_pas_la_section_tableau_des_langues(string agent)
+        {
+            Assert.DoesNotContain("## Le tableau suit le cours", PromptsPedagogiques.Specialite(agent));
+        }
     }
 }
