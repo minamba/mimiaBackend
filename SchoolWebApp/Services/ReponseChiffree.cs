@@ -77,6 +77,45 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
+        /// SA RÉPONSE, PUIS UNE DEMANDE — signalement #85 (Adam, CE1, 25/11/2026). « 10. Maintenant donne-moi un petit
+        /// problème » : Nora a posé le problème sans valider le 10 (le juge avait pourtant dit JUSTE). Puis « 7. Tu peux
+        /// m'en donner un plus dur, en deux étapes ? » au problème des billes (4 + 3) : « Oui, 10 c'est tout bon, bravo ! ».
+        /// Aucun verdict du code sur un problème en mots, et le rappel ne disait pas QUELLE question juger : elle a repris
+        /// le 10 jamais validé du calcul resté au tableau. Même chose le même jour : « Ça fait 2 euros 50. Question : un
+        /// cube, ça a bien 4 faces ? » → réponse sur le cube, le 2 euros 50 (juste) jamais validé.
+        /// Une demande ou une question ajoutée : un « ? », un verbe de demande à l'impératif (« donne-moi », « pose-moi »),
+        /// « tu peux / tu pourrais / tu veux », « un autre », « encore un », « plus dur », « question ».
+        /// </summary>
+        [GeneratedRegex(
+            @"\?|(?<!\p{L})(?:donne|pose|propose|montre|explique|dis|fais|passe|redonne)[- ]?(?:moi|nous)(?!\p{L})"
+            + @"|(?<!\p{L})tu (?:peux|pourrais|veux|voudrais)(?!\p{L})"
+            + @"|(?<!\p{L})(?:un autre|une autre|encore une?|plus dur|plus difficile|question)(?!\p{L})",
+            RegexOptions.IgnoreCase)]
+        private static partial Regex Demande();
+
+        /// <summary>
+        /// Le complément du rappel (ou du verdict du code) quand l'élève ajoute une demande ou une question à sa réponse ;
+        /// vide sinon (aucun jeton de plus sur une réponse seule). Jamais pendant un contrôle : il n'y a pas de verdict.
+        /// <paramref name="avecVerdict"/> : le code a déjà jugé la réponse (fait « Vérifié par l'application » juste avant).
+        /// </summary>
+        public static string SiDemande(string? messageEleve, bool avecVerdict)
+        {
+            if (!Contient(messageEleve)) return string.Empty;
+            var dit = Regex.Replace(messageEleve!, @"\[[^\]]*\]", " ");
+            if (!Demande().IsMatch(dit)) return string.Empty;
+
+            return avecVerdict
+                ? "\n\n[IL A AUSSI DEMANDÉ OU POSÉ AUTRE CHOSE dans ce message. Ton message COMMENCE par le verdict "
+                    + "ci-dessus sur sa réponse ; ENSUITE seulement, réponds à sa demande ou à sa question. Ne saute "
+                    + "jamais le verdict.]"
+                : "\n\n[IL A AUSSI DEMANDÉ OU POSÉ AUTRE CHOSE dans ce message. Si ce message répond à ta dernière "
+                    + "question, donne D'ABORD ton verdict sur la réponse qu'il vient de donner ICI, jugée sur la question "
+                    + "de TON DERNIER message — pas sur un exercice d'avant, ni sur ce qui reste au tableau. Si elle est "
+                    + "juste, dis « Oui » en reprenant SA réponse de ce message, jamais celle d'un tour précédent. ENSUITE "
+                    + "seulement, réponds à sa demande ou à sa question. Ne saute jamais le verdict.]";
+        }
+
+        /// <summary>
         /// Pendant un contrôle, le professeur ne dit ni juste ni faux : il note.
         /// Il doit pourtant noter juste — le même calcul, sans verdict prononcé.
         /// </summary>

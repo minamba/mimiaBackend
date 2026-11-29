@@ -3844,7 +3844,7 @@ namespace SchoolWebApp.Api.Builders.impl
 
                 declencheur += "\n\n" + (controleOuvert
                     ? ReponseChiffree.RappelControle
-                    : faitCalcul ?? ReponseChiffree.RappelPour(contenu));
+                    : (faitCalcul ?? ReponseChiffree.RappelPour(contenu)) + ReponseChiffree.SiDemande(contenu, faitCalcul is not null));
             }
 
             // « JE SAIS PAS » PENDANT UNE SUITE DE NOMBRES — Minamba, le 21/11/2026, signalement #60 : sans nombre,
