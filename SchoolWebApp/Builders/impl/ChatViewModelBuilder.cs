@@ -849,8 +849,11 @@ namespace SchoolWebApp.Api.Builders.impl
                 // porte sur les volets »), qui était faux. Voir `EcartsDictee`.
                 var ecarts = EcartsDictee.Marqueur(enAttente.TexteDicte, enAttente.Copie);
 
+                // Sans numéros (copie trop loin du texte), le bilan mot à mot — signalement #83.
                 var numeros = ecarts is null
-                    ? string.Empty
+                    ? (EcartsDictee.BilanSansNumeros(enAttente.TexteDicte, enAttente.Copie) is { } bilan
+                        ? "\n" + bilan
+                        : string.Empty)
                     : "\n" + ecarts + "\n[Ces numéros font foi, même contre ce que tu as pu écrire "
                         + "à une séance précédente : si tu avais appelé « erreur 1 » un autre écart, "
                         + "c'était une erreur de ta part. Reprends au n°1, sauf si l'historique montre "
@@ -2317,7 +2320,8 @@ namespace SchoolWebApp.Api.Builders.impl
         /// </summary>
         private static string? FaitsDeCorrection(string? dicte, string? copie, bool francais)
         {
-            var ecarts = EcartsDictee.Marqueur(dicte, copie);
+            // Sans numéros (copie trop loin du texte), le bilan mot à mot — signalement #83.
+            var ecarts = EcartsDictee.Marqueur(dicte, copie) ?? EcartsDictee.BilanSansNumeros(dicte, copie);
             var muettes = francais ? LettresMuettes.Fait(dicte, copie) : null;
 
             return (ecarts, muettes) switch

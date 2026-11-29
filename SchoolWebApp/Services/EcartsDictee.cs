@@ -279,5 +279,85 @@ namespace SchoolWebApp.Api.Services
                 + "(« end » pour « and ») : rapporte ce qu'il dit à cette liste, et n'invente "
                 + "jamais un mot qui n'est pas dans les deux textes.]";
         }
+
+        /// <summary>
+        /// LA COPIE TROP LOIN DU TEXTE, COMPARÉE QUAND MÊME MOT À MOT — signalement #83 (Adam, CE1, 24/11/2026) :
+        /// dictée « chat. noir. grand. petit. lit. », copie « au clavier / peti / li ». Aucun mot commun, donc pas de
+        /// numéros (<see cref="Marqueur"/> rend null) : le professeur ne recevait que les lettres muettes de « peti »
+        /// et « li », et a conclu « Tu as bien écrit chat, noir et grand, c'est tout bon ! ».
+        /// Ce fait dit, dans l'ordre du texte, ce qui est bien écrit, mal écrit, absent ou en trop.
+        /// Null quand les numéros existent (le fait <see cref="Marqueur"/> suffit) ou que rien n'a été dicté.
+        /// </summary>
+        public static string? BilanSansNumeros(string? dicte, string? copie)
+        {
+            var motsDicte = Mots(dicte);
+            if (motsDicte.Count == 0 || Calculer(dicte, copie) is not null) return null;
+
+            const string Regle = "Ne dis JAMAIS qu'un mot est bien écrit s'il n'est pas dans « Bien écrits » : "
+                + "un mot absent de sa copie est un mot OUBLIÉ, pas un mot réussi.]";
+
+            var motsCopie = Mots(copie);
+            if (motsCopie.Count == 0)
+            {
+                return "[SA COPIE EST VIDE — calculé par l'application : aucun mot de la dictée n'est écrit. "
+                    + "Bien écrits : aucun. " + Regle;
+            }
+
+            string Nu(string texte) => BordsNonLettres().Replace(texte, string.Empty);
+
+            var operations = Aligner(
+                motsDicte.Select(m => m.Cle).ToList(),
+                motsCopie.Select(m => m.Cle).ToList());
+
+            var lignes = new List<string>();
+            var bienEcrits = new List<string>();
+            var groupe = new List<string>();
+            TypeOp? typeGroupe = null;
+
+            void Fermer()
+            {
+                if (groupe.Count > 0)
+                {
+                    var mots = "« " + string.Join(" ", groupe) + " »";
+                    lignes.Add(typeGroupe == TypeOp.Oubli
+                        ? $"{mots} : absent de sa copie (oublié)"
+                        : $"{mots} : dans sa copie, mais pas dans la dictée");
+                }
+
+                groupe.Clear();
+                typeGroupe = null;
+            }
+
+            foreach (var op in operations)
+            {
+                if (op.Type is TypeOp.Oubli or TypeOp.Ajout)
+                {
+                    if (typeGroupe != op.Type) Fermer();
+                    typeGroupe = op.Type;
+                    groupe.Add(Nu(op.Type == TypeOp.Oubli ? motsDicte[op.A].Texte : motsCopie[op.B].Texte));
+                    continue;
+                }
+
+                Fermer();
+                var mot = Nu(motsDicte[op.A].Texte);
+                if (op.Type == TypeOp.Egal)
+                {
+                    lignes.Add($"« {mot} » : bien écrit");
+                    bienEcrits.Add($"« {mot} »");
+                }
+                else
+                {
+                    lignes.Add($"« {mot} » : mal écrit (« {Nu(motsCopie[op.B].Texte)} »)");
+                }
+            }
+
+            Fermer();
+
+            return "[SA COPIE COMPARÉE À LA DICTÉE, MOT À MOT — calculé par l'application ; le tableau ne numérote "
+                + "rien, la copie est trop loin du texte :\n"
+                + string.Join("\n", lignes) + "\n"
+                + "Bien écrits : " + (bienEcrits.Count == 0 ? "aucun" : string.Join(", ", bienEcrits)) + ". "
+                + Regle;
+        }
     }
 }
