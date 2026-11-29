@@ -260,5 +260,58 @@ namespace SchoolWebApp.Tests
             Assert.Contains("Ne recopie AUCUN énoncé", consigne);
             Assert.Contains("c'est la définition officielle qui l'emporte", consigne);
         }
+
+        // ------------------------------------------------------------------ #92 : les fiches coupées
+        // Les fins RÉELLES relevées par Adam le 29/11 (GET /admin/annales), précédées d'un début de fiche plausible.
+
+        private const string Debut = "## 1. Déroulé\n- Durée : 2 h, 50 points.\n\n## 2. Parties\nTrois exercices indépendants.\n\n";
+        private const string DebutAvecGabarit = Debut + "## 3. Barème\nRépartition indiquée.\n\n## 4. Pièges\nUnités oubliées.\n\n## 5. Gabarit\n";
+
+        [Theory]
+        // DNB_2027_HG_EMC : 890 caractères, coupée dès la partie 1.
+        [InlineData(Debut + "Épreuve d'histoire-géographie-EMC (2 h, noté /40, ramené /20) : 3 exercices — analyse de documents (15 pts), développement construit (18 pts), croquis/schéma/fr")]
+        // BAC_GENERAL_2027_PHYSIQUE_CHIMIE : coupée au milieu d'un gabarit, bloc ``` ouvert.
+        [InlineData(DebutAvecGabarit + "```\nQ8. Comparer à des courbes de simulation fournies.\n```\n\n### Gabarit « cinétique / synthèse »\n```\nContexte : [synthèse d'")]
+        // BAC_GENERAL_2027_ARTS_PLASTIQUES : coupée au milieu d'un mot, sans bloc ni crochet ouvert.
+        [InlineData(DebutAvecGabarit + "[document 1] à [document 5] documents en annexe\n(œuvres d'époques / techniques différentes).\n\nConsigne : à partir d'au moins deux œuvres du cor")]
+        // BAC_PRO_2027_ECO_GESTION : finit sur le titre « ## 4 », parties 4 et 5 absentes.
+        [InlineData(Debut + "## 3. Barème\nRSE (piliers social/sociétal/environnemental), chiffres clés d'un modèle économique.\n\n## 4")]
+        public void Les_quatre_fiches_coupees_du_signalement_92_sont_reperees(string fiche)
+        {
+            Assert.NotNull(Annales.FicheCoupee(fiche));
+            Assert.NotNull(AnnalesService.RaisonDeCoupure("end_turn", fiche));
+        }
+
+        [Theory]
+        // DNB_2027_MATHS : la fiche complète du même relevé.
+        [InlineData(DebutAvecGabarit + "> 3. Déterminer/Calculer [grandeur], en détaillant la démarche.\n> 4. [Question de synthèse mobilisant les résultats précédents].")]
+        [InlineData(DebutAvecGabarit + "```\nContexte : [situation]\nQ1. [question]\n```")]
+        [InlineData(DebutAvecGabarit + "- [situation]\n- Calculatrice autorisée")]
+        [InlineData(DebutAvecGabarit + "| Partie | Points |\n|---|---|\n| 1 | 20 |")]
+        [InlineData(DebutAvecGabarit + "Consigne : [consigne de l'exercice]\r\n\r\n")]
+        public void Une_fiche_complete_n_est_pas_signalee(string fiche)
+        {
+            Assert.Null(Annales.FicheCoupee(fiche));
+            Assert.Null(AnnalesService.RaisonDeCoupure("end_turn", fiche));
+            Assert.Null(AnnalesService.RaisonDeCoupure(null, fiche));
+        }
+
+        [Theory]
+        [InlineData("max_tokens")]
+        [InlineData("refusal")]
+        [InlineData("pause_turn")]
+        public void Une_reponse_arretee_avant_sa_fin_est_coupee_meme_si_le_texte_parait_complet(string arret)
+        {
+            var complete = DebutAvecGabarit + "Consigne : [consigne de l'exercice].";
+            Assert.Null(Annales.FicheCoupee(complete));
+            Assert.NotNull(AnnalesService.RaisonDeCoupure(arret, complete));
+        }
+
+        [Fact]
+        public void Une_fiche_vide_n_est_pas_dite_coupee()
+        {
+            Assert.Null(Annales.FicheCoupee(null));
+            Assert.Null(Annales.FicheCoupee("  "));
+        }
     }
 }

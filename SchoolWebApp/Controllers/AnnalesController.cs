@@ -47,6 +47,8 @@ namespace SchoolWebApp.Api.Controllers
                 diplome = e?.Diplome ?? "Autre",
                 s.Statut,
                 s.Fiche,
+                // #92 : une fiche coupée se voit dans l'onglet (« à réécrire »), et ne se valide pas.
+                alerte = s.Statut is Annales.AValider or Annales.Validee ? Annales.FicheCoupee(s.Fiche) : null,
                 s.Erreur,
                 s.Source,
                 s.DateCreation,
@@ -125,8 +127,14 @@ namespace SchoolWebApp.Api.Controllers
 
         /// <summary>Valide la fiche : elle sert aux professeurs, et les années précédentes de l'épreuve sont effacées.</summary>
         [HttpPost("{id:int}/valider")]
-        public async Task<IActionResult> Valider(int id, [FromServices] AnnalesService service, CancellationToken ct) =>
-            await service.ValiderAsync(id, ct) ? NoContent() : BadRequest(new { message = "Ce sujet n'a pas de fiche à valider." });
+        public async Task<IActionResult> Valider(int id, [FromServices] AnnalesService service, CancellationToken ct)
+        {
+            var coupure = Annales.FicheCoupee((await _annales.GetSujetAsync(id, ct))?.Fiche);
+            if (coupure is not null)
+                return BadRequest(new { message = $"Fiche coupée ({coupure}) : complétez-la à la main ou réécrivez-la avant de la valider." });
+
+            return await service.ValiderAsync(id, ct) ? NoContent() : BadRequest(new { message = "Ce sujet n'a pas de fiche à valider." });
+        }
 
         [HttpPost("{id:int}/rejeter")]
         public async Task<IActionResult> Rejeter(int id, CancellationToken ct)

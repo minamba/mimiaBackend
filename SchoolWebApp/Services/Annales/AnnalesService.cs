@@ -407,10 +407,21 @@ namespace SchoolWebApp.Api.Services.AnnalesExamens
 
                 blocs.Add(new TextBlockParam { Text = ConsigneFiche(sujet.Annee, epreuve) });
 
-                var fiche = (await AppelerAsync(_options.Modele(TypeTache.Dialogue), 6000, null, blocs, "annales-fiche", ct)).Trim();
+                var (texte, arret) = await AppelerAvecArretAsync(_options.Modele(TypeTache.Dialogue), 6000, null, blocs, "annales-fiche", ct);
+                var fiche = texte.Trim();
                 if (fiche.Length < 200)
                 {
                     await _annales.EnregistrerFicheAsync(sujetId, null, M.Annales.AGenerer, "Fiche vide ou trop courte : relancez la génération.", ct);
+                    return false;
+                }
+
+                // UNE FICHE COUPÉE N'EST PAS « À VALIDER » (#92) : réponse arrêtée avant sa fin (plafond, refus en cours
+                // de route…) ou fiche visiblement inachevée. Elle reste « à écrire », avec l'erreur affichée.
+                var coupure = RaisonDeCoupure(arret, fiche);
+                if (coupure is not null)
+                {
+                    _logger.LogWarning("Annales : fiche du sujet {SujetId} coupee ({Raison}).", sujetId, coupure);
+                    await _annales.EnregistrerFicheAsync(sujetId, null, M.Annales.AGenerer, $"Fiche coupée ({coupure}) : relancez la génération.", ct);
                     return false;
                 }
 
@@ -479,6 +490,10 @@ namespace SchoolWebApp.Api.Services.AnnalesExamens
         /// <summary>Valide la fiche et efface du disque les PDF des années précédentes de cette épreuve.</summary>
         public async Task<bool> ValiderAsync(int sujetId, CancellationToken ct)
         {
+            // Une fiche coupée ne sert jamais aux professeurs (#92) : la compléter à la main ou la réécrire d'abord.
+            var sujet = await _annales.GetSujetAsync(sujetId, ct);
+            if (sujet is null || M.Annales.FicheCoupee(sujet.Fiche) is not null) return false;
+
             var chemins = await _annales.ValiderAsync(sujetId, DateTime.UtcNow, ct);
             if (chemins is null) return false;
 
@@ -498,7 +513,7 @@ namespace SchoolWebApp.Api.Services.AnnalesExamens
         public async Task<int> ValiderToutAsync(CancellationToken ct)
         {
             var aValider = (await _annales.GetSujetsAsync(ct))
-                .Where(s => s.Statut == M.Annales.AValider && !string.IsNullOrWhiteSpace(s.Fiche))
+                .Where(s => s.Statut == M.Annales.AValider && !string.IsNullOrWhiteSpace(s.Fiche) && M.Annales.FicheCoupee(s.Fiche) is null)
                 .OrderBy(s => s.Annee).ThenBy(s => s.Id)
                 .Select(s => s.Id)
                 .ToList();
@@ -597,7 +612,28 @@ namespace SchoolWebApp.Api.Services.AnnalesExamens
 
         // ------------------------------------------------------------------ l'appel au modèle
 
+        /// <summary>
+        /// Pourquoi une fiche écrite par le modèle est coupée, ou null. <paramref name="arret"/> = la raison d'arrêt
+        /// de l'API (« end_turn » pour une réponse finie). Public pour être testée.
+        /// </summary>
+        public static string? RaisonDeCoupure(string? arret, string fiche)
+        {
+            if (!string.IsNullOrEmpty(arret) && arret != "end_turn")
+                return arret switch
+                {
+                    "max_tokens" => "réponse arrêtée au plafond de longueur",
+                    "refusal" => "réponse interrompue par le modèle",
+                    _ => "réponse arrêtée avant la fin : " + arret,
+                };
+
+            return M.Annales.FicheCoupee(fiche);
+        }
+
         private async Task<string> AppelerAsync(
+            string modele, int maxTokens, string? systeme, List<ContentBlockParam> contenu, string origine, CancellationToken ct) =>
+            (await AppelerAvecArretAsync(modele, maxTokens, systeme, contenu, origine, ct)).Texte;
+
+        private async Task<(string Texte, string? Arret)> AppelerAvecArretAsync(
             string modele, int maxTokens, string? systeme, List<ContentBlockParam> contenu, string origine, CancellationToken ct)
         {
             var parametres = systeme is null
@@ -624,9 +660,11 @@ namespace SchoolWebApp.Api.Services.AnnalesExamens
                 reponse.Usage.CacheCreationInputTokens ?? 0,
                 ct: ct);
 
-            return string.Join("\n", reponse.Content
+            var texte = string.Join("\n", reponse.Content
                 .Where(b => b.TryPickText(out _))
                 .Select(b => { b.TryPickText(out var t); return t!.Text; }));
+
+            return (texte, reponse.StopReason?.Raw());
         }
     }
 }

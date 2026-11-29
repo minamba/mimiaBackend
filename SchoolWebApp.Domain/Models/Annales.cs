@@ -41,6 +41,31 @@ namespace SchoolWebApp.Domain.Models
         public const int PdfMax = 20 * 1024 * 1024;
 
         /// <summary>
+        /// UNE FICHE COUPÉE (signalement #92, 29/11/2026) : 4 fiches sur 43 s'arrêtaient au milieu d'un mot (« croquis/
+        /// schéma/fr », « Contexte : [synthèse d' », « ## 4 ») et passaient « à valider » comme les autres. Rend la
+        /// raison en clair, ou null si la fiche paraît complète. Signes retenus : un bloc ``` ouvert, un crochet de
+        /// gabarit ouvert sur la dernière ligne, la partie 5 « Gabarit » absente, un titre vide en dernière ligne, une
+        /// dernière ligne de texte qui s'arrête sur une lettre sans ponctuation (hors puce de liste).
+        /// Une fiche corrigée à la main qui se termine proprement repasse.
+        /// </summary>
+        public static string? FicheCoupee(string? fiche)
+        {
+            if (string.IsNullOrWhiteSpace(fiche)) return null;
+
+            var texte = fiche.Replace("\r", string.Empty).TrimEnd();
+            var derniere = texte[(texte.LastIndexOf('\n') + 1)..].Trim();
+
+            if (Regex.Matches(texte, "```").Count % 2 == 1) return "un bloc de gabarit n'est pas fermé";
+            if (derniere.Count(c => c == '[') > derniere.Count(c => c == ']')) return "elle s'arrête au milieu d'un gabarit";
+            if (Regex.IsMatch(derniere, @"^#+\s*\d*[.)]?\s*$")) return "elle s'arrête sur un titre vide";
+            if (!Regex.IsMatch(texte, @"gabarit", RegexOptions.IgnoreCase)) return "la partie « Gabarit » manque";
+            if (Regex.IsMatch(derniere, @"\p{L}$") && !Regex.IsMatch(derniere, @"^([-*+]\s|\d+[.)]\s)"))
+                return "la dernière phrase s'arrête net";
+
+            return null;
+        }
+
+        /// <summary>
         /// LA CLÉ D'UNE ÉPREUVE D'UNE ANNÉE SUR L'AUTRE : son code sans l'année. « DNB_2027_MATHS » et
         /// « DNB_2028_MATHS » sont la même épreuve, re-semée pour la session suivante.
         /// </summary>
