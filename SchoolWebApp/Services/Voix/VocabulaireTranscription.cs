@@ -33,6 +33,24 @@ namespace SchoolWebApp.Api.Services.Voix
             "consigne, exercice, énoncé, exemple, question, réponse, "
             + "je n'ai pas compris, tu peux répéter";
 
+        private const string VocabulaireEspagnol =
+            "conjugaison, verbe pronominal, pronom réfléchi, traduction, prononciation, "
+            + "yo me llamo, tú te llamas, él se llama, ella se llama, me, te, se, nos, os, "
+            + "hola, buenos días, gracias, sí, no, yo, tú, él, ella, nosotros, vosotros, ellos, "
+            + "soy, eres, es, tengo, tienes, tiene, años, vivo en, me gusta, ¿cómo te llamas?";
+
+        private const string VocabulaireAllemand =
+            "conjugaison, déclinaison, article, traduction, prononciation, "
+            + "ich heiße, du heißt, er heißt, sie heißt, ich bin, du bist, er ist, "
+            + "hallo, guten Tag, danke, ja, nein, ich, du, er, sie, wir, ihr, "
+            + "ich habe, Jahre alt, ich wohne in, ich mag, wie heißt du?";
+
+        private const string VocabulaireItalien =
+            "conjugaison, verbe pronominal, traduction, prononciation, "
+            + "io mi chiamo, tu ti chiami, lui si chiama, lei si chiama, mi, ti, si, ci, vi, "
+            + "ciao, buongiorno, grazie, sì, no, io, tu, lui, lei, noi, voi, loro, "
+            + "sono, sei, è, ho, hai, ha, anni, abito a, mi piace, come ti chiami?";
+
         private static readonly IReadOnlyDictionary<string, string> ParMatiere =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -118,6 +136,19 @@ namespace SchoolWebApp.Api.Services.Voix
                     + "traduction, prononciation, "
                     + "你好, 我, 你, 他, 她, 是, 不, 叫, 什么, 名字, 学生, 老师, 谢谢, 再见, "
                     + "喜欢, 家, 中国, 法国, 岁, 吗, 的",
+
+                // L'ESPAGNOL, L'ALLEMAND ET L'ITALIEN, MÊME PIÈGE QUE L'ARABE — Min's,
+                // le 29/11/2026, en cours d'espagnol avec Lucía : « te », « se »,
+                // « se llama », « Él se llama Pedro » sont ressortis « T. », « C. »,
+                // « Seiyama », « El seyama pedoro ». La session annonçait bien
+                // `languages: ["fr","es"]`, mais ce vocabulaire était vide pour ces
+                // langues : rien ne montrait au transcripteur un seul mot espagnol
+                // écrit, et sur un mot court il pariait sur le français. On lui en
+                // montre, ceux d'un premier cours. Voir aussi `MotsCles`.
+                ["ESPAGNOL"] = VocabulaireEspagnol,
+                ["LLCER_ESPAGNOL"] = VocabulaireEspagnol,
+                ["ALLEMAND"] = VocabulaireAllemand,
+                ["ITALIEN"] = VocabulaireItalien,
 
                 ["ANGLAIS"] =
                     "prétérit, present perfect, verbe irrégulier, pluriel, "
@@ -341,6 +372,49 @@ namespace SchoolWebApp.Api.Services.Voix
             "一", "二", "三", "四", "五", "六", "七", "八", "九", "十",
         ];
 
+        /// <summary>Les mots courts d'un premier cours d'espagnol, ceux que le français avale.</summary>
+        private static readonly string[] MotsClesEspagnol =
+        [
+            "me", "te", "se", "nos",
+            "me llamo", "te llamas", "se llama", "nos llamamos", "se llaman",
+            "llamarse", "llamo", "llamas", "llama",
+            "yo", "tú", "él", "ella", "usted", "nosotros", "vosotros", "ellos", "ellas",
+            "soy", "eres", "es", "somos", "son", "estoy", "estás", "está",
+            "tengo", "tienes", "tiene", "años", "vivo", "vives", "vive",
+            "me gusta", "te gusta", "le gusta", "quiero", "hablo",
+            "hola", "adiós", "buenos días", "buenas tardes", "gracias", "por favor",
+            "sí", "no", "pero", "muy", "bien",
+            "¿cómo te llamas?", "¿cuántos años tienes?", "¿dónde vives?",
+            "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez",
+        ];
+
+        /// <summary>Les mots courts d'un premier cours d'allemand.</summary>
+        private static readonly string[] MotsClesAllemand =
+        [
+            "ich", "du", "er", "sie", "es", "wir", "ihr", "Sie",
+            "heiße", "heißt", "ich heiße", "du heißt", "er heißt", "sie heißt",
+            "bin", "bist", "ist", "sind", "seid", "habe", "hast", "hat",
+            "Jahre alt", "wohne", "wohnst", "wohnt", "mag", "magst",
+            "hallo", "tschüss", "guten Tag", "guten Morgen", "danke", "bitte",
+            "ja", "nein", "und", "aber", "sehr", "gut",
+            "wie heißt du?", "wie alt bist du?", "wo wohnst du?",
+            "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn",
+        ];
+
+        /// <summary>Les mots courts d'un premier cours d'italien.</summary>
+        private static readonly string[] MotsClesItalien =
+        [
+            "mi", "ti", "si", "ci", "vi",
+            "mi chiamo", "ti chiami", "si chiama", "ci chiamiamo", "si chiamano", "chiamarsi",
+            "io", "tu", "lui", "lei", "noi", "voi", "loro",
+            "sono", "sei", "è", "siamo", "siete", "ho", "hai", "ha", "anni",
+            "abito", "abiti", "abita", "mi piace", "ti piace",
+            "ciao", "arrivederci", "buongiorno", "buonasera", "grazie", "per favore",
+            "sì", "no", "molto", "bene",
+            "come ti chiami?", "quanti anni hai?", "dove abiti?",
+            "uno", "due", "tre", "quattro", "cinque", "sette", "otto", "nove", "dieci",
+        ];
+
         public static string[]? MotsCles(string? matiereCode)
         {
             if (matiereCode is null) return null;
@@ -358,10 +432,17 @@ namespace SchoolWebApp.Api.Services.Voix
             if (matiereCode.Equals("ARABE", StringComparison.OrdinalIgnoreCase)) return MotsClesArabe;
             if (matiereCode.Equals("CHINOIS", StringComparison.OrdinalIgnoreCase)) return MotsClesChinois;
 
-            // Seul l'anglais est ouvert aujourd'hui parmi les langues. Les
-            // autres recevront leur liste le jour où elles arriveront : une
-            // liste vide ne vaut pas mieux que pas de liste du tout.
-            if (!matiereCode.Equals("ANGLAIS", StringComparison.OrdinalIgnoreCase)) return null;
+            // L'ESPAGNOL, L'ALLEMAND ET L'ITALIEN (29/11/2026) : les mots courts
+            // d'un premier cours, ceux qui ressortaient en lettres françaises
+            // (« se » → « C », « se llama » → « seyama »). Par LANGUE ÉTUDIÉE et
+            // non par code de matière : la spécialité LLCER en hérite.
+            LangueEtudiee.TryGetValue(matiereCode, out var etudiee);
+            if (etudiee == "es") return MotsClesEspagnol;
+            if (etudiee == "de") return MotsClesAllemand;
+            if (etudiee == "it") return MotsClesItalien;
+
+            // L'anglais : le cours d'anglais et ses spécialités (LLCER, AMC).
+            if (etudiee != "en") return null;
 
             // LE CHOIX DES MOTS, ET POURQUOI PAS « TOUT LE VOCABULAIRE ».
             //
