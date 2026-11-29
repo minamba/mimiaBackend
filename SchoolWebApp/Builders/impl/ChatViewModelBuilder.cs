@@ -3808,6 +3808,21 @@ namespace SchoolWebApp.Api.Builders.impl
             // par « Presque ! », sans que le professeur ait rien calculé.
             CalculAuTableau.Verdict? verdictCalcul = null;
             int? rangDeLErreur = null;
+
+            // LIRE UN TABLEAU — Minsu, le 29/11/2026, signalement #86 : « Quel est le fruit préféré par le plus d'élèves ? »
+            // devant « Pomme : 5 / Banane : 3 / Fraise : 7 », « La pomme » validé. Réponse SANS nombre : aucun juge ne
+            // partait. Voir LectureDeTableau. Mêmes exclusions que le verdict de calcul, qui passe avant lui.
+            var verdictTableau = controleOuvert || enLectureDeNombres
+                ? null
+                : LectureDeTableau.Juger(
+                    historique.Where(m => m.Role == "assistant")
+                        .Select(m => m.Contenu)
+                        .Where(c => !string.IsNullOrWhiteSpace(c)
+                            && !c!.TrimStart().StartsWith("[FICHE]", StringComparison.OrdinalIgnoreCase)
+                            && !c.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase))
+                        .TakeLast(CalculAuTableau.MessagesRemontes),
+                    contenu);
+
             if (ReponseChiffree.Contient(contenu))
             {
                 // LE VERDICT D'UN CALCUL SIMPLE, COMPTÉ PAR LE CODE — Minamba, le 20/11/2026, signalement #29 rouvert
@@ -3825,6 +3840,7 @@ namespace SchoolWebApp.Api.Builders.impl
                                 && !c.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase))
                             .TakeLast(CalculAuTableau.MessagesRemontes),
                         contenu);
+                verdictCalcul ??= verdictTableau;
 
                 var faitCalcul = verdictCalcul is null ? null : CalculAuTableau.Fait(verdictCalcul);
                 if (faitCalcul is not null)
@@ -3834,7 +3850,7 @@ namespace SchoolWebApp.Api.Builders.impl
 
                 // À QUELLE ERREUR IL EN EST, COMPTÉ PAR LE CODE — voir CalculAuTableau.RangDeLErreur (contrôle d'Omar sur le
                 // lot groupé : « dernier essai » annoncé dès la 2e erreur, 1 séance sur 3).
-                if (faitCalcul is not null && CalculAuTableau.RangDeLErreur(
+                if (faitCalcul is not null && !ReferenceEquals(verdictCalcul, verdictTableau) && CalculAuTableau.RangDeLErreur(
                         historique.Select(m => ((string?)m.Role, (string?)m.Contenu)).ToList(), verdictCalcul!) is int rangErreur)
                 {
                     rangDeLErreur = rangErreur;
@@ -3845,6 +3861,15 @@ namespace SchoolWebApp.Api.Builders.impl
                 declencheur += "\n\n" + (controleOuvert
                     ? ReponseChiffree.RappelControle
                     : (faitCalcul ?? ReponseChiffree.RappelPour(contenu)) + ReponseChiffree.SiDemande(contenu, faitCalcul is not null));
+            }
+
+            // Signalement #86 : la réponse sans nombre (« La pomme, c'est le plus. ») à une question sur un tableau.
+            else if (verdictTableau is not null)
+            {
+                verdictCalcul = verdictTableau;
+                var faitTableau = CalculAuTableau.Fait(verdictTableau);
+                _logger.LogInformation("Tableau juge (conversation {ConversationId}) : {Fait}", conversationId, faitTableau);
+                declencheur += "\n\n" + faitTableau;
             }
 
             // « JE SAIS PAS » PENDANT UNE SUITE DE NOMBRES — Minamba, le 21/11/2026, signalement #60 : sans nombre,
