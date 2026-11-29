@@ -65,6 +65,13 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(NombreMotif + "|" + OperateurMotif, RegexOptions.IgnoreCase)]
         private static partial Regex Jeton();
 
+        /// <summary>
+        /// Le numéro d'une table et ses deux-points, au début d'un calcul lu (« 2 : » de « table de 2 : 2 fois 5 »),
+        /// seulement s'il reste un calcul après (#84).
+        /// </summary>
+        [GeneratedRegex(@"^\d{1,2}[ \t]*:[ \t]*(?=" + ExpressionMotif + @"$)", RegexOptions.IgnoreCase)]
+        private static partial Regex TableAnnoncee();
+
         /// <summary>« Combien de dizaines et combien d'unités il y a dans 20 ? », « 47, c'est combien de dizaines… ».</summary>
         [GeneratedRegex(@"combien\s+de\s+(?:centaines|dizaines|unit[ée]s)[^?\n]*?\b(?:dans|pour)\s+(?:le\s+nombre\s+)?(?<n>\d{1,4})(?![\d,])"
             + @"|(?<![\d,])(?<n>\d{1,4})\s*,?\s*c'est\s+combien\s+de\s+(?:centaines|dizaines)"
@@ -967,8 +974,18 @@ namespace SchoolWebApp.Api.Services
                         continue;
                     }
 
+                    // Signalement #84 (CE1, calcul mental) : « Ta table de 2 : 2 fois 5, ça fait combien ? » — le « : » qui
+                    // suit « table de 2 » annonce le calcul, ce n'est pas une division. On lit le calcul qui vient après.
+                    // Sans ça, la question était illisible : aucun verdict, la réponse n'était pas protégée, et le
+                    // professeur a dit « 2 fois 5 ça fait 10, pas 12 » dès la 1re erreur.
+                    if (TableAnnoncee().Match(expression) is { Success: true } table
+                        && Regex.IsMatch(message[..m.Groups["expr"].Index], @"(?<!\p{L})tables?\s+(?:de|du|des)\s*$", RegexOptions.IgnoreCase))
+                    {
+                        expression = expression[table.Length..];
+                        debut += table.Length;
+                    }
                     // « Question 2 : 6 : 3 = ? » — le « : » d'un intitulé se lirait comme une division.
-                    if (expression.Contains(':') && Regex.IsMatch(message[..m.Groups["expr"].Index], @"[\p{L}°]\s*$"))
+                    else if (expression.Contains(':') && Regex.IsMatch(message[..m.Groups["expr"].Index], @"[\p{L}°]\s*$"))
                     {
                         illisible = true;
                         continue;
