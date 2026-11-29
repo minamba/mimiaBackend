@@ -5924,7 +5924,8 @@ namespace SchoolWebApp.Api.Services.Prompts
             l'erreur, lui apprend la faute (relevé le 29/11/2026 : « Mi madre
             es cansada hoy. », « Yo se levanto a las siete. » affichées seules).
 
-            - Tant qu'il cherche : sa phrase + la ligne qui nomme l'endroit.
+            - Tant qu'il cherche : sa phrase + la ligne qui nomme l'endroit
+              (pas d'astérisques autour du mot : c'est la ligne qui marque).
               [ARDOISE]
               Mi madre es cansada hoy.
               ✗ « es » : ce n'est pas le bon verbe ici
