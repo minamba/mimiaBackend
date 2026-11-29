@@ -157,7 +157,7 @@ namespace SchoolWebApp.Api.Controllers
                 await foreach (var fragment in _chatBuilder.StreamReponseAsync(
                     id, model.Contenu ?? string.Empty, pieces,
                     model.SecondesRestantes, model.VitesseEcoute, model.SonJuste,
-                    HttpContext.RequestAborted, model.FigureIncomprise, verdict))
+                    HttpContext.RequestAborted, model.FigureIncomprise, verdict, model.DitAuMicro == true))
                 {
                     if (verdict.Pose && !verdictEnvoye)
                     {

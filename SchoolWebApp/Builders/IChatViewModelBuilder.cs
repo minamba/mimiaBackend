@@ -41,7 +41,7 @@ namespace SchoolWebApp.Api.Builders
         IAsyncEnumerable<string> StreamReponseAsync(
             int conversationId, string contenu, IReadOnlyList<int> pieceJointeIds,
             int? secondesRestantes, string? vitesseEcoute, bool? sonJuste, CancellationToken ct,
-            IReadOnlyList<string>? figureIncomprise = null, VerdictDuTour? verdict = null);
+            IReadOnlyList<string>? figureIncomprise = null, VerdictDuTour? verdict = null, bool ditAuMicro = false);
 
         /// <summary>
         /// Fait parler l'agent en premier, à l'ouverture de la conversation.

@@ -107,6 +107,14 @@ namespace SchoolWebApp.Api.Request
         /// renvoyer. Voir <c>LecteurFigure</c>.
         /// </summary>
         public List<string>? FigureIncomprise { get; set; }
+
+        /// <summary>
+        /// DIT AU MICRO — Min's, le 29/11/2026 (Lucía, espagnol) : vrai quand le texte vient de la reconnaissance
+        /// vocale, absent ou faux quand il est tapé. En cours de langue, un mot court dit au micro peut arriver écrit
+        /// à la française (« se » → « C ») ; le professeur juge alors le SON, mais SEULEMENT dans ce cas — une réponse
+        /// tapée se juge sur l'orthographe (« yama » pour « llama » reste faux). Voir <c>ReponseDiteAuMicro</c>.
+        /// </summary>
+        public bool? DitAuMicro { get; set; }
     }
 
     /// <summary>

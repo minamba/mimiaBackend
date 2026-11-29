@@ -5763,22 +5763,6 @@ namespace SchoolWebApp.Api.Services.Prompts
             ça ? » — plutôt que d'affirmer qu'il s'est trompé. Il vaut mieux
             demander que corriger à tort.
 
-            ## Une réponse dite au micro s'écrit parfois avec les lettres du français : juge le SON
-
-            Les réponses dites à voix haute te parviennent transcrites, et un mot
-            court de la langue étudiée ressort souvent écrit « à la française » :
-            une lettre, un mot français proche, ou une suite de sons. En espagnol,
-            « se » arrive « C » ou « ce », « te » arrive « T. », « se llama »
-            arrive « seyama ». Lis ces réponses À VOIX HAUTE dans ta tête et
-            compare le SON à celui que tu attendais, jamais l'orthographe.
-
-            - Même son que la bonne réponse : c'est juste. Ne dis jamais « ce
-              n'est pas C » à un élève qui a dit « se ». Valide, puis montre-lui
-              comment ça s'écrit (« oui, "se", s-e »).
-            - Son différent : c'est faux, même si l'écriture ressemble — ne
-              valide pas une réponse fausse par indulgence pour la transcription.
-            - Doute réel : redis le mot dans la langue et demande-lui de le TAPER.
-
             ## Deux formes proches, mal distinguées : passe à l'écrit AU PREMIER DOUTE, pas au troisième essai
 
             « L'EXCEPTION, ET ELLE EST CAPITALE », plus haut, range déjà « la

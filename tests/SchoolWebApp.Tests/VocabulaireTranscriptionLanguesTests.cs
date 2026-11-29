@@ -60,21 +60,78 @@ namespace SchoolWebApp.Tests
             Assert.Contains("enqueue", VocabulaireTranscription.MotsCles("NSI")!);
         }
 
+        // DIT AU MICRO (Min's, 29/11/2026, verdict d'Omar) : « juge le SON » n'est plus une règle permanente du
+        // socle — elle validait aussi une réponse TAPÉE qui sonne pareil (« yama » pour « llama »). C'est un fait
+        // posé au tour, seulement si le navigateur dit que le message vient du micro, et seulement en langue étrangère.
         [Theory]
         [InlineData("agent-espagnol")]
         [InlineData("agent-anglais")]
         [InlineData("agent-allemand")]
-        public void Le_professeur_de_langue_juge_le_son_d_une_reponse_dite(string agent)
+        [InlineData("agent-francais")]
+        [InlineData("agent-maths")]
+        [InlineData("agent-histoire-geo")]
+        public void Aucun_socle_ne_porte_plus_la_regle_permanente(string agent)
         {
             var specialite = PromptsPedagogiques.Specialite(agent);
-            Assert.Contains("juge le SON", specialite);
-            Assert.Contains("n'est pas C", specialite);
+            Assert.DoesNotContain("juge le SON", specialite);
+            Assert.DoesNotContain("DIT AU MICRO", specialite);
         }
 
-        [Fact]
-        public void Un_professeur_hors_langue_ne_recoit_pas_la_regle()
+        [Theory]
+        [InlineData("ESPAGNOL")]
+        [InlineData("LLCER_ESPAGNOL")]
+        [InlineData("ANGLAIS")]
+        [InlineData("ALLEMAND")]
+        [InlineData("ITALIEN")]
+        [InlineData("ARABE")]
+        public void Langue_etrangere_dite_au_micro_le_fait_est_pose(string matiere)
         {
-            Assert.DoesNotContain("juge le SON", PromptsPedagogiques.Specialite("agent-maths"));
+            var fait = ReponseDiteAuMicro.Fait(true, matiere);
+            Assert.NotNull(fait);
+            Assert.Contains("juge le SON", fait);
+            Assert.Contains("DIT AU MICRO", fait);
+            // La limite est écrite : une réponse tapée et un exercice d'écriture se jugent sur l'orthographe.
+            Assert.Contains("une réponse tapée se juge sur l'orthographe", fait);
+            Assert.Contains("fais-le TAPER", fait);
+        }
+
+        [Theory]
+        [InlineData("ESPAGNOL")]
+        [InlineData("ANGLAIS")]
+        [InlineData("FRANCAIS")]
+        [InlineData("MATHS")]
+        public void Message_tape_aucun_fait(string matiere)
+        {
+            Assert.Null(ReponseDiteAuMicro.Fait(false, matiere));
+        }
+
+        [Theory]
+        [InlineData("FRANCAIS")]
+        [InlineData("MATHS")]
+        [InlineData("HISTOIRE_GEO")]
+        [InlineData("NSI")]
+        [InlineData(null)]
+        public void Hors_langue_etrangere_jamais_de_fait_meme_au_micro(string? matiere)
+        {
+            Assert.Null(ReponseDiteAuMicro.Fait(true, matiere));
+        }
+
+        [Theory]
+        [InlineData("ESPAGNOL", "son")]
+        [InlineData("ESPAGNOL", "bien")]
+        [InlineData("ESPAGNOL", "es")]
+        [InlineData("ESPAGNOL", "nos")]
+        [InlineData("ESPAGNOL", "vive")]
+        [InlineData("ESPAGNOL", "dos")]
+        [InlineData("ESPAGNOL", "tres")]
+        [InlineData("ALLEMAND", "es")]
+        [InlineData("ALLEMAND", "du")]
+        [InlineData("ITALIEN", "si")]
+        [InlineData("ITALIEN", "tu")]
+        [InlineData("ITALIEN", "lui")]
+        public void Pas_de_mot_cle_identique_a_un_mot_francais(string matiere, string mot)
+        {
+            Assert.DoesNotContain(mot, VocabulaireTranscription.MotsCles(matiere)!);
         }
     }
 }

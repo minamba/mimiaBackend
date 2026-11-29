@@ -292,6 +292,15 @@ namespace SchoolWebApp.Api.Services.Voix
             };
 
         /// <summary>
+        /// La langue ÉTRANGÈRE enseignée dans ce cours (code ISO 639-1), ou null : matière ordinaire, français,
+        /// et aussi NSI, où l'anglais est parlé mais n'est pas la matière.
+        /// </summary>
+        public static string? LangueEtrangere(string? matiereCode) =>
+            matiereCode is not null
+            && !matiereCode.Equals("NSI", StringComparison.OrdinalIgnoreCase)
+            && LangueEtudiee.TryGetValue(matiereCode, out var etudiee) ? etudiee : null;
+
+        /// <summary>
         /// LES DEUX LANGUES DU COURS, ce que l'ancien champ ne pouvait pas dire.
         ///
         /// Le commentaire de `MatieresBilingues` explique qu'on lâche la
@@ -375,23 +384,23 @@ namespace SchoolWebApp.Api.Services.Voix
         /// <summary>Les mots courts d'un premier cours d'espagnol, ceux que le français avale.</summary>
         private static readonly string[] MotsClesEspagnol =
         [
-            "me", "te", "se", "nos",
+            "me", "te", "se",
             "me llamo", "te llamas", "se llama", "nos llamamos", "se llaman",
             "llamarse", "llamo", "llamas", "llama",
             "yo", "tú", "él", "ella", "usted", "nosotros", "vosotros", "ellos", "ellas",
-            "soy", "eres", "es", "somos", "son", "estoy", "estás", "está",
-            "tengo", "tienes", "tiene", "años", "vivo", "vives", "vive",
+            "soy", "eres", "somos", "estoy", "estás", "está",
+            "tengo", "tienes", "tiene", "años", "vivo", "vives",
             "me gusta", "te gusta", "le gusta", "quiero", "hablo",
             "hola", "adiós", "buenos días", "buenas tardes", "gracias", "por favor",
-            "sí", "no", "pero", "muy", "bien",
+            "sí", "no", "pero", "muy",
             "¿cómo te llamas?", "¿cuántos años tienes?", "¿dónde vives?",
-            "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez",
+            "uno", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez",
         ];
 
         /// <summary>Les mots courts d'un premier cours d'allemand.</summary>
         private static readonly string[] MotsClesAllemand =
         [
-            "ich", "du", "er", "sie", "es", "wir", "ihr", "Sie",
+            "ich", "er", "sie", "wir", "ihr", "Sie",
             "heiße", "heißt", "ich heiße", "du heißt", "er heißt", "sie heißt",
             "bin", "bist", "ist", "sind", "seid", "habe", "hast", "hat",
             "Jahre alt", "wohne", "wohnst", "wohnt", "mag", "magst",
@@ -404,9 +413,9 @@ namespace SchoolWebApp.Api.Services.Voix
         /// <summary>Les mots courts d'un premier cours d'italien.</summary>
         private static readonly string[] MotsClesItalien =
         [
-            "mi", "ti", "si", "ci", "vi",
+            "mi", "ti", "ci", "vi",
             "mi chiamo", "ti chiami", "si chiama", "ci chiamiamo", "si chiamano", "chiamarsi",
-            "io", "tu", "lui", "lei", "noi", "voi", "loro",
+            "io", "lei", "noi", "voi", "loro",
             "sono", "sei", "è", "siamo", "siete", "ho", "hai", "ha", "anni",
             "abito", "abiti", "abita", "mi piace", "ti piace",
             "ciao", "arrivederci", "buongiorno", "buonasera", "grazie", "per favore",

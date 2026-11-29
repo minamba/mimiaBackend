@@ -575,10 +575,11 @@ namespace SchoolWebApp.Api.Builders.impl
         public IAsyncEnumerable<string> StreamReponseAsync(
             int conversationId, string contenu, IReadOnlyList<int> pieceJointeIds,
             int? secondesRestantes, string? vitesseEcoute, bool? sonJuste, CancellationToken ct,
-            IReadOnlyList<string>? figureIncomprise = null, VerdictDuTour? verdict = null) =>
+            IReadOnlyList<string>? figureIncomprise = null, VerdictDuTour? verdict = null, bool ditAuMicro = false) =>
             StreamTourAsync(conversationId, contenu, accueil: false, ct,
                 secondesRestantes: secondesRestantes, pieceJointeIds: pieceJointeIds,
-                vitesseEcoute: vitesseEcoute, sonJuste: sonJuste, figureIncomprise: figureIncomprise, verdictDuTour: verdict);
+                vitesseEcoute: vitesseEcoute, sonJuste: sonJuste, figureIncomprise: figureIncomprise, verdictDuTour: verdict,
+                ditAuMicro: ditAuMicro);
 
         /// <summary>
         /// La sortie signalée par une page qui se ferme, SANS identité.
@@ -3107,7 +3108,8 @@ namespace SchoolWebApp.Api.Builders.impl
             IReadOnlyList<string>? figureIncomprise = null,
             VerdictDuTour? verdictDuTour = null,
             SujetDeSeance.Sujet? sujetPrecedent = null,
-            bool nouvelleSeanceSelonLEcran = false)
+            bool nouvelleSeanceSelonLEcran = false,
+            bool ditAuMicro = false)
         {
             var contexte = await _resolver.ResoudreConversationAsync(conversationId)
                 ?? throw new UnauthorizedAccessException(
@@ -4705,6 +4707,12 @@ namespace SchoolWebApp.Api.Builders.impl
                     + "« اِسْمِي سَارَة », jamais « اسمي سارة ». Y compris quand tu recopies un passage déjà "
                     + "écrit plus haut sans elles : ajoute-les en le recopiant.]";
             }
+
+            // DIT AU MICRO, EN COURS DE LANGUE (Min's, 29/11/2026) : « juge le SON » posé AU TOUR, seulement pour une
+            // réponse dite au micro et seulement en langue étrangère. Une réponse tapée n'en reçoit rien : son
+            // orthographe compte. Voir ReponseDiteAuMicro.
+            var faitDitAuMicro = Services.Voix.ReponseDiteAuMicro.Fait(ditAuMicro && !accueil, contexte.Conversation.MatiereCode);
+            if (faitDitAuMicro is not null) declencheur += "\n\n" + faitDitAuMicro;
 
             // LA VITESSE D'ÉCOUTE, MÊME CHEMIN QUE LE TEMPS : elle vit dans le
             // navigateur, elle voyage avec le tour de l'élève, et elle n'est
