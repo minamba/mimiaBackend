@@ -78,9 +78,24 @@ namespace SchoolWebApp.Api.Services
 
             var mots = Mot().Matches(reponse).Count;
             if (mots is 0 or > MotsMax) return null;
+            if (NonReponse().IsMatch(reponse)) return null;
 
             return Tableau().Replace(dernierDuProfesseur, " ").Contains('?') ? reponse : null;
         }
+
+        /// <summary>
+        /// #87 v2 (Ismail) : une 1re phrase qui n'est PAS une réponse — salutation, accord, hésitation, aveu ou demande
+        /// d'aide (« Bonjour. Tu peux m'aider ? », « J'ai pas compris. C'est quoi ? »). Pas de verdict à demander.
+        /// </summary>
+        [GeneratedRegex(@"^\W*(?:"
+            + @"bonjour|bonsoir|salut|coucou|hello|merci|d.accord|ok(?:ay)?|oui\s+d.accord|attends?|euh+|hum+|bon|alors|ah|oh"
+            + @"|(?:moi\s+)?(?:je\s+(?:ne\s+)?sais\s+pas|j.?sais\s+pas|chais\s+pas|sais\s+pas)"
+            + @"|(?:moi\s+)?(?:j.ai\s+pas|je\s+n.ai\s+pas|j.ai\s+rien|je\s+n.ai\s+rien)\s+compris"
+            + @"|je\s+(?:ne\s+)?comprends?\s+(?:pas|rien)|comprends?\s+pas"
+            + @"|aide[- ]moi|tu\s+(?:peux|pourrais|veux\s+bien)\s+m.aider|aidez[- ]moi|j.ai\s+besoin\s+d.aide"
+            + @"|je\s+(?:ne\s+)?(?:suis\s+pas\s+sûr|trouve\s+pas|vois\s+pas)|c.est\s+(?:dur|difficile|trop\s+dur)"
+            + @")\W*(?:(?:professeur|prof|maître(?:sse)?|madame|monsieur)\W*)?$", RegexOptions.IgnoreCase)]
+        private static partial Regex NonReponse();
 
         /// <summary>La fin de la première phrase : « . » (pas « … » ni un nombre décimal), « ! », « ? » ou un retour à la ligne.</summary>
         [GeneratedRegex(@"(?<!\.)\.(?!\.|\d)|!|\?|\n")]
@@ -88,11 +103,11 @@ namespace SchoolWebApp.Api.Services
 
         /// <summary>Le rappel quand la réponse courte est suivie d'une question (<see cref="ReponseAvantQuestion"/>).</summary>
         public static string RappelAvecQuestion(string reponse) =>
-            "[SA RÉPONSE EST COURTE, PUIS IL POSE UNE QUESTION. Sa réponse dans CE message : « " + reponse + " ». "
-            + "D'ABORD ton verdict sur CETTE réponse, jugée à neuf sur la question de TON DERNIER message — pas sur une "
-            + "réponse d'un tour précédent. Si elle est juste, ta réponse COMMENCE par « Oui » en reprenant cette réponse — "
-            + "jamais « pas tout à fait », « presque » ou « non » devant une réponse juste. ENSUITE seulement, réponds à sa "
-            + "question.]";
+            "[UNE PHRASE COURTE, PUIS UNE QUESTION : « " + reponse + " ». SI cette phrase répond à la question de TON "
+            + "DERNIER message, donne D'ABORD ton verdict, jugé à neuf sur elle (pas sur un tour précédent) : si elle est "
+            + "juste, COMMENCE par « Oui » — jamais « pas tout à fait », « presque » ou « non » devant une réponse juste. "
+            + "Si ce n'est pas une réponse (salut, il n'a pas compris, il demande de l'aide), ne juge rien. Puis réponds à "
+            + "sa question.]";
 
         /// <summary>Le professeur commence par « Pas tout à fait » puis dit « tu as raison » : à relever dans les logs.</summary>
         public static bool SeContredit(string? reponseDuProfesseur)

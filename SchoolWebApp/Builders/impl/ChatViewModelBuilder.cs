@@ -4378,7 +4378,10 @@ namespace SchoolWebApp.Api.Builders.impl
                     && !m.Contenu.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase))?.Contenu;
                 if (ReponseCourte.Concerne(contenu, dernierDuProfesseur))
                     declencheur += "\n\n" + ReponseCourte.Rappel;
-                else if (ReponseCourte.ReponseAvantQuestion(contenu, dernierDuProfesseur) is { } reponseAvantQuestion)
+                // #87 v2 : cède au rappel d'exercice type (#90) et à une copie déjà jugée (#88, rien de plus sur une copie).
+                // #80 : FaitNomDuTexte reste dans la branche Concerne ci-dessus ; ce rappel reste en else if.
+                else if (!exercicesTypeEnJeu && longueurApresCopie is null
+                    && ReponseCourte.ReponseAvantQuestion(contenu, dernierDuProfesseur) is { } reponseAvantQuestion)
                     declencheur += "\n\n" + ReponseCourte.RappelAvecQuestion(reponseAvantQuestion);
             }
 

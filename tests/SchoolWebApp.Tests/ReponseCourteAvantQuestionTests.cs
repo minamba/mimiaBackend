@@ -26,7 +26,9 @@ namespace SchoolWebApp.Tests
             Assert.Contains("« " + attendue + " »", rappel);
             Assert.Contains("TON DERNIER message", rappel);
             Assert.Contains("COMMENCE par « Oui »", rappel);
-            Assert.Contains("ENSUITE seulement", rappel);
+            // #87 v2 : au conditionnel — une non-réponse ne se juge pas.
+            Assert.Contains("SI cette phrase répond", rappel);
+            Assert.Contains("ne juge rien", rappel);
             // L'ancien rappel ne part toujours pas (le « ? ») : un seul des deux rappels.
             Assert.False(ReponseCourte.Concerne(message, Prof));
         }
@@ -44,6 +46,19 @@ namespace SchoolWebApp.Tests
         // Première phrase trop longue pour une réponse courte (13 mots).
         [InlineData("Je pense que le petit lapin blanc a retrouvé sa carotte sous une grande feuille verte. Non ?")]
         [InlineData("")]
+        // #87 v2 (Ismail) : une 1re phrase qui n'est pas une réponse — salut, accord, aveu, demande d'aide.
+        [InlineData("Bonjour. Tu peux m'aider ?")]
+        [InlineData("J'ai pas compris. C'est quoi ?")]
+        [InlineData("Je sais pas. Tu m'aides ?")]
+        [InlineData("Attends. C'est quoi un adjectif ?")]
+        [InlineData("D'accord. Et après ?")]
+        [InlineData("Salut maîtresse ! On fait quoi ?")]
+        [InlineData("Ok. C'est la suite ?")]
+        [InlineData("Je n'ai pas compris. Tu répètes ?")]
+        [InlineData("Je comprends pas. C'est quoi ?")]
+        [InlineData("Tu peux m'aider. C'est dur ?")]
+        [InlineData("Euh. C'est quoi ?")]
+        [InlineData("J'sais pas ! Tu me dis ?")]
         public void Pas_de_rappel(string message)
         {
             Assert.Null(ReponseCourte.ReponseAvantQuestion(message, Prof));
