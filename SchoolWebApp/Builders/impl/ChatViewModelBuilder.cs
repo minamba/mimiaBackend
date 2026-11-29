@@ -4368,16 +4368,18 @@ namespace SchoolWebApp.Api.Builders.impl
             // vivace ») — voir ReponseCourte. Le jumeau sans nombre de ReponseChiffree. Pas dans les exercices qui ont
             // leur propre verdict compté par le code (sons, lecture et dictée des nombres), ni pendant un contrôle noté.
             // Ni quand il demande à changer d'exercice : ce n'est pas une réponse à juger.
+            // #87 : une réponse courte SUIVIE D'UNE QUESTION (« Sous une feuille. Et il est content ? ») reçoit son propre rappel.
             if (!controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres && !change
-                && !ReponseChiffree.Contient(contenu)
-                && ReponseCourte.Concerne(
-                    contenu,
-                    historique.LastOrDefault(m => m.Role == "assistant"
-                        && !string.IsNullOrWhiteSpace(m.Contenu)
-                        && !m.Contenu!.TrimStart().StartsWith("[FICHE]", StringComparison.OrdinalIgnoreCase)
-                        && !m.Contenu.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase))?.Contenu))
+                && !ReponseChiffree.Contient(contenu))
             {
-                declencheur += "\n\n" + ReponseCourte.Rappel;
+                var dernierDuProfesseur = historique.LastOrDefault(m => m.Role == "assistant"
+                    && !string.IsNullOrWhiteSpace(m.Contenu)
+                    && !m.Contenu!.TrimStart().StartsWith("[FICHE]", StringComparison.OrdinalIgnoreCase)
+                    && !m.Contenu.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase))?.Contenu;
+                if (ReponseCourte.Concerne(contenu, dernierDuProfesseur))
+                    declencheur += "\n\n" + ReponseCourte.Rappel;
+                else if (ReponseCourte.ReponseAvantQuestion(contenu, dernierDuProfesseur) is { } reponseAvantQuestion)
+                    declencheur += "\n\n" + ReponseCourte.RappelAvecQuestion(reponseAvantQuestion);
             }
 
             // LE MOT DIT EN FRANÇAIS N'EST PAS UNE RÉPÉTITION (21/11/2026, signalement #57 : « Blue. Tu répètes ? » —
