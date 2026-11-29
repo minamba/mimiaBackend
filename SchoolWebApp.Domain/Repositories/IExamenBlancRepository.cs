@@ -17,9 +17,21 @@ namespace SchoolWebApp.Domain.Repositories
         /// Ajoute une matière pour cette date. UNE MÊME DATE, UN SEUL EXAMEN BLANC : s'il en a déjà un ce jour-là, la
         /// matière le rejoint (l'heure donnée complète une heure absente, sans en écraser une) ; sinon il est créé.
         /// Rend l'examen blanc et la ligne de la matière ; la matière déjà présente est rendue telle quelle.
+        ///
+        /// AVEC <paramref name="examenBlancId"/> (28/11/2026, une date par matière) : la matière rejoint CET examen blanc,
+        /// à la date donnée — la sienne si elle diffère de celle de l'examen. Null si l'examen n'est pas à l'élève.
         /// </summary>
-        Task<(int ExamenBlancId, int MatiereLigneId)> AjouterMatiereAsync(
+        Task<(int ExamenBlancId, int MatiereLigneId)?> AjouterMatiereAsync(
             int eleveId, string type, DateTime dateExamen, TimeSpan? heureExamen, int matiereId,
+            DateTime maintenant, CancellationToken ct = default, int? examenBlancId = null);
+
+        /// <summary>
+        /// LA DATE D'UNE MATIÈRE (28/11/2026) : la sienne, ou celle de l'examen blanc si on lui redonne exactement son
+        /// jour et son heure. Rend son contrôle caché à déplacer (vide s'il n'en a pas encore), ou null si la matière
+        /// n'est pas à l'élève.
+        /// </summary>
+        Task<ModificationExamenBlanc?> ModifierDateMatiereAsync(
+            int eleveId, int examenBlancId, int matiereLigneId, DateTime dateEpreuve, TimeSpan? heureEpreuve,
             DateTime maintenant, CancellationToken ct = default);
 
         /// <summary>
@@ -44,6 +56,7 @@ namespace SchoolWebApp.Domain.Repositories
         /// Change la date et l'heure d'un examen blanc (25/11/2026). Rend null s'il n'est pas à l'élève, ou
         /// <see cref="ModificationExamenBlanc.DateDejaPrise"/> si un AUTRE examen blanc de l'élève tombe déjà ce
         /// jour-là (ils ne se fusionnent pas en silence) ; sinon les contrôles cachés de ses matières, à déplacer.
+        /// Les matières qui ont leur propre date sont décalées d'autant de jours (28/11/2026).
         /// </summary>
         Task<ModificationExamenBlanc?> ModifierDateAsync(
             int eleveId, int examenBlancId, DateTime dateExamen, TimeSpan? heureExamen, DateTime maintenant,
@@ -68,6 +81,14 @@ namespace SchoolWebApp.Domain.Repositories
 
         /// <summary>Les photos et PDF pas encore lus, encore sur le disque, sous le plafond de lectures ratées.</summary>
         Task<IReadOnlyList<DocumentALire>> GetDocumentsALireAsync(int maximum, CancellationToken ct = default);
+
+        /// <summary>
+        /// LA REPRISE DES COURS FAITS D'IMAGES (28/11/2026) : les documents de ces types marqués « transcription
+        /// vide » (<paramref name="mention"/>) avant que les images d'un Word ou d'un PowerPoint soient lues, et dont
+        /// le fichier est encore là, redeviennent « à lire ». Rend leur nombre. Sans effet la seconde fois : la
+        /// nouvelle lecture n'écrit plus jamais cette mention-là pour ces types.
+        /// </summary>
+        Task<int> RemettreALireAsync(IReadOnlyCollection<string> types, string mention, CancellationToken ct = default);
 
         Task EnregistrerLectureAsync(int documentId, string texte, CancellationToken ct = default);
 

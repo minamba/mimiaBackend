@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using OpenIddict.Validation.AspNetCore;
 using SchoolWebApp.Domain.Emails;
 using SchoolWebApp.IdentityServer.Data;
@@ -588,6 +589,38 @@ namespace SchoolWebApp.IdentityServer.Controllers
         /// vierge à la connexion suivante. Exactement le défaut que ce
         /// contrôleur avait été écrit pour fermer.
         /// </summary>
+        /// <summary>
+        /// L'ADRESSE EST-ELLE CONFIRMÉE ? — Camara, le 29/11/2026 : une colonne « Email confirmé » dans l'onglet Parents
+        /// de l'administration. Elle vit ICI (`EmailConfirmed`), pas dans la base métier : le front envoie les `sub` des
+        /// parents affichés et reçoit `{ sub: vrai/faux }`. Un `sub` inconnu de l'identité n'apparaît pas dans la
+        /// réponse (le front affiche alors « — »). Lecture seule, 1 000 identifiants au plus par appel.
+        /// </summary>
+        [HttpPost("confirmations")]
+        public async Task<IActionResult> Confirmations([FromBody] List<string>? ids)
+        {
+            // Même contrôle que les autres routes : le rôle se lit dans le claim `role`, et le refus se rend en code.
+            if (!User.HasClaim("role", "Admin"))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var demandes = (ids ?? [])
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => id.Trim())
+                .Distinct()
+                .ToList();
+
+            if (demandes.Count == 0) return Ok(new Dictionary<string, bool>());
+            if (demandes.Count > 1000) return BadRequest(new { message = "1 000 identifiants au plus." });
+
+            var confirmations = await _userManager.Users
+                .Where(u => demandes.Contains(u.Id))
+                .Select(u => new { u.Id, u.EmailConfirmed })
+                .ToListAsync();
+
+            return Ok(confirmations.ToDictionary(u => u.Id, u => u.EmailConfirmed));
+        }
+
         [HttpDelete("par-id/{id}")]
         public async Task<IActionResult> Supprimer(string id)
         {

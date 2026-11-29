@@ -86,6 +86,7 @@ namespace SchoolWebApp.Api.Services
         private readonly PiecesJointes.TranscripteurDocuments _transcripteur;
         private readonly IStockageCoursControles _stockageCours;
         private readonly IExamenBlancRepository? _examensBlancs;
+        private readonly AnnalesExamens.FichesAnnalesSeance? _fichesAnnales;
 
         /// <summary>L'offre des lycées, pour la seule conseillère d'orientation (11/10/2026).</summary>
         private readonly IOrientationRepository _offresLycees;
@@ -115,9 +116,11 @@ namespace SchoolWebApp.Api.Services
             IEvaluationRepository evaluations,
             IStockageCoursControles stockageCours,
             IMotsVerifiesRepository motsVerifies,
-            IExamenBlancRepository? examensBlancs = null)
+            IExamenBlancRepository? examensBlancs = null,
+            AnnalesExamens.FichesAnnalesSeance? fichesAnnales = null)
         {
             _examensBlancs = examensBlancs;
+            _fichesAnnales = fichesAnnales;
             _motsVerifies = motsVerifies ?? throw new ArgumentNullException(nameof(motsVerifies));
             _stockageCours = stockageCours ?? throw new ArgumentNullException(nameof(stockageCours));
             _offresLycees = offresLycees ?? throw new ArgumentNullException(nameof(offresLycees));
@@ -844,8 +847,13 @@ namespace SchoolWebApp.Api.Services
             // validé au tableau, changent ce que le professeur doit lire au tour suivant.
             var etatExamenBlanc = await EtatExamenBlancAsync(conversation, ct);
 
+            // LA FICHE DES ANNALES ENTRE DANS LA CLÉ (29/11/2026) : l'enfant devient prêt, ou une fiche est validée ou
+            // corrigée, et le professeur doit la lire au tour suivant.
+            var annale = await FicheAnnaleDeLaSeanceAsync(eleve, conversation, etatExamenBlanc, ct);
+
             var cle = $"contexte-seance:{conversation.Id}:{eleve.Id}:{eleve.NiveauScolaireId}:{conversation.MatiereId}"
-                + $":{conversation.ModeSeance}:{conversation.ModeControleId}:{nbCours}{etatExamenBlanc}";
+                + $":{conversation.ModeSeance}:{conversation.ModeControleId}:{nbCours}{etatExamenBlanc}"
+                + (annale is null ? string.Empty : $":an{annale.Fiche.Id}-{annale.Fiche.Fiche.Length}");
 
             // LE RETOUR NE RECALCULE PLUS — Camara, le 27/11/2026, après mesure d'un contrôle de français de 1 h 20 (5,20 $) :
             // cinq retours dans la soirée (« Quitter » puis revenir, parfois 30 secondes plus tard) ont chacun recalculé le
@@ -867,6 +875,7 @@ namespace SchoolWebApp.Api.Services
                     ? string.Empty
                     : ContexteExamenBlanc(await ExamenBlancDeLaSeanceAsync(conversation, ct), conversation.ModeControleId,
                         ModesSeance.Normaliser(conversation.ModeSeance)))
+                + (annale is null ? string.Empty : ContexteAnnale(annale))
                 + await ContexteOrientationAsync(eleve, conversation, ct)
                 + await ProjetPourLeProfesseurAsync(eleve, conversation, ct);
 
@@ -1093,6 +1102,81 @@ namespace SchoolWebApp.Api.Services
                 _logger.LogWarning(ex, "Etat de l'examen blanc du controle {ControleId} illisible.", controleId);
                 return string.Empty;
             }
+        }
+
+        /// <summary>
+        /// LES ANNALES (29/11/2026) — Camara : « envoyé dans le cerveau des professeurs uniquement au moment où l'enfant
+        /// est prêt » ; « c'est pour le brevet blanc, pas le brevet officiel ». La fiche validée de l'épreuve de la
+        /// matière, en séance d'un BREVET BLANC OU BAC BLANC seulement (son contrôle caché), et seulement si son
+        /// professeur l'y a déclaré prêt. Null sinon (cours normal, contrôle ordinaire, épreuve officielle, pas prêt,
+        /// pas de fiche validée).
+        /// </summary>
+        private async Task<AnnalesExamens.FichesAnnalesSeance.FicheDeSeance?> FicheAnnaleDeLaSeanceAsync(
+            Eleve eleve, Conversation conversation, string etatExamenBlanc, CancellationToken ct)
+        {
+            if (_fichesAnnales is null) return null;
+
+            var mode = ModesSeance.Normaliser(conversation.ModeSeance);
+
+            // « DANS LES 2 » (Camara, 29/11/2026) : le brevet blanc ET la préparation de l'épreuve officielle.
+            if (mode == ModesSeance.Controle && etatExamenBlanc.Length > 0 && conversation.ModeControleId is int controleId)
+            {
+                return await _fichesAnnales.PourControleAsync(eleve.Id, eleve.NiveauCode, conversation.MatiereId, controleId, ct);
+            }
+
+            if (mode == ModesSeance.Examen && !string.IsNullOrWhiteSpace(conversation.ModeEpreuveCode))
+            {
+                return await _fichesAnnales.PourEpreuveAsync(
+                    eleve.Id, eleve.NiveauCode, conversation.MatiereId, conversation.ModeEpreuveCode, ct);
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// LES EXERCICES TYPE (29/11/2026) : la fiche de structure de l'épreuve, et comment s'en servir. Les exercices
+        /// sont ceux du professeur, au format de l'épreuve — jamais le sujet officiel, ni un corrigé repris. Faits sur
+        /// le cahier, envoyés en photo (Camara : « on va l'obliger à le faire sur son cahier »). Public pour être testé.
+        /// </summary>
+        public static string ContexteAnnale(AnnalesExamens.FichesAnnalesSeance.FicheDeSeance seance)
+        {
+            var annale = seance.Fiche;
+            var texte = new StringBuilder();
+            texte.AppendLine();
+            texte.AppendLine($"## EXERCICES TYPE {seance.Examen.ToUpperInvariant()} : LA STRUCTURE DE L'ÉPREUVE");
+            texte.AppendLine();
+            texte.AppendLine(
+                $"Tu l'as déclaré PRÊT {(seance.ExamenBlanc ? "dans cette matière pour son examen blanc" : "pour cette épreuve")}. "
+                + $"AU DÉBUT DE LA SÉANCE (ou dès qu'il a fini "
+                + $"ce qu'il faisait), PROPOSE-LUI en une question des exercices type {seance.Examen.ToLowerInvariant()} "
+                + $"(« {seance.Epreuve} ») : faits sur son cahier, envoyés en photo, corrigés avec le barème. S'il préfère "
+                + "réviser autre chose, suis-le. S'il accepte, voici comment l'épreuve est construite (fiche tirée du sujet "
+                + $"officiel de {annale.Annee}, relue par l'équipe) :");
+            texte.AppendLine();
+            texte.AppendLine("RÈGLES DES EXERCICES TYPE :");
+            texte.AppendLine(
+                "- Tu écris TES PROPRES exercices, au format exact de la fiche : mêmes parties, mêmes types de questions, "
+                + "même barème, mêmes verbes de consigne, temps conseillé. Tu inventes la situation, les données, les "
+                + "documents et les textes. JAMAIS le sujet officiel ni un exercice qui en serait recopié.");
+            texte.AppendLine(
+                "- UN exercice à la fois : l'énoncé au tableau ([ARDOISE]) avec son barème et son temps conseillé, puis "
+                + "[DEMANDE_DOCUMENT] à la fin de ton message. Il le fait SUR SON CAHIER et t'envoie la photo de sa copie "
+                + "(plusieurs photos si besoin). Jamais au clavier : une réponse tapée ne se corrige pas, tu lui redemandes "
+                + "la photo.");
+            texte.AppendLine(
+                "- IL LE FAIT SEUL, COMME À L'EXAMEN (Camara, 29/11/2026 : « je dois répondre à l'écrit ou à l'oral ? ») : "
+                + "une fois l'exercice posé, tu ne lui poses AUCUNE question dessus, tu ne le guides pas étape par étape, "
+                + "tu ne lui demandes rien à l'oral ni au clavier. Chacun de tes messages pendant l'exercice se termine par "
+                + "« fais-le sur ton cahier et envoie-moi la photo » et [DEMANDE_DOCUMENT]. Seule exception : s'il te dit "
+                + "qu'il bloque ou te pose une question, un indice court — jamais la réponse ni la méthode complète.");
+            texte.AppendLine(
+                "- À la photo : tu corriges AVEC LE BARÈME — sa note sur le total de l'exercice, ce qui lui a rapporté des "
+                + "points, ce qui lui en a fait perdre (justification, rédaction, unités). Puis tu proposes l'exercice "
+                + "suivant, sur une autre partie de l'épreuve.");
+            texte.AppendLine();
+            texte.AppendLine("LA FICHE :");
+            texte.AppendLine(annale.Fiche.Trim());
+            return texte.ToString();
         }
 
         /// <summary>L'examen blanc dont la séance prépare le contrôle caché, ou null (séance ordinaire, contrôle ordinaire).</summary>

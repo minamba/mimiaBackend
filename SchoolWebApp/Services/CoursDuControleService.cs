@@ -77,7 +77,10 @@ namespace SchoolWebApp.Api.Services
                     _logger.LogWarning(ex, "Texte d'un document Office illisible ({Type}).", type);
                 }
 
-                if (string.IsNullOrWhiteSpace(transcription)) transcription = DocumentControle.MentionVide;
+                // UN COURS FAIT D'IMAGES (28/11/2026) : presque pas de texte, mais des images. La transcription
+                // reste vide : la lecture de fond (ou la séance, à la volée) lira ses images une à une.
+                if (ExtracteurTexteOffice.ALireEnImages(donnees, type, transcription)) transcription = null;
+                else if (string.IsNullOrWhiteSpace(transcription)) transcription = DocumentControle.MentionSansContenu;
             }
 
             // LE CONTRÔLE EST-IL À L'ÉLÈVE, ET A-T-IL DE LA PLACE ? Vérifié par l'ajout en

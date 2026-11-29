@@ -359,9 +359,14 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             // Déjà confirmée : on ne renvoie pas d'erreur. Un parent qui
             // reclique sur son lien la semaine suivante n'a rien fait de mal.
+            // DÉJÀ CONFIRMÉE (lien recliqué) : vers le site, qui lance la connexion —
+            // la page de connexion d'ici, sans retour prévu, ramenait sur l'accueil
+            // du site, déconnecté. Un retour local fourni reste prioritaire.
             if (utilisateur.EmailConfirmed)
             {
-                return RedirectToAction(nameof(Login), new { returnUrl });
+                return !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)
+                    ? RedirectToAction(nameof(Login), new { returnUrl })
+                    : RedirectToLocalOrHome(null);
             }
 
             var resultat = await _userManager.ConfirmEmailAsync(
@@ -587,7 +592,9 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 {
                     ["virgulePrenom"] = string.IsNullOrWhiteSpace(prenom) ? "" : $", {prenom}",
                     ["apercu"] = "Votre compte est ouvert. Il ne reste qu'à créer le profil de votre enfant.",
-                    ["lien"] = $"{UrlDuSite()}/eleves/nouveau",
+                    // PAR /connexion (28/11/2026) : ouvert depuis la messagerie, l'onglet est neuf, donc
+                    // déconnecté du site, et /eleves/nouveau (page réservée) renvoyait à l'accueil.
+                    ["lien"] = $"{UrlDuSite()}/connexion?suite=%2Feleves%2Fnouveau",
                 });
 
         // ------------------------------------------------------------------
@@ -844,10 +851,19 @@ namespace SchoolWebApp.IdentityServer.Controllers
             //
             // L'URL vient de la configuration, jamais de la requête : une valeur
             // fournie par l'utilisateur rouvrirait la faille qu'on ferme au-dessus.
+            //
+            // VERS « /connexion », PAS VERS L'ACCUEIL — 28/11/2026. Connecté ICI ne
+            // veut pas dire connecté sur le site : sa session vit dans l'onglet
+            // (sessionStorage). Renvoyé sur l'accueil, un parent qui venait de
+            // confirmer son adresse (lien du courriel, onglet neuf) voyait la page
+            // de présentation et « Connexion », comme s'il ne s'était jamais
+            // inscrit — et sans ce clic, sa fiche ne se créait jamais (akisa77,
+            // 27/11). La page /connexion du site lance la connexion toute seule :
+            // l'aller-retour est instantané, puisqu'il est connecté ici.
             var urlApplication = _configuration["Clients:Spa:Url"];
             return string.IsNullOrWhiteSpace(urlApplication)
                 ? RedirectToAction(nameof(Login))
-                : Redirect(urlApplication);
+                : Redirect(urlApplication.TrimEnd('/') + "/connexion");
         }
 
         private static string TraduireErreurIdentity(IdentityError error) => error.Code switch

@@ -34,11 +34,38 @@ namespace SchoolWebApp.Dal.Repositories
             return examen is null ? null : Projeter(examen);
         }
 
-        public async Task<(int ExamenBlancId, int MatiereLigneId)> AjouterMatiereAsync(
+        public async Task<(int ExamenBlancId, int MatiereLigneId)?> AjouterMatiereAsync(
             int eleveId, string type, DateTime dateExamen, TimeSpan? heureExamen, int matiereId,
-            DateTime maintenant, CancellationToken ct = default)
+            DateTime maintenant, CancellationToken ct = default, int? examenBlancId = null)
         {
             var jour = dateExamen.Date;
+
+            // UN EXAMEN BLANC DÉSIGNÉ (28/11/2026) : la matière le rejoint à sa propre date, s'il est bien à l'élève.
+            if (examenBlancId is int idDesigne)
+            {
+                var designe = await _context.ExamensBlancs
+                    .Include(e => e.Matieres)
+                    .FirstOrDefaultAsync(e => e.Id == idDesigne && e.EleveId == eleveId, ct);
+
+                if (designe is null) return null;
+
+                var existante = designe.Matieres.FirstOrDefault(m => m.MatiereId == matiereId);
+                if (existante is not null) return (designe.Id, existante.Id);
+
+                var (datePropre, heurePropre) = M.ExamensBlancs.DateDeLaMatiere(jour, heureExamen, designe.DateExamen, designe.HeureExamen);
+                var nouvelle = new ExamenBlancMatiere
+                {
+                    MatiereId = matiereId,
+                    DateCreation = maintenant,
+                    DateEpreuve = datePropre,
+                    HeureEpreuve = heurePropre,
+                };
+                designe.Matieres.Add(nouvelle);
+                designe.DateModification = maintenant;
+
+                await _context.SaveChangesAsync(ct);
+                return (designe.Id, nouvelle.Id);
+            }
 
             var examen = await _context.ExamensBlancs
                 .Include(e => e.Matieres)
@@ -156,6 +183,35 @@ namespace SchoolWebApp.Dal.Repositories
             return new M.RestesExamenBlanc(chemins, controles);
         }
 
+        public async Task<M.ModificationExamenBlanc?> ModifierDateMatiereAsync(
+            int eleveId, int examenBlancId, int matiereLigneId, DateTime dateEpreuve, TimeSpan? heureEpreuve,
+            DateTime maintenant, CancellationToken ct = default)
+        {
+            var examen = await _context.ExamensBlancs
+                .Include(e => e.Matieres)
+                .FirstOrDefaultAsync(e => e.Id == examenBlancId && e.EleveId == eleveId, ct);
+
+            var ligne = examen?.Matieres.FirstOrDefault(m => m.Id == matiereLigneId);
+            if (examen is null || ligne is null) return null;
+
+            (ligne.DateEpreuve, ligne.HeureEpreuve) =
+                M.ExamensBlancs.DateDeLaMatiere(dateEpreuve, heureEpreuve, examen.DateExamen, examen.HeureExamen);
+            examen.DateModification = maintenant;
+            await _context.SaveChangesAsync(ct);
+
+            return new M.ModificationExamenBlanc(false, ADeplacer(examen, [ligne]));
+        }
+
+        /// <summary>Les contrôles cachés de ces matières, chacun à la date (et l'heure) de sa matière.</summary>
+        private static List<M.ControleADeplacer> ADeplacer(ExamenBlanc examen, IEnumerable<ExamenBlancMatiere> lignes) =>
+            lignes
+                .Where(m => m.ControleId is not null)
+                .Select(m => new M.ControleADeplacer(
+                    m.ControleId!.Value,
+                    (m.DateEpreuve ?? examen.DateExamen).Date,
+                    m.DateEpreuve is null ? examen.HeureExamen : m.HeureEpreuve))
+                .ToList();
+
         public async Task<M.ModificationExamenBlanc?> ModifierDateAsync(
             int eleveId, int examenBlancId, DateTime dateExamen, TimeSpan? heureExamen, DateTime maintenant,
             CancellationToken ct = default)
@@ -176,12 +232,19 @@ namespace SchoolWebApp.Dal.Repositories
                 return M.ModificationExamenBlanc.Prise;
             }
 
+            // LES MATIÈRES QUI ONT LEUR PROPRE DATE SONT DÉCALÉES D'AUTANT (28/11/2026) : déplacer le brevet blanc des 7
+            // et 8 au 14 garde son second jour, le 15. Les autres suivent l'examen d'elles-mêmes.
+            foreach (var ligne in examen.Matieres.Where(m => m.DateEpreuve is not null))
+            {
+                ligne.DateEpreuve = M.ExamensBlancs.Decaler(ligne.DateEpreuve, examen.DateExamen, jour);
+            }
+
             examen.DateExamen = jour;
             examen.HeureExamen = heureExamen;
             examen.DateModification = maintenant;
             await _context.SaveChangesAsync(ct);
 
-            return new M.ModificationExamenBlanc(false, examen.Matieres.Select(m => m.ControleId).OfType<int>().ToList());
+            return new M.ModificationExamenBlanc(false, ADeplacer(examen, examen.Matieres));
         }
 
         public async Task<M.RestesExamenBlanc?> SupprimerAsync(int eleveId, int examenBlancId, CancellationToken ct = default)
@@ -207,12 +270,15 @@ namespace SchoolWebApp.Dal.Repositories
         public async Task<IReadOnlyList<(int EleveId, int ExamenBlancId, M.DocumentExamenBlanc Document)>> GetFichiersAPurgerAsync(
             DateTime maintenant, int maximum, CancellationToken ct = default)
         {
-            // Deux mois après le JOUR de l'examen blanc : la borne se calcule ici, pas en SQL.
+            // Deux mois après le DERNIER jour de l'examen blanc : la borne se calcule ici, pas en SQL. Une matière qui a
+            // sa propre date plus tardive (28/11/2026) retient tout l'examen blanc jusqu'à elle.
             var limite = maintenant.Date.AddMonths(-M.ExamensBlancs.MoisConservation);
 
             var lignes = await _context.ExamensBlancsDocuments
                 .AsNoTracking()
-                .Where(d => d.Chemin != null && d.ExamenBlancMatiere!.ExamenBlanc!.DateExamen <= limite)
+                .Where(d => d.Chemin != null
+                    && d.ExamenBlancMatiere!.ExamenBlanc!.DateExamen <= limite
+                    && !d.ExamenBlancMatiere.ExamenBlanc.Matieres.Any(m => m.DateEpreuve != null && m.DateEpreuve > limite))
                 .OrderBy(d => d.Id)
                 .Take(maximum)
                 .Select(d => new
@@ -271,8 +337,12 @@ namespace SchoolWebApp.Dal.Repositories
             DateExamen = e.DateExamen,
             HeureExamen = e.HeureExamen,
             DateCreation = e.DateCreation,
+            // DANS L'ORDRE DE L'EXAMEN (28/11/2026) : jour, heure, puis ordre d'ajout — un examen blanc d'un seul jour
+            // garde l'ordre d'ajout, comme avant.
             Matieres = e.Matieres
-                .OrderBy(m => m.DateCreation)
+                .OrderBy(m => (m.DateEpreuve ?? e.DateExamen).Date)
+                .ThenBy(m => (m.DateEpreuve is null ? e.HeureExamen : m.HeureEpreuve) ?? TimeSpan.MaxValue)
+                .ThenBy(m => m.DateCreation)
                 .ThenBy(m => m.Id)
                 .Select(m => new M.ExamenBlancMatiere
                 {
@@ -284,6 +354,9 @@ namespace SchoolWebApp.Dal.Repositories
                     ProfAvatar = m.Matiere?.ProfAvatar,
                     ProfCouleur = m.Matiere?.ProfCouleur,
                     DateCreation = m.DateCreation,
+                    DateEpreuve = (m.DateEpreuve ?? e.DateExamen).Date,
+                    HeureEpreuve = m.DateEpreuve is null ? e.HeureExamen : m.HeureEpreuve,
+                    DatePropre = m.DateEpreuve is not null,
                     DocumentsModifiesLe = m.DocumentsModifiesLe,
                     NotionsLe = m.NotionsLe,
                     ControleId = m.ControleId,
@@ -329,6 +402,17 @@ namespace SchoolWebApp.Dal.Repositories
                 .ToList();
 
         // ------------------------------------------------------------------ étape 2 : la lecture et les dossiers
+
+        public async Task<int> RemettreALireAsync(IReadOnlyCollection<string> types, string mention, CancellationToken ct = default)
+        {
+            if (types.Count == 0) return 0;
+
+            return await _context.ExamensBlancsDocuments
+                .Where(d => d.Transcription == mention && types.Contains(d.TypeMime) && d.Chemin != null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(d => d.Transcription, (string?)null)
+                    .SetProperty(d => d.Tentatives, 0), ct);
+        }
 
         public async Task<IReadOnlyList<M.DocumentALire>> GetDocumentsALireAsync(int maximum, CancellationToken ct = default)
         {
@@ -490,8 +574,10 @@ namespace SchoolWebApp.Dal.Repositories
 
             if (ligne?.ExamenBlanc is null) return null;
 
+            // LE JOUR DE CETTE MATIÈRE (28/11/2026), pas celui de l'examen blanc : « ce contrôle est son brevet blanc
+            // (mardi 8 décembre) » doit dire le jour où il passe CETTE matière.
             return new M.ExamenBlancPourSeance(
-                ligne.ExamenBlancId, ligne.Id, ligne.ExamenBlanc.Type, ligne.ExamenBlanc.DateExamen,
+                ligne.ExamenBlancId, ligne.Id, ligne.ExamenBlanc.Type, ligne.DateEpreuve ?? ligne.ExamenBlanc.DateExamen,
                 ligne.Matiere?.Libelle, ligne.ProgrammeValideLe,
                 ligne.Notions
                     .OrderBy(n => n.Ordre)

@@ -314,6 +314,8 @@ builder.Services.AddScoped<IEvaluationPrevueRepository, EvaluationPrevueReposito
 builder.Services.AddScoped<IControleScolaireRepository, ControleScolaireRepository>();
 // LES EXAMENS BLANCS (23/11/2026) : leurs lignes en base, leurs fichiers dans le sous-dossier examens-blancs/.
 builder.Services.AddScoped<IExamenBlancRepository, ExamenBlancRepository>();
+// LES ANNALES (29/11/2026) : sujets de l'année précédente, fiches de structure, recherche annuelle.
+builder.Services.AddScoped<IAnnaleRepository, AnnaleRepository>();
 builder.Services.AddScoped<ICalendrierExamensRepository, CalendrierExamensRepository>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.CalendrierExamensService>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.ExamensBlancsService>();
@@ -387,6 +389,9 @@ builder.Services.AddSingleton<SchoolWebApp.Domain.Services.IStockageCoursControl
     SchoolWebApp.Dal.Stockage.StockageCoursControlesDisque>();
 builder.Services.AddSingleton<SchoolWebApp.Domain.Services.IStockageExamensBlancs,
     SchoolWebApp.Dal.Stockage.StockageExamensBlancsDisque>();
+// LES PDF DES ANNALES (29/11/2026) : sous-dossier « annales/ » du même disque, créé par l'API elle-même.
+builder.Services.AddSingleton<SchoolWebApp.Domain.Services.IStockageAnnales,
+    SchoolWebApp.Dal.Stockage.StockageAnnalesDisque>();
 // Sans état, et appuyé sur le service de diffusion qui est lui-même un
 // singleton : un template se compose comme un message tapé à la main.
 builder.Services.AddSingleton<SchoolWebApp.Api.Services.Notifications.IComposeurModeleMail,
@@ -706,6 +711,23 @@ builder.Services.AddHostedService<SchoolWebApp.Api.Workers.PurgePiecesSignalemen
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.PurgeCoursControlesWorker>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.PurgeExamensBlancsWorker>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.ExamensBlancsWorker>();
+
+// LES ANNALES (29/11/2026) : recherche annuelle des sujets, fiches, alertes Telegram. Un seul travail à la fois.
+builder.Services.AddSingleton<SchoolWebApp.Api.Services.AnnalesExamens.AnnalesTravaux>();
+builder.Services.AddScoped<SchoolWebApp.Api.Services.AnnalesExamens.AnnalesService>();
+// La fiche d'une séance de brevet blanc ou bac blanc où l'enfant est prêt (voir AgentPedagogiqueService.ContexteAnnale).
+builder.Services.AddScoped<SchoolWebApp.Api.Services.AnnalesExamens.FichesAnnalesSeance>();
+builder.Services.AddHttpClient(SchoolWebApp.Api.Services.AnnalesExamens.AnnalesService.NomClientHttp, client =>
+{
+    // Une centaine de PDF de 0,5 à 5 Mo : une minute chacun au plus. Un client qui se présente honnêtement.
+    client.Timeout = TimeSpan.FromSeconds(60);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mimia-Annales/1.0 (https://mimia.fr; contact@mimia.fr)");
+})
+.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AutomaticDecompression = System.Net.DecompressionMethods.All,
+});
+builder.Services.AddHostedService<SchoolWebApp.Api.Workers.AnnalesWorker>();
 
 // Décrire les planches importées : sans ça, le professeur affiche une figure
 // qu'il n'a jamais vue et interroge dessus au hasard de ce qu'il croit y être.
@@ -1227,7 +1249,7 @@ app.MapControllers();
 string[] cheminsPrives =
 [
     "/eleves", "/profil", "/admin", "/code", "/scan",
-    "/callback", "/silent-renew", "/desabonnement", "/donner-mon-avis",
+    "/callback", "/silent-renew", "/desabonnement", "/donner-mon-avis", "/connexion",
 ];
 
 app.Use(async (contexte, suivant) =>

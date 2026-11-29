@@ -31,6 +31,14 @@ namespace SchoolWebApp.Domain.Models
         /// <summary>La mention écrite quand la lecture ne rend aucun texte.</summary>
         public const string MentionVide = PrefixeIllisible + " : transcription automatique vide)";
 
+        /// <summary>
+        /// UN WORD OU UN POWERPOINT SANS RIEN À LIRE (28/11/2026) : ni texte, ni image lisible. Distincte de
+        /// <see cref="MentionVide"/> : la reprise des documents Office marqués vides avant la lecture des images
+        /// cherche CETTE ancienne mention-là, et ne doit pas reprendre deux fois le même document.
+        /// </summary>
+        public const string MentionSansContenu =
+            PrefixeIllisible + " : ni texte ni image lisible — demande à l'élève une photo nette ou un PDF)";
+
         public int Id { get; set; }
 
         public int ControleId { get; set; }

@@ -1,6 +1,8 @@
+using System.Text;
 using Anthropic;
 using Anthropic.Models.Messages;
 using Microsoft.Extensions.Options;
+using SchoolWebApp.Domain.Models;
 using SchoolWebApp.Domain.Repositories;
 
 namespace SchoolWebApp.Api.Services.PiecesJointes
@@ -52,9 +54,62 @@ namespace SchoolWebApp.Api.Services.PiecesJointes
         /// Le texte du document, ou une chaîne vide si le modèle n'a rien
         /// rendu. <paramref name="origine"/> nomme la dépense dans le journal
         /// des appels.
+        ///
+        /// UN WORD OU UN POWERPOINT (28/11/2026) : son texte, sans modèle ;
+        /// s'il n'en a presque pas, ses images, lues une à une. Jamais vide :
+        /// sans rien de lisible, <see cref="DocumentControle.MentionSansContenu"/>.
         /// </summary>
         public async Task<string?> TranscrireAsync(
             byte[] donnees, string typeMime, string nomFichier, string origine, CancellationToken ct)
+        {
+            if (ExtracteurTexteOffice.EstOffice(typeMime))
+            {
+                return await TranscrireOfficeAsync(donnees, typeMime, nomFichier, origine, ct);
+            }
+
+            return await LireAsync(donnees, typeMime, origine, nomFichier, ct);
+        }
+
+        /// <summary>
+        /// Le cours fait d'images : le peu de texte qu'il a, puis chaque image
+        /// lue comme une photo, « — Image n — » en tête. Un appel par image :
+        /// chacune a son plafond de sortie, et vingt pages d'un coup le
+        /// crèveraient.
+        /// </summary>
+        private async Task<string> TranscrireOfficeAsync(
+            byte[] donnees, string typeMime, string nomFichier, string origine, CancellationToken ct)
+        {
+            var texte = ExtracteurTexteOffice.Extraire(donnees, typeMime).Trim();
+            if (ExtracteurTexteOffice.TexteSuffisant(texte)) return texte;
+
+            var images = ExtracteurTexteOffice.Images(donnees, typeMime);
+            if (images.Count == 0) return texte.Length > 0 ? texte : DocumentControle.MentionSansContenu;
+
+            var sortie = new StringBuilder();
+            if (texte.Length > 0) sortie.AppendLine(texte).AppendLine();
+
+            for (var i = 0; i < images.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var lu = await LireAsync(
+                    images[i].Octets, images[i].TypeMime, origine, $"{nomFichier} (image {i + 1})", ct);
+
+                if (string.IsNullOrWhiteSpace(lu)) continue;
+                sortie.AppendLine($"— Image {i + 1} —").AppendLine(lu.Trim()).AppendLine();
+            }
+
+            var resultat = sortie.ToString().Trim();
+            if (resultat.Length == 0) return DocumentControle.MentionSansContenu;
+
+            return resultat.Length <= ExtracteurTexteOffice.CaracteresMax
+                ? resultat
+                : resultat[..ExtracteurTexteOffice.CaracteresMax] + "\n(suite coupée : document trop long)";
+        }
+
+        /// <summary>Une image ou un PDF, lu par le modèle.</summary>
+        private async Task<string> LireAsync(
+            byte[] donnees, string typeMime, string origine, string nomFichier, CancellationToken ct)
         {
             var base64 = Convert.ToBase64String(donnees);
 

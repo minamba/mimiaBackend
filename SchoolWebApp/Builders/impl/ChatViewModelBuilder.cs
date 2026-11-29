@@ -106,6 +106,7 @@ namespace SchoolWebApp.Api.Builders.impl
         private readonly IMaitriseRepository _maitrises;
         private readonly IPlanificateurControleService _planificateur;
         private readonly IExamenBlancRepository? _examensBlancs;
+        private readonly Services.AnnalesExamens.FichesAnnalesSeance? _fichesAnnales;
         private readonly IAbonnementRepository _abonnements;
         private readonly Services.Paiement.AccesForfaitService _acces;
         private readonly IFileAlertesQuota _fileAlertes;
@@ -167,9 +168,11 @@ namespace SchoolWebApp.Api.Builders.impl
             Services.Paiement.AccesForfaitService acces,
             IConfiguration configuration,
             IHostEnvironment environnement,
-            IExamenBlancRepository? examensBlancs = null)
+            IExamenBlancRepository? examensBlancs = null,
+            Services.AnnalesExamens.FichesAnnalesSeance? fichesAnnales = null)
         {
             _examensBlancs = examensBlancs;
+            _fichesAnnales = fichesAnnales;
             _texteBrutAuJournal = TexteBrutAuJournalPermis(configuration, environnement);
             _acces = acces ?? throw new ArgumentNullException(nameof(acces));
             _verificationSon = verificationSon ?? throw new ArgumentNullException(nameof(verificationSon));
@@ -1346,6 +1349,34 @@ namespace SchoolWebApp.Api.Builders.impl
                 return null;
             }
         }
+
+        /// <summary>
+        /// LA RÉPONSE TAPÉE À UN EXERCICE TYPE (29/11/2026) — Camara : « on va l'obliger à le faire sur son cahier et
+        /// à envoyer la ou les photos ». Une règle du contexte ne vaut pas un fait au tour même : le code le redit
+        /// quand le professeur a demandé le cahier ([DEMANDE_DOCUMENT]) et que l'élève répond sans photo.
+        /// </summary>
+        /// <summary>
+        /// LA PROPOSITION, FAIT DU TOUR D'ARRIVÉE (29/11/2026) : placée après tout le reste de l'arrivée, elle passe
+        /// avant la reprise des révisions. Public pour être testée.
+        /// </summary>
+        public static string PropositionExercicesType(Services.AnnalesExamens.FichesAnnalesSeance.FicheDeSeance fiche) =>
+            $"[IL EST PRÊT {(fiche.ExamenBlanc ? "POUR SON EXAMEN BLANC DANS CETTE MATIÈRE" : "POUR CETTE ÉPREUVE")} (ton verdict). "
+            + "CE QUE TU FAIS EN PREMIER, dans ce message, AVANT de reprendre les révisions : lui PROPOSER, en une question, "
+            + $"des EXERCICES TYPE {fiche.Examen.ToUpperInvariant()} (« {fiche.Epreuve} ») — écrits par toi au format "
+            + "exact de l'épreuve (sa fiche est dans ton contexte), faits sur son cahier, envoyés en photo, corrigés avec "
+            + "le barème. S'il préfère réviser autre chose, suis-le. Ne lui donne pas encore d'exercice : attends sa réponse. "
+            + "QUAND TU EN POSES UN : l'énoncé complet au tableau (barème, temps conseillé), puis seulement « fais-le sur ton "
+            + "cahier et envoie-moi la photo » et [DEMANDE_DOCUMENT] — aucune question pour le guider : il le fait seul, "
+            + "comme à l'examen.]";
+
+        internal const string RappelReponseTapeeExerciceType =
+            "[EXERCICES TYPE — SI UN EXERCICE TYPE EST AU TABLEAU (ou si tu en poses un maintenant) ET QU'IL N'A PAS ENCORE "
+            + "ENVOYÉ SA PHOTO : il le fait SEUL, sur son cahier, comme à l'examen. Ne lui pose AUCUNE question sur "
+            + "l'exercice et ne le guide pas étape par étape (ni à l'oral ni au clavier). Si ce qu'il dit est une réponse "
+            + "à l'exercice, NE LA CORRIGE PAS (ni juste ni faux). Termine ton message en lui rappelant de le faire sur "
+            + "son cahier et de t'envoyer la photo, avec [DEMANDE_DOCUMENT]. S'il dit qu'il bloque ou pose une question : "
+            + "un indice court, jamais la réponse ni la méthode complète. Si aucun exercice type n'est en cours, ignore ce "
+            + "rappel.]";
 
         /// <summary>
         /// L'épreuve préparée, présentée au tour de conclusion avec TOUT son
@@ -3701,6 +3732,33 @@ namespace SchoolWebApp.Api.Builders.impl
             declencheur += "\n\n" + (etatExamenBlanc is { } eb && controleMode is int idExamen
                 ? MarqueurExamenBlanc(idExamen, eb.Notions, eb.ProgrammeValideLe is not null)
                 : MarqueurModeSeance(mode, controleMode, epreuveMode, nbCours, nbIllisibles, programmeInconnu));
+
+            // LES EXERCICES TYPE, DITS PAR LE CODE (29/11/2026). Dans la séance d'un brevet blanc (ou bac blanc) ou d'une
+            // épreuve officielle où il est prêt, et dont l'épreuve a sa fiche validée :
+            // - À L'ARRIVÉE, la proposition est un FAIT du tour, pas seulement une consigne du contexte. Premier essai de
+            //   Camara : la consigne seule (« au début de la séance, propose… ») a perdu contre le fait d'arrivée de la
+            //   préparation (« les fractions, pas encore attaquées ») — Nora a repris les révisions ;
+            // - ENSUITE, le professeur a demandé le cahier ([DEMANDE_DOCUMENT]) et l'élève répond sans photo.
+            // À CHAQUE TOUR SANS PHOTO, sans dépendre d'une balise du professeur : le 29/11/2026, Nora n'a écrit
+            // [DEMANDE_DOCUMENT] dans aucun de ses messages et a guidé l'exercice type question par question — le rappel,
+            // suspendu à cette balise, n'est jamais parti. Le rappel ne vaut que SI un exercice type est au tableau.
+            var demandeCahier = !accueil && piecesDuTour.Count == 0;
+
+            if (_fichesAnnales is not null && (accueil || demandeCahier))
+            {
+                var ficheDuTour = mode == ModesSeance.Controle && etatExamenBlanc is not null && controleMode is int controleBlanc
+                    ? await _fichesAnnales.PourControleAsync(
+                        contexte.Eleve.Id, contexte.Eleve.NiveauCode, contexte.Conversation.MatiereId, controleBlanc, ct)
+                    : mode == ModesSeance.Examen && !string.IsNullOrWhiteSpace(epreuveMode)
+                        ? await _fichesAnnales.PourEpreuveAsync(
+                            contexte.Eleve.Id, contexte.Eleve.NiveauCode, contexte.Conversation.MatiereId, epreuveMode, ct)
+                        : null;
+
+                if (ficheDuTour is not null)
+                {
+                    declencheur += "\n\n" + (accueil ? PropositionExercicesType(ficheDuTour) : RappelReponseTapeeExerciceType);
+                }
+            }
 
             // CE QUE LE OUI A FAIT (OU PAS), DIT AVANT LA RÉPONSE (#67 v5) ; et s'il ne nomme qu'un morceau d'une notion,
             // le professeur le sait aussi (#67 v3) : sinon il répond « c'est déjà fait ».

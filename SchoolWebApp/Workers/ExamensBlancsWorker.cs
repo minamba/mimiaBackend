@@ -40,6 +40,7 @@ namespace SchoolWebApp.Api.Workers
             try
             {
                 await Task.Delay(TimeSpan.FromSeconds(45), ct);
+                await ReprendreLesCoursEnImagesAsync(ct);
 
                 while (!ct.IsCancellationRequested)
                 {
@@ -49,6 +50,43 @@ namespace SchoolWebApp.Api.Workers
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
+            }
+        }
+
+        /// <summary>
+        /// UNE FOIS, AU DÉMARRAGE (28/11/2026) : les Word et PowerPoint déjà déposés qu'on avait marqués « vides »
+        /// parce qu'ils ne portaient que des images (un cours photographié collé dans Word) sont remis à lire. Ceux
+        /// d'un examen blanc repartent au tour suivant ; ceux d'un contrôle, au coup de sonnette. Sans effet aux
+        /// démarrages suivants : la mention cherchée n'est plus jamais écrite pour ces types.
+        /// </summary>
+        private async Task ReprendreLesCoursEnImagesAsync(CancellationToken ct)
+        {
+            try
+            {
+                using var portee = _scopes.CreateScope();
+                var services = portee.ServiceProvider;
+                var types = new[] { Api.Services.PiecesJointes.ExtracteurTexteOffice.TypeWord, Api.Services.PiecesJointes.ExtracteurTexteOffice.TypePowerPoint };
+
+                var examens = await services.GetRequiredService<IExamenBlancRepository>()
+                    .RemettreALireAsync(types, DocumentControle.MentionVide, ct);
+                var cours = await services.GetRequiredService<IControleScolaireRepository>()
+                    .RemettreALireAsync(types, DocumentControle.MentionVide, ct);
+
+                if (examens + cours == 0) return;
+
+                _logger.LogInformation(
+                    "Cours faits d'images remis a lire : {Examens} document(s) d'examen blanc, {Cours} cours de controle.",
+                    examens, cours);
+
+                if (cours > 0) services.GetRequiredService<ReveilDocuments>().Sonner();
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Reprise des cours faits d'images impossible.");
             }
         }
 

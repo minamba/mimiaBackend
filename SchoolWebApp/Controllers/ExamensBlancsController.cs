@@ -46,6 +46,12 @@ namespace SchoolWebApp.Api.Controllers
 
             /// <summary>Facultative, « HH:mm ».</summary>
             public TimeSpan? HeureExamen { get; set; }
+
+            /// <summary>
+            /// L'EXAMEN BLANC À REJOINDRE (28/11/2026, une date par matière) : la matière s'y ajoute à la date donnée,
+            /// la sienne si elle diffère. Sans lui, la date range la matière (l'examen blanc de ce jour-là, ou un neuf).
+            /// </summary>
+            public int? ExamenBlancId { get; set; }
         }
 
         /// <summary>
@@ -148,8 +154,9 @@ namespace SchoolWebApp.Api.Controllers
                     return BadRequest(new { message = "Cette matière n'est pas dans ta classe." });
                 }
 
-                var (examenBlancId, matiereLigneId) = await _examens.AjouterMatiereAsync(
-                    id, type, date, requete.HeureExamen, requete.MatiereId, DateTime.UtcNow, ct);
+                var ajout = await _examens.AjouterMatiereAsync(
+                    id, type, date, requete.HeureExamen, requete.MatiereId, DateTime.UtcNow, ct, requete.ExamenBlancId);
+                if (ajout is not var (examenBlancId, matiereLigneId)) return NotFound();
 
                 // LE CONTRÔLE CACHÉ DE LA MATIÈRE, tout de suite : la préparation peut commencer dès maintenant.
                 if (await _examens.GetAsync(id, examenBlancId, ct) is ExamenBlanc cree)
@@ -224,6 +231,55 @@ namespace SchoolWebApp.Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Erreur lors de la modification de l'examen blanc {ExamenId}.", examenId);
+                return StatusCode(500, new { message = "Une erreur est survenue, veuillez réessayer." });
+            }
+        }
+
+        public sealed class ModificationMatiereRequest
+        {
+            [Required]
+            public DateTime? DateEpreuve { get; set; }
+
+            /// <summary>Facultative, « HH:mm:ss » ; null : sans heure.</summary>
+            public TimeSpan? HeureEpreuve { get; set; }
+        }
+
+        /// <summary>
+        /// LA DATE D'UNE MATIÈRE — Camara, le 28/11/2026 : « pour chaque matière du bloc, une date différente ». Lui
+        /// redonner exactement le jour et l'heure de l'examen blanc la remet à le suivre. Son contrôle caché suit.
+        /// </summary>
+        [HttpPut("{examenId:int}/matieres/{ligneId:int}")]
+        [SchoolWebApp.Api.Auth.AutoriseEleve]
+        [SwaggerResponse(204, "Modifiée.")]
+        [SwaggerResponse(400, "Date passée.")]
+        [SwaggerResponse(403, "Réservé aux abonnés.")]
+        [SwaggerResponse(404, "Matière inexistante ou n'appartenant pas à cet élève.")]
+        public async Task<IActionResult> ModifierMatiere(
+            int id, int examenId, int ligneId,
+            [FromBody] ModificationMatiereRequest requete,
+            [FromServices] AccesForfaitService acces,
+            [FromServices] ExamensBlancsService service,
+            CancellationToken ct)
+        {
+            if (!ModelState.IsValid || requete.DateEpreuve is not DateTime date) return BadRequest(ModelState);
+
+            try
+            {
+                if (await _resolveur.ResoudreEleveAsync(id) is null) return NotFound();
+
+                if (!(await acces.LirePourEleveAsync(id, ct)).Ouvert)
+                {
+                    return StatusCode(403, new { message = MessageReserveAbonnes });
+                }
+
+                if (date.Date < DateTime.Today) return BadRequest(new { message = "Choisis une date à venir." });
+
+                var resultat = await service.ModifierDateMatiereAsync(id, examenId, ligneId, date, requete.HeureEpreuve, ct);
+                return resultat is null ? NotFound() : NoContent();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la modification de la date d'une matiere de l'examen blanc {ExamenId}.", examenId);
                 return StatusCode(500, new { message = "Une erreur est survenue, veuillez réessayer." });
             }
         }
@@ -473,7 +529,12 @@ namespace SchoolWebApp.Api.Controllers
         public string Libelle { get; init; } = string.Empty;
         public DateTime DateExamen { get; init; }
         public string? HeureExamen { get; init; }
-        /// <summary>Le jour où ses fichiers seront effacés.</summary>
+
+        /// <summary>Son premier et son dernier jour (28/11/2026, une date par matière) : égaux s'il tient sur un jour.</summary>
+        public DateTime PremierJour { get; init; }
+        public DateTime DernierJour { get; init; }
+
+        /// <summary>Le jour où ses fichiers seront effacés : deux mois après son dernier jour.</summary>
         public DateTime EffacementLe { get; init; }
 
         /// <summary>La moyenne des matières, comme la préparation au brevet (« la moyenne de tes épreuves »).</summary>
@@ -488,7 +549,9 @@ namespace SchoolWebApp.Api.Controllers
             Libelle = e.Libelle,
             DateExamen = e.DateExamen,
             HeureExamen = e.HeureExamen?.ToString(@"hh\:mm"),
-            EffacementLe = ExamensBlancs.EffacementLe(e.DateExamen),
+            PremierJour = e.PremierJour,
+            DernierJour = e.DernierJour,
+            EffacementLe = ExamensBlancs.EffacementLe(e.DernierJour),
             Pourcent = e.Matieres.Count == 0
                 ? 0
                 : (int)Math.Round(e.Matieres.Average(m => (double)(m.Preparation?.Pourcent ?? 0))),
@@ -500,6 +563,9 @@ namespace SchoolWebApp.Api.Controllers
                 ProfPrenom = m.ProfPrenom,
                 ProfAvatar = m.ProfAvatar,
                 ProfCouleur = m.ProfCouleur,
+                DateEpreuve = m.DateEpreuve,
+                HeureEpreuve = m.HeureEpreuve?.ToString(@"hh\:mm"),
+                DatePropre = m.DatePropre,
                 Documents = m.Documents.Select(DocumentExamenBlancVue.Depuis).ToList(),
                 DossiersAJour = m.DossiersAJour,
                 DocumentsLus = m.Documents.Count(d => d.Lu),
@@ -538,6 +604,16 @@ namespace SchoolWebApp.Api.Controllers
         public string? ProfPrenom { get; init; }
         public string? ProfAvatar { get; init; }
         public string? ProfCouleur { get; init; }
+
+        /// <summary>Le jour de cette matière (28/11/2026) : le sien, ou celui de l'examen blanc.</summary>
+        public DateTime DateEpreuve { get; init; }
+
+        /// <summary>Son heure, « HH:mm », ou null.</summary>
+        public string? HeureEpreuve { get; init; }
+
+        /// <summary>Vrai si elle a sa propre date ; faux si elle suit l'examen blanc.</summary>
+        public bool DatePropre { get; init; }
+
         public List<DocumentExamenBlancVue> Documents { get; init; } = [];
 
         /// <summary>
@@ -595,6 +671,8 @@ namespace SchoolWebApp.Api.Controllers
         public int Taille { get; init; }
         public int NombrePages { get; init; }
         public bool Lu { get; init; }
+        /// <summary>Lu, mais rien n'a pu en être tiré : l'écran ne dit plus « Lu par ton professeur » (28/11/2026).</summary>
+        public bool Illisible { get; init; }
         public bool Consultable { get; init; }
         public bool Purge { get; init; }
         public string Genre { get; init; } = "autre";
@@ -608,6 +686,7 @@ namespace SchoolWebApp.Api.Controllers
             Taille = d.Taille,
             NombrePages = d.NombrePages,
             Lu = d.Lu,
+            Illisible = d.Illisible,
             Consultable = d.Consultable,
             Purge = d.Purge,
             Genre = d.Genre,

@@ -1420,6 +1420,160 @@ namespace SchoolWebApp.Dal.Migrations
                     b.ToTable("CreditFichesFamille", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.AnnaleCampagne", b =>
+                {
+                    b.Property<int>("Annee")
+                        .HasColumnType("int")
+                        .HasColumnName("annee");
+
+                    b.Property<DateTime?>("AlerteIntrouvableLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("alerte_introuvable_le");
+
+                    b.Property<DateTime?>("AlerteTrouveeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("alerte_trouvee_le");
+
+                    b.Property<DateTime?>("DerniereTentativeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("derniere_tentative_le");
+
+                    b.Property<string>("Erreur")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("erreur");
+
+                    b.Property<bool>("LienManuel")
+                        .HasColumnType("bit")
+                        .HasColumnName("lien_manuel");
+
+                    b.Property<DateTime?>("PageTrouveeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("page_trouvee_le");
+
+                    b.Property<string>("PageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("page_url");
+
+                    b.Property<int>("Sujets")
+                        .HasColumnType("int")
+                        .HasColumnName("sujets");
+
+                    b.Property<DateTime?>("TraiteeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("traitee_le");
+
+                    b.HasKey("Annee");
+
+                    b.ToTable("AnnaleCampagne", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.AnnaleDocument", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Chemin")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("chemin");
+
+                    b.Property<string>("Nom")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("nom");
+
+                    b.Property<int>("SujetId")
+                        .HasColumnType("int")
+                        .HasColumnName("sujet_id");
+
+                    b.Property<long>("Taille")
+                        .HasColumnType("bigint")
+                        .HasColumnName("taille");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("url");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SujetId");
+
+                    b.ToTable("AnnaleDocument", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.AnnaleSujet", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Annee")
+                        .HasColumnType("int")
+                        .HasColumnName("annee");
+
+                    b.Property<string>("Cle")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("cle");
+
+                    b.Property<DateTime>("DateCreation")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("date_creation");
+
+                    b.Property<string>("EpreuveCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("epreuve_code");
+
+                    b.Property<string>("Erreur")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("erreur");
+
+                    b.Property<string>("Fiche")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("fiche");
+
+                    b.Property<DateTime?>("FicheLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("fiche_le");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Statut")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)")
+                        .HasColumnName("statut");
+
+                    b.Property<DateTime?>("ValideLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("valide_le");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Cle", "Annee");
+
+                    b.ToTable("AnnaleSujet", (string)null);
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.DateEpreuveOfficielle", b =>
                 {
                     b.Property<int>("Id")
@@ -2431,6 +2585,10 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("date_creation");
 
+                    b.Property<DateTime?>("DateEpreuve")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("date_epreuve");
+
                     b.Property<DateTime?>("DocumentsModifiesLe")
                         .HasColumnType("datetime2")
                         .HasColumnName("documents_modifies_le");
@@ -2438,6 +2596,10 @@ namespace SchoolWebApp.Dal.Migrations
                     b.Property<int>("ExamenBlancId")
                         .HasColumnType("int")
                         .HasColumnName("examen_blanc_id");
+
+                    b.Property<TimeSpan?>("HeureEpreuve")
+                        .HasColumnType("time")
+                        .HasColumnName("heure_epreuve");
 
                     b.Property<int>("MatiereId")
                         .HasColumnType("int")
@@ -5586,6 +5748,17 @@ namespace SchoolWebApp.Dal.Migrations
                     b.Navigation("Eleve");
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.AnnaleDocument", b =>
+                {
+                    b.HasOne("SchoolWebApp.Dal.Entities.AnnaleSujet", "Sujet")
+                        .WithMany("Documents")
+                        .HasForeignKey("SujetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Sujet");
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.ExamenBlancDocument", b =>
                 {
                     b.HasOne("SchoolWebApp.Dal.Entities.ExamenBlancMatiere", "ExamenBlancMatiere")
@@ -5637,6 +5810,11 @@ namespace SchoolWebApp.Dal.Migrations
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.ExamenBlanc", b =>
                 {
                     b.Navigation("Matieres");
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.AnnaleSujet", b =>
+                {
+                    b.Navigation("Documents");
                 });
 
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.ExamenBlancMatiere", b =>

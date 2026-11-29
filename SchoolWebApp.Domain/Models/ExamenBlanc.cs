@@ -62,9 +62,30 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public static readonly TimeSpan AttenteAvantRangement = TimeSpan.FromMinutes(1);
 
-        /// <summary>Le jour à partir duquel les fichiers d'un examen blanc de cette date peuvent être effacés.</summary>
-        public static DateTime EffacementLe(DateTime dateExamen) => dateExamen.Date.AddMonths(MoisConservation);
+        /// <summary>
+        /// Le jour à partir duquel les fichiers d'un examen blanc peuvent être effacés : deux mois après son DERNIER
+        /// jour (28/11/2026 : une date par matière — on n'efface pas les cours d'une matière qui n'est pas encore passée).
+        /// </summary>
+        public static DateTime EffacementLe(DateTime dernierJour) => dernierJour.Date.AddMonths(MoisConservation);
+
+        /// <summary>
+        /// CE QUE LA LIGNE DOIT PORTER pour une date demandée — Camara, le 28/11/2026 : une date par matière. Le jour ET
+        /// l'heure de l'examen blanc : rien (la matière le suit, et le suivra s'il bouge). Sinon les deux, en propre.
+        /// </summary>
+        public static (DateTime? Date, TimeSpan? Heure) DateDeLaMatiere(
+            DateTime jour, TimeSpan? heure, DateTime jourExamen, TimeSpan? heureExamen) =>
+            jour.Date == jourExamen.Date && heure == heureExamen ? (null, null) : (jour.Date, heure);
+
+        /// <summary>
+        /// LA DATE PROPRE D'UNE MATIÈRE QUAND L'EXAMEN BLANC BOUGE : décalée d'autant de jours (le brevet blanc des 7 et
+        /// 8 déplacé au 14 garde son second jour, le 15). Sans date propre, la matière suit déjà l'examen.
+        /// </summary>
+        public static DateTime? Decaler(DateTime? datePropre, DateTime ancienJour, DateTime nouveauJour) =>
+            datePropre?.Date.AddDays((nouveauJour.Date - ancienJour.Date).Days);
     }
+
+    /// <summary>Le contrôle caché d'une matière, à déplacer à la date (et l'heure) de cette matière.</summary>
+    public record ControleADeplacer(int ControleId, DateTime Date, TimeSpan? Heure);
 
     /// <summary>Un examen blanc de l'élève, avec ses matières.</summary>
     public class ExamenBlanc
@@ -84,6 +105,12 @@ namespace SchoolWebApp.Domain.Models
         public DateTime DateCreation { get; set; }
 
         public List<ExamenBlancMatiere> Matieres { get; set; } = [];
+
+        /// <summary>Le premier jour de l'examen blanc : celui de sa première matière (28/11/2026, une date par matière).</summary>
+        public DateTime PremierJour => Matieres.Count == 0 ? DateExamen.Date : Matieres.Min(m => m.DateEpreuve).Date;
+
+        /// <summary>Son dernier jour : celui de sa dernière matière.</summary>
+        public DateTime DernierJour => Matieres.Count == 0 ? DateExamen.Date : Matieres.Max(m => m.DateEpreuve).Date;
     }
 
     /// <summary>Une matière d'un examen blanc : son professeur, ses documents.</summary>
@@ -104,6 +131,17 @@ namespace SchoolWebApp.Domain.Models
         public string? ProfCouleur { get; set; }
 
         public DateTime DateCreation { get; set; }
+
+        /// <summary>
+        /// LE JOUR DE CETTE MATIÈRE (28/11/2026) : le sien si elle en a un, sinon celui de l'examen blanc — toujours posé.
+        /// </summary>
+        public DateTime DateEpreuve { get; set; }
+
+        /// <summary>Son heure : la sienne si elle a sa propre date, sinon celle de l'examen blanc.</summary>
+        public TimeSpan? HeureEpreuve { get; set; }
+
+        /// <summary>Vrai si la matière a sa propre date (et son heure) ; faux si elle suit l'examen blanc.</summary>
+        public bool DatePropre { get; set; }
 
         public DateTime? DocumentsModifiesLe { get; set; }
 
@@ -163,9 +201,9 @@ namespace SchoolWebApp.Domain.Models
 
     /// <summary>
     /// Le résultat d'un changement de date (25/11/2026) : refusé si un autre examen blanc tombe déjà ce jour-là, sinon
-    /// les contrôles cachés de ses matières, à déplacer à la nouvelle date.
+    /// les contrôles cachés de ses matières, à déplacer — chacun à la date de SA matière (28/11/2026).
     /// </summary>
-    public record ModificationExamenBlanc(bool DateDejaPrise, IReadOnlyList<int> Controles)
+    public record ModificationExamenBlanc(bool DateDejaPrise, IReadOnlyList<ControleADeplacer> Controles)
     {
         public static readonly ModificationExamenBlanc Prise = new(true, []);
     }
@@ -219,6 +257,9 @@ namespace SchoolWebApp.Domain.Models
         public bool Purge => Chemin is null && FichierEffaceLe is not null;
 
         public bool Lu => Transcription is not null;
+
+        /// <summary>Lu, mais rien n'a pu en être tiré : la transcription est une mention d'échec (28/11/2026).</summary>
+        public bool Illisible => Transcription?.StartsWith(DocumentControle.PrefixeIllisible, StringComparison.Ordinal) == true;
 
         public string Genre => DocumentControle.GenreDe(TypeMime);
     }

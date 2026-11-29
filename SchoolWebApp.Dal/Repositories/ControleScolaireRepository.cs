@@ -1527,6 +1527,18 @@ namespace SchoolWebApp.Dal.Repositories
             };
         }
 
+        public async Task<int> RemettreALireAsync(
+            IReadOnlyCollection<string> types, string mention, CancellationToken ct = default)
+        {
+            if (types.Count == 0) return 0;
+
+            return await _context.ControlesDocuments
+                .Where(d => d.Transcription == mention && types.Contains(d.TypeMime) && (d.Donnees != null || d.Chemin != null))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(d => d.Transcription, (string?)null)
+                    .SetProperty(d => d.Tentatives, 0), ct);
+        }
+
         public async Task<IReadOnlyList<DocumentControle>> GetDocumentsATranscrireAsync(
             int taille, CancellationToken ct = default)
         {

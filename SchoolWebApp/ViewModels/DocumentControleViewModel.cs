@@ -17,6 +17,12 @@ namespace SchoolWebApp.Api.ViewModels
         /// <summary>Le professeur l'a-t-il déjà lu ? Faux pendant les quelques secondes de transcription.</summary>
         public bool Lu { get; set; }
 
+        /// <summary>
+        /// Lu, mais rien n'a pu en être tiré (mention d'échec) : l'écran ne dit plus « Lu par ton professeur »
+        /// (28/11/2026, un Word fait de photos affiché « lu » alors que le professeur n'avait rien).
+        /// </summary>
+        public bool Illisible { get; set; }
+
         /// <summary>L'élève peut-il encore l'ouvrir ? Faux une semaine après le contrôle (fichier purgé).</summary>
         public bool Consultable { get; set; }
 
@@ -36,6 +42,9 @@ namespace SchoolWebApp.Api.ViewModels
             Taille = d.Taille,
             NombrePages = d.NombrePages,
             Lu = d.Lu,
+            // Posé par les listes (qui ne chargent pas le texte) ; calculé ici pour le document tout juste déposé.
+            Illisible = d.Illisible
+                || d.Transcription?.StartsWith(DocumentControle.PrefixeIllisible, StringComparison.Ordinal) == true,
             Consultable = d.Consultable,
             Purge = d.Purge,
             Genre = d.Genre,

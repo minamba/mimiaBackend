@@ -309,6 +309,15 @@ namespace SchoolWebApp.Domain.Repositories
             int taille, CancellationToken ct = default);
 
         /// <summary>
+        /// LA REPRISE DES COURS FAITS D'IMAGES (28/11/2026) : les documents de ces types marqués « transcription
+        /// vide » (<paramref name="mention"/>) avant que les images d'un Word ou d'un PowerPoint soient lues, et dont
+        /// le fichier est encore là, redeviennent « à lire ». Rend leur nombre. Sans effet la seconde fois : la
+        /// nouvelle lecture n'écrit plus jamais cette mention-là pour ces types.
+        /// </summary>
+        Task<int> RemettreALireAsync(
+            IReadOnlyCollection<string> types, string mention, CancellationToken ct = default);
+
+        /// <summary>
         /// LES FICHIERS À PURGER (Camara, le 04/11/2026) : encore sur le disque, et dont le
         /// contrôle ET l'ajout datent de plus d'une semaine. Au plus `lot`, les plus anciens d'abord.
         /// </summary>

@@ -143,6 +143,12 @@ namespace SchoolWebApp.Api.Services.Notifications
         /// ou y lit un prix douteux qu'elle refuse d'appliquer.
         /// </summary>
         Task NotifierVeilleTarifsAsync(string fournisseur, string probleme);
+
+        /// <summary>
+        /// LES ANNALES, UNE FOIS PAR AN (29/11/2026) — Camara : « l'alerte Telegram est très importante ». Les sujets
+        /// de l'année sont trouvés (fiches à valider), ou la page reste introuvable (lien à coller dans l'admin).
+        /// </summary>
+        Task NotifierAnnalesAsync(string titre, IReadOnlyList<string> lignes);
     }
 
     public class TelegramService : ITelegramService
@@ -598,6 +604,17 @@ namespace SchoolWebApp.Api.Services.Notifications
             sb.AppendLine($"🟠 *Veille des tarifs {Echapper(fournisseur)}*");
             sb.AppendLine($"— {Echapper(probleme)}");
             sb.AppendLine("— Le dernier prix connu reste appliqué\\. À vérifier dans Administration › Anthropic / OpenAI / Gemini › Tarifs\\.");
+            sb.AppendLine($"— Le : {Horodatage()}");
+
+            return EnvoyerAsync(_contactToken, _contactChatId, sb.ToString());
+        }
+
+        public Task NotifierAnnalesAsync(string titre, IReadOnlyList<string> lignes)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"📚 *{Echapper(titre)}*");
+            foreach (var ligne in lignes) sb.AppendLine($"— {Echapper(ligne)}");
+            sb.AppendLine("— Administration › Les annales");
             sb.AppendLine($"— Le : {Horodatage()}");
 
             return EnvoyerAsync(_contactToken, _contactChatId, sb.ToString());

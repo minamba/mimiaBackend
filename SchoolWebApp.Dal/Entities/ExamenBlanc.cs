@@ -38,6 +38,16 @@ namespace SchoolWebApp.Dal.Entities
         public DateTime DateCreation { get; set; }
 
         /// <summary>
+        /// LA DATE DE CETTE MATIÈRE — Camara, le 28/11/2026 : « pour chaque matière du bloc, une date différente » (un
+        /// brevet blanc tient souvent sur deux jours). NULL : la matière suit l'examen blanc (sa date ET son heure) —
+        /// tous les examens d'avant ce jour. Voir <c>ExamensBlancs.DateDeLaMatiere</c>.
+        /// </summary>
+        public DateTime? DateEpreuve { get; set; }
+
+        /// <summary>L'heure de la matière, quand elle a sa propre date (null = sans heure) ; ignorée sinon.</summary>
+        public TimeSpan? HeureEpreuve { get; set; }
+
+        /// <summary>
         /// ÉTAPE 2 (23/11/2026) — la dernière fois que les documents ont changé (ajout, retrait). Les notions sont à
         /// refaire dès que cette date dépasse <see cref="NotionsLe"/>.
         /// </summary>

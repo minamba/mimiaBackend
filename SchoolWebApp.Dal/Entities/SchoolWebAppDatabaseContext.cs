@@ -94,6 +94,9 @@ namespace SchoolWebApp.Dal.Entities
         public virtual DbSet<DateEpreuveOfficielle> DatesEpreuvesOfficielles { get; set; }
         public virtual DbSet<ExamenBlancMatiere> ExamensBlancsMatieres { get; set; }
         public virtual DbSet<ExamenBlancDocument> ExamensBlancsDocuments { get; set; }
+        public virtual DbSet<AnnaleSujet> AnnalesSujets { get; set; }
+        public virtual DbSet<AnnaleDocument> AnnalesDocuments { get; set; }
+        public virtual DbSet<AnnaleCampagne> AnnalesCampagnes { get; set; }
         public virtual DbSet<ExamenBlancNotion> ExamensBlancsNotions { get; set; }
         public virtual DbSet<Offre> Offres { get; set; }
         public virtual DbSet<OffreRecharge> OffresRecharge { get; set; }
@@ -2838,6 +2841,63 @@ namespace SchoolWebApp.Dal.Entities
             });
 
             // ---------------------------------------------------------------
+            // LES ANNALES (29/11/2026) — le sujet officiel d'une épreuve, sa fiche de structure, la recherche annuelle
+            // ---------------------------------------------------------------
+            modelBuilder.Entity<AnnaleSujet>(entity =>
+            {
+                entity.ToTable("AnnaleSujet");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.Annee).HasColumnName("annee");
+                entity.Property(e => e.EpreuveCode).IsRequired().HasMaxLength(60).HasColumnName("epreuve_code");
+                entity.Property(e => e.Cle).IsRequired().HasMaxLength(60).HasColumnName("cle");
+                entity.Property(e => e.Statut).IsRequired().HasMaxLength(12).HasColumnName("statut");
+                entity.Property(e => e.Fiche).HasColumnName("fiche");
+                entity.Property(e => e.Erreur).HasMaxLength(1000).HasColumnName("erreur");
+                entity.Property(e => e.Source).HasMaxLength(500).HasColumnName("source");
+                entity.Property(e => e.DateCreation).HasColumnName("date_creation");
+                entity.Property(e => e.FicheLe).HasColumnName("fiche_le");
+                entity.Property(e => e.ValideLe).HasColumnName("valide_le");
+
+                entity.HasIndex(e => new { e.Cle, e.Annee });
+            });
+
+            modelBuilder.Entity<AnnaleDocument>(entity =>
+            {
+                entity.ToTable("AnnaleDocument");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.SujetId).HasColumnName("sujet_id");
+                entity.Property(e => e.Nom).IsRequired().HasMaxLength(200).HasColumnName("nom");
+                entity.Property(e => e.Url).HasMaxLength(500).HasColumnName("url");
+                entity.Property(e => e.Chemin).IsRequired().HasMaxLength(300).HasColumnName("chemin");
+                entity.Property(e => e.Taille).HasColumnName("taille");
+
+                entity.HasOne(d => d.Sujet).WithMany(s => s.Documents)
+                    .HasForeignKey(d => d.SujetId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<AnnaleCampagne>(entity =>
+            {
+                entity.ToTable("AnnaleCampagne");
+                entity.HasKey(e => e.Annee);
+
+                entity.Property(e => e.Annee).ValueGeneratedNever().HasColumnName("annee");
+                entity.Property(e => e.PageUrl).HasMaxLength(500).HasColumnName("page_url");
+                entity.Property(e => e.LienManuel).HasColumnName("lien_manuel");
+                entity.Property(e => e.PageTrouveeLe).HasColumnName("page_trouvee_le");
+                entity.Property(e => e.TraiteeLe).HasColumnName("traitee_le");
+                entity.Property(e => e.DerniereTentativeLe).HasColumnName("derniere_tentative_le");
+                entity.Property(e => e.AlerteTrouveeLe).HasColumnName("alerte_trouvee_le");
+                entity.Property(e => e.AlerteIntrouvableLe).HasColumnName("alerte_introuvable_le");
+                entity.Property(e => e.Erreur).HasMaxLength(1000).HasColumnName("erreur");
+                entity.Property(e => e.Sujets).HasColumnName("sujets");
+            });
+
+            // ---------------------------------------------------------------
             // EXAMENS BLANCS (23/11/2026) — une date, ses matières, leurs documents
             // ---------------------------------------------------------------
             modelBuilder.Entity<ExamenBlanc>(entity =>
@@ -2874,6 +2934,8 @@ namespace SchoolWebApp.Dal.Entities
                 entity.Property(e => e.NotionsLe).HasColumnName("notions_le");
                 entity.Property(e => e.ControleId).HasColumnName("controle_id");
                 entity.Property(e => e.ProgrammeValideLe).HasColumnName("programme_valide_le");
+                entity.Property(e => e.DateEpreuve).HasColumnName("date_epreuve");
+                entity.Property(e => e.HeureEpreuve).HasColumnName("heure_epreuve");
 
                 entity.HasOne(e => e.ExamenBlanc)
                       .WithMany(x => x.Matieres)

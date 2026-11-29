@@ -66,6 +66,9 @@ namespace SchoolWebApp.Domain.Models
 
             // LES DATES OFFICIELLES DES ÉPREUVES (25/11/2026) : la veille propose, l'administrateur valide.
             "sessions_examens",
+
+            // LES SUJETS DE L'ANNÉE PRÉCÉDENTE ET LEURS FICHES (29/11/2026) : la recherche propose, on valide.
+            "annales",
             "periodes",
             "signalements",
 

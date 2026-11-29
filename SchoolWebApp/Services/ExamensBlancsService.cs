@@ -56,10 +56,11 @@ namespace SchoolWebApp.Api.Services
         {
             foreach (var matiere in examen.Matieres.Where(m => m.ControleId is null))
             {
+                // À LA DATE DE SA MATIÈRE (28/11/2026), qui est celle de l'examen blanc si elle n'en a pas en propre.
                 var controle = await _controles.EnregistrerDepuisCalendrierAsync(
                     eleveId, matiere.MatiereId, PoseParExamenBlanc,
                     SujetDuControle(examen.Type, matiere.MatiereLibelle),
-                    examen.DateExamen, examen.HeureExamen, ct);
+                    matiere.DateEpreuve, matiere.HeureEpreuve, ct);
 
                 if (controle is null) continue;
 
@@ -150,7 +151,10 @@ namespace SchoolWebApp.Api.Services
                     _logger.LogWarning(ex, "Texte d'un document Office d'examen blanc illisible ({Type}).", type);
                 }
 
-                if (string.IsNullOrWhiteSpace(transcription)) transcription = DocumentControle.MentionVide;
+                // UN COURS FAIT D'IMAGES (28/11/2026) : presque pas de texte, mais des images. La transcription
+                // reste vide : la lecture de fond (ou la séance, à la volée) lira ses images une à une.
+                if (ExtracteurTexteOffice.ALireEnImages(donnees, type, transcription)) transcription = null;
+                else if (string.IsNullOrWhiteSpace(transcription)) transcription = DocumentControle.MentionSansContenu;
             }
 
             // LE FICHIER D'ABORD, puis la ligne : si la ligne refuse (matière qui n'est pas à lui, vingt documents
@@ -222,14 +226,34 @@ namespace SchoolWebApp.Api.Services
             var resultat = await _examens.ModifierDateAsync(eleveId, examenBlancId, dateExamen, heureExamen, DateTime.UtcNow, ct);
             if (resultat is null || resultat.DateDejaPrise) return resultat;
 
-            foreach (var controleId in resultat.Controles)
-            {
-                var controle = await _controles.GetAsync(eleveId, controleId, ct);
-                if (controle is null) continue;
-                await _controles.ModifierAsync(eleveId, controleId, controle.Sujet, dateExamen.Date, heureExamen, ct);
-            }
-
+            await DeplacerControlesAsync(eleveId, resultat.Controles, ct);
             return resultat;
+        }
+
+        /// <summary>
+        /// LA DATE D'UNE MATIÈRE — Camara, le 28/11/2026 : « pour chaque matière du bloc, une date différente ». Son
+        /// contrôle caché suit, sujet inchangé (sa préparation reste). Null si la matière n'est pas à l'élève.
+        /// </summary>
+        public async Task<ModificationExamenBlanc?> ModifierDateMatiereAsync(
+            int eleveId, int examenBlancId, int matiereLigneId, DateTime dateEpreuve, TimeSpan? heureEpreuve, CancellationToken ct)
+        {
+            var resultat = await _examens.ModifierDateMatiereAsync(
+                eleveId, examenBlancId, matiereLigneId, dateEpreuve, heureEpreuve, DateTime.UtcNow, ct);
+            if (resultat is null) return null;
+
+            await DeplacerControlesAsync(eleveId, resultat.Controles, ct);
+            return resultat;
+        }
+
+        /// <summary>Chaque contrôle caché à la date de sa matière, SUJET INCHANGÉ (un sujet changé referait son programme).</summary>
+        private async Task DeplacerControlesAsync(int eleveId, IEnumerable<ControleADeplacer> controles, CancellationToken ct)
+        {
+            foreach (var c in controles)
+            {
+                var controle = await _controles.GetAsync(eleveId, c.ControleId, ct);
+                if (controle is null) continue;
+                await _controles.ModifierAsync(eleveId, c.ControleId, controle.Sujet, c.Date.Date, c.Heure, ct);
+            }
         }
 
         public async Task<bool> SupprimerAsync(int eleveId, int examenBlancId, CancellationToken ct)
