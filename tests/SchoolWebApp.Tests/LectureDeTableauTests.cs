@@ -173,5 +173,41 @@ namespace SchoolWebApp.Tests
             Assert.Null(Juger("le chien", "[ARDOISE]Chat | 4 | 30\nChien | 15 | 60[/ARDOISE] Quel animal est le plus lourd ?"));
             Assert.Null(Juger("le chien", "[ARDOISE]Chat | 4\nChat | 15[/ARDOISE] Quel animal est le plus lourd ?"));
         }
+
+        // #86, verdict d'Ismail du 29/11 : « 1 000 » était lu 1 → « le chien » jugé JUSTE. Nombre à milliers ou à virgule
+        // = on ne sait pas lire → aucun verdict (le professeur juge seul).
+        [Theory]
+        [InlineData("Cheval | 1 000 kg")]
+        [InlineData("Cheval | 1 000 kg")]
+        [InlineData("Cheval | 1 000 kg")]
+        [InlineData("| Cheval | 12 500 kg |")]
+        public void Milliers_en_colonnes_pas_de_verdict(string cheval)
+        {
+            var prof = "[ARDOISE]Animal | Poids\nChat | 4 kg\nChien | 15 kg\n" + cheval + "\nLapin | 2 kg[/ARDOISE] Quel est l'animal le plus lourd ?";
+            Assert.Null(Juger("Le chien", prof));
+            Assert.Null(Juger("Le cheval", prof));
+        }
+
+        [Theory]
+        [InlineData("Cheval : 1 000 kg")]
+        [InlineData("Cheval : 1 000 kg")]
+        [InlineData("- Cheval = 12 500 kg")]
+        public void Milliers_format_nom_deux_points_pas_de_verdict(string cheval)
+        {
+            var prof = "[ARDOISE]Chat : 4 kg\nChien : 15 kg\n" + cheval + "\nLapin : 2 kg[/ARDOISE] Quel est l'animal le plus lourd ?";
+            Assert.Null(Juger("Le chien", prof));
+            Assert.Null(Juger("Le cheval", prof));
+        }
+
+        [Theory]
+        [InlineData("Poire | 3,50 €")]
+        [InlineData("Poire | 3.5 €")]
+        [InlineData("Poire : 3,50 €")]
+        public void Decimale_pas_de_verdict(string poire)
+        {
+            var prof = "[ARDOISE]Pomme | 2 €\n" + poire + "\nBanane | 1 €[/ARDOISE] Quel est le fruit le plus cher ?";
+            Assert.Null(Juger("La pomme", prof));
+            Assert.Null(Juger("La poire", prof));
+        }
     }
 }

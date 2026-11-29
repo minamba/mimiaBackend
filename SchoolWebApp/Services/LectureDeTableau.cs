@@ -34,6 +34,14 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"^[\s\-•*·_]*(?<l>\p{L}[\p{L}'’ \-]{0,40}?)[*_]*\s*(?::|=|→|->|–|—)\s*(?<n>\d{1,6})(?![\d]|[,.]\d|\s*[+\-−–×x*/:÷=]\s*\d)")]
         private static partial Regex LigneDeuxPoints();
 
+        // #86 (Ismail, 29/11) : un nombre suivi d'un groupe de milliers (« 1 000 », espace normale, insécable ou fine)
+        // ou d'une décimale (« 3,50 », « 3.5 ») : on ne sait pas le lire.
+        [GeneratedRegex(@"^\d{1,6}(?:[ \t   ]\d{3}(?!\d)|[,.]\d)")]
+        private static partial Regex NombreIllisible();
+
+        [GeneratedRegex(@"^[\s\-•*·_]*(?<l>\p{L}[\p{L}'’ \-]{0,40}?)[*_]*\s*(?::|=|→|->|–|—)\s*\d{1,6}(?:[ \t   ]\d{3}(?!\d)|[,.]\d)")]
+        private static partial Regex LigneDeuxPointsIllisible();
+
         [GeneratedRegex(@"\b(?:quel|quelle|quels|quelles|lequel|laquelle|qui)\b")]
         private static partial Regex Interrogatif();
 
@@ -173,20 +181,33 @@ namespace SchoolWebApp.Api.Services
             {
                 string? nom = null;
                 int valeur = 0;
+                var illisible = false;
 
                 var segment = brut.Trim();
                 // #86 KO au retest (29/11) : « Chat         | 4 kg », colonnes sans barre en début de ligne, se lit aussi.
                 if (segment.Contains('|'))
                 {
                     var cellules = segment.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-                    if (cellules.Length == 2 && Regex.IsMatch(cellules[0], @"^\p{L}[\p{L}'’ \-]{0,40}$")
-                        && Regex.Match(cellules[1], @"^(?<n>\d{1,6})(?![\d]|[,.]\d)") is { Success: true } mc)
+                    if (cellules.Length == 2 && Regex.IsMatch(cellules[0], @"^\p{L}[\p{L}'’ \-]{0,40}$"))
                     {
-                        nom = cellules[0];
-                        valeur = int.Parse(mc.Groups["n"].Value, CultureInfo.InvariantCulture);
+                        if (NombreIllisible().IsMatch(cellules[1]))
+                        {
+                            nom = cellules[0];
+                            illisible = true;
+                        }
+                        else if (Regex.Match(cellules[1], @"^(?<n>\d{1,6})(?![\d]|[,.]\d)") is { Success: true } mc)
+                        {
+                            nom = cellules[0];
+                            valeur = int.Parse(mc.Groups["n"].Value, CultureInfo.InvariantCulture);
+                        }
                     }
                 }
-                if (nom is null && LigneDeuxPoints().Match(segment) is { Success: true } m)
+                if (nom is null && LigneDeuxPointsIllisible().Match(segment) is { Success: true } mi)
+                {
+                    nom = mi.Groups["l"].Value.Trim();
+                    illisible = true;
+                }
+                else if (nom is null && LigneDeuxPoints().Match(segment) is { Success: true } m)
                 {
                     nom = m.Groups["l"].Value.Trim();
                     valeur = int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture);
@@ -195,6 +216,8 @@ namespace SchoolWebApp.Api.Services
                 if (nom is null) continue;
                 var mots = Mots(Normaliser(nom)).SkipWhile(Articles.Contains).ToArray();
                 if (mots.Length == 0 || PasUneLigne.Contains(string.Join(" ", mots))) continue;
+                // #86 (Ismail, 29/11) : « 1 000 kg », « 3,50 € » : on ne lit pas ces nombres → tout le tableau est illisible, pas de verdict.
+                if (illisible) return null;
                 if (lignes.Any(l => l.Mots.SequenceEqual(mots))) return null;
                 lignes.Add(new Ligne(nom, mots, valeur));
             }
