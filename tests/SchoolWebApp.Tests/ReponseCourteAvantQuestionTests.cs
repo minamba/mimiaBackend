@@ -73,6 +73,77 @@ namespace SchoolWebApp.Tests
             Assert.Null(ReponseCourte.ReponseAvantQuestion("Sous une feuille. Il est content ?", null));
         }
 
+        // ---- #100 (Espagnol), fusionné dans #87 : une seule logique, un seul rappel. ----
+        private const string ProfEspagnol = "Muy bien. Y tú, ¿cuántos años tienes?";
+
+        [Theory]
+        // Les trois cas du signalement.
+        [InlineData("Tengo doce años. Je n'ai pas le ñ sur mon clavier, je l'ai copié. Comment je fais ?", "Tengo doce años")]
+        [InlineData("La última. Entonces hablé. Otra frase: ayer yo hací mis deberes y fue al cine.", "La última")]
+        [InlineData("Es la novela picaresca. ¿Y el Lazarillo es la primera?", "Es la novela picaresca")]
+        // Le « ¿ » espagnol ouvre la question sans point avant.
+        [InlineData("Es la novela picaresca ¿y el Lazarillo?", "Es la novela picaresca")]
+        [InlineData("[Nous sommes le 29 novembre] Es la novela picaresca. Pourquoi on dit picaresca ?", "Es la novela picaresca")]
+        public void Espagnol_reponse_puis_reste_rappel(string message, string attendue)
+        {
+            Assert.Equal(attendue, ReponseCourte.ReponseAvantQuestion(message, ProfEspagnol));
+            Assert.False(ReponseCourte.Concerne(message, ProfEspagnol));
+            Assert.Contains("Puis réponds au reste", ReponseCourte.RappelAvecQuestion(attendue));
+        }
+
+        [Theory]
+        // Une question en tête, une non-réponse (liste de #100 jointe à celle de #87), un nombre (#85).
+        [InlineData("¿Cómo se dice année? Je sais pas.")]
+        [InlineData("Hola. ¿Qué hacemos hoy?")]
+        [InlineData("Vale. Y después ¿qué?")]
+        [InlineData("No sé. ¿Me ayudas?")]
+        [InlineData("Comment je fais. Je trouve pas le ñ ?")]
+        [InlineData("Oui. Et après ?")]
+        [InlineData("12. Tu peux m'en donner un autre ?")]
+        [InlineData("Tengo 12 años. Comment je fais ?")]
+        // Une suite sans « ? » courte : c'est l'ancien rappel (Concerne) qui part, pas celui-ci.
+        [InlineData("Fui. Tu peux m'en donner une autre")]
+        public void Espagnol_pas_de_rappel(string message)
+        {
+            Assert.Null(ReponseCourte.ReponseAvantQuestion(message, ProfEspagnol));
+        }
+
+        [Fact]
+        public void Un_seul_rappel_par_message()
+        {
+            // Courte suite sans « ? » : l'ancien rappel seul.
+            Assert.True(ReponseCourte.Concerne("Fui. Tu peux m'en donner une autre", ProfEspagnol));
+            // Message de plus de 60 mots : rien.
+            var long_ = "La última. " + string.Join(" ", Enumerable.Repeat("palabra", 60)) + " ?";
+            Assert.Null(ReponseCourte.ReponseAvantQuestion(long_, ProfEspagnol));
+        }
+
+        [Theory]
+        [InlineData("agent-espagnol", "Tengo doce años. Je n'ai pas le ñ sur mon clavier, je l'ai copié. Comment je fais ?")]
+        [InlineData("agent-llcer-espagnol", "Comment on tape le tilde sur un ordi ?")]
+        [InlineData("agent-espagnol", "je trouve pas le ñ")]
+        public void Clavier_fait(string slug, string message)
+        {
+            Assert.True(ClavierEspagnol.Concerne(slug, message));
+            Assert.Contains("appui long sur « n »", ClavierEspagnol.Fait);
+            Assert.Contains("Alt maintenu + 164 AVEC LE PAVÉ NUMÉRIQUE", ClavierEspagnol.Fait);
+            Assert.Contains("Alt+165 pour Ñ", ClavierEspagnol.Fait);
+            Assert.Contains("copier-coller « ñ » ou ajouter le clavier espagnol", ClavierEspagnol.Fait);
+            Assert.Contains("Option + n, PUIS n", ClavierEspagnol.Fait);
+            Assert.Contains("JAMAIS « n », « ni », « nn »", ClavierEspagnol.Fait);
+        }
+
+        [Theory]
+        [InlineData("agent-anglais", "Je n'ai pas le ñ sur mon clavier.")]
+        [InlineData("agent-francais", "Je trouve pas les accents sur le clavier.")]
+        [InlineData(null, "je trouve pas le ñ")]
+        [InlineData("agent-espagnol", "Tengo doce años.")]
+        [InlineData("agent-espagnol", "El año pasado fui a España. Je n'ai pas de frère.")]
+        public void Clavier_pas_de_fait(string? slug, string message)
+        {
+            Assert.False(ClavierEspagnol.Concerne(slug, message));
+        }
+
         [Fact]
         public void Une_reponse_seule_garde_l_ancien_rappel()
         {

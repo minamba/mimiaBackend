@@ -4456,6 +4456,10 @@ namespace SchoolWebApp.Api.Builders.impl
                     declencheur += "\n\n" + ReponseCourte.RappelAvecQuestion(reponseAvantQuestion);
             }
 
+            // TAPER LE Ñ (signalement #100) — voir ClavierEspagnol : professeurs d'espagnol seulement, sur ces tours-là.
+            if (ClavierEspagnol.Concerne(contexte.Conversation.AgentSlug, contenu))
+                declencheur += "\n\n" + ClavierEspagnol.Fait;
+
             // LE MOT DIT EN FRANÇAIS N'EST PAS UNE RÉPÉTITION (21/11/2026, signalement #57 : « Blue. Tu répètes ? » —
             // « Bleu! » — « Oui, parfait ! ») — voir RepetitionEnLangue. Commun à TOUS les professeurs de langue : le code
             // reconnaît la traduction française du mot à répéter et le dit au professeur, au tour même. Pas pendant un

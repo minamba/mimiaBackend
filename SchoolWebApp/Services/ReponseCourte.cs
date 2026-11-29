@@ -63,25 +63,40 @@ namespace SchoolWebApp.Api.Services
         /// Le jumeau sans nombre de <see cref="ReponseChiffree.SiDemande"/> (#85). Cas retenu : une PREMIÈRE PHRASE courte
         /// (1 à 12 mots) fermée par « . », « ! » ou un retour à la ligne, sans « ? », suivie d'une question.
         /// Renvoie cette première phrase (la réponse à juger), ou null.
+        ///
+        /// #100 (Adam, Espagnol, 29/11/2026), fusionné ici (une seule logique, un seul rappel) : « Tengo doce años. Je n'ai
+        /// pas le ñ […]. Comment je fais ? », « Es la novela picaresca ¿y el Lazarillo? » (le « ¿ » ouvre la question) et
+        /// « La última. Entonces hablé. Otra frase: … » (une SUITE sans « ? », trop longue pour <see cref="Concerne"/>).
+        /// Message de <see cref="MotsMaxMessage"/> mots au plus ; un nombre reste à <see cref="ReponseChiffree"/> (#85).
         /// </summary>
         public static string? ReponseAvantQuestion(string? messageEleve, string? dernierDuProfesseur)
         {
             if (string.IsNullOrWhiteSpace(messageEleve) || string.IsNullOrWhiteSpace(dernierDuProfesseur)) return null;
             var dit = Regex.Replace(messageEleve, @"\[[^\]]*\]", " ").Trim();
-            if (!dit.Contains('?')) return null;
+            if (ReponseChiffree.Contient(dit)) return null;
+            var motsMessage = Mot().Matches(dit).Count;
+            if (motsMessage > MotsMaxMessage) return null;
 
             var fin = PremiereFin().Match(dit);
             if (!fin.Success || fin.Value[0] == '?') return null;
             var reponse = dit[..fin.Index].Trim();
             var reste = dit[(fin.Index + fin.Length)..];
-            if (!reste.Contains('?')) return null;
+            var question = fin.Value[0] == '¿' || reste.Contains('?') || reste.Contains('¿');
+            // Une suite sans question : seulement quand l'ancien rappel (Concerne, ≤ 12 mots) ne part pas.
+            if (!question && (motsMessage <= MotsMax || !Mot().IsMatch(reste))) return null;
 
             var mots = Mot().Matches(reponse).Count;
             if (mots is 0 or > MotsMax) return null;
-            if (NonReponse().IsMatch(reponse)) return null;
+            if (NonReponse().IsMatch(reponse) || DebutDeQuestion().IsMatch(reponse)) return null;
 
             return Tableau().Replace(dernierDuProfesseur, " ").Contains('?') ? reponse : null;
         }
+
+        private const int MotsMaxMessage = 60;
+
+        /// <summary>#100 : une 1re phrase qui commence comme une question (« Comment je fais », « Est-ce que »…).</summary>
+        [GeneratedRegex(@"^\W*(?:est-ce\s+que|c.est\s+quoi|pourquoi|comment|peux-tu|aide|aidez|tu\s+peux)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex DebutDeQuestion();
 
         /// <summary>
         /// #87 v2 (Ismail) : une 1re phrase qui n'est PAS une réponse — salutation, accord, hésitation, aveu ou demande
@@ -89,6 +104,8 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         [GeneratedRegex(@"^\W*(?:"
             + @"bonjour|bonsoir|salut|coucou|hello|merci|d.accord|ok(?:ay)?|oui\s+d.accord|attends?|euh+|hum+|bon|alors|ah|oh"
+            // #100 : hola, gracias, vale, oui/non/sí/no seuls (acceptés par Ismail), bah, ben, no sé.
+            + @"|hola|gracias|vale|oui|non|s[ií]|no|bah|ben|no\s+s[ée]|je\s+(?:ne\s+)?connais\s+(?:pas|rien)"
             + @"|(?:moi\s+)?(?:je\s+(?:ne\s+)?sais\s+pas|j.?sais\s+pas|chais\s+pas|sais\s+pas)"
             + @"|(?:moi\s+)?(?:j.ai\s+pas|je\s+n.ai\s+pas|j.ai\s+rien|je\s+n.ai\s+rien)\s+compris"
             + @"|je\s+(?:ne\s+)?comprends?\s+(?:pas|rien)|comprends?\s+pas"
@@ -97,17 +114,17 @@ namespace SchoolWebApp.Api.Services
             + @")\W*(?:(?:professeur|prof|maître(?:sse)?|madame|monsieur)\W*)?$", RegexOptions.IgnoreCase)]
         private static partial Regex NonReponse();
 
-        /// <summary>La fin de la première phrase : « . » (pas « … » ni un nombre décimal), « ! », « ? » ou un retour à la ligne.</summary>
-        [GeneratedRegex(@"(?<!\.)\.(?!\.|\d)|!|\?|\n")]
+        /// <summary>La fin de la première phrase : « . » (pas « … » ni un nombre décimal), « ! », « ? », un « ¿ » (#100) ou un retour à la ligne.</summary>
+        [GeneratedRegex(@"(?<!\.)\.(?!\.|\d)|!|\?|¿|\n")]
         private static partial Regex PremiereFin();
 
         /// <summary>Le rappel quand la réponse courte est suivie d'une question (<see cref="ReponseAvantQuestion"/>).</summary>
         public static string RappelAvecQuestion(string reponse) =>
-            "[UNE PHRASE COURTE, PUIS UNE QUESTION : « " + reponse + " ». SI cette phrase répond à la question de TON "
-            + "DERNIER message, donne D'ABORD ton verdict, jugé à neuf sur elle (pas sur un tour précédent) : si elle est "
-            + "juste, COMMENCE par « Oui » — jamais « pas tout à fait », « presque » ou « non » devant une réponse juste. "
-            + "Si ce n'est pas une réponse (salut, il n'a pas compris, il demande de l'aide), ne juge rien. Puis réponds à "
-            + "sa question.]";
+            "[UNE PHRASE COURTE, PUIS UNE QUESTION OU AUTRE CHOSE : « " + reponse + " ». SI cette phrase répond à la "
+            + "question de TON DERNIER message, donne D'ABORD ton verdict, jugé à neuf sur elle (pas sur un tour précédent) : "
+            + "si elle est juste, COMMENCE par « Oui » — jamais « pas tout à fait », « presque » ou « non » devant une "
+            + "réponse juste. Si ce n'est pas une réponse (salut, il n'a pas compris, il demande de l'aide), ne juge rien. "
+            + "Puis réponds au reste.]";
 
         /// <summary>Le professeur commence par « Pas tout à fait » puis dit « tu as raison » : à relever dans les logs.</summary>
         public static bool SeContredit(string? reponseDuProfesseur)
