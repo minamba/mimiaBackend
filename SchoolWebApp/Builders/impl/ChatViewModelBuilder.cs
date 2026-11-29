@@ -3846,6 +3846,22 @@ namespace SchoolWebApp.Api.Builders.impl
                 declencheur += "\n\n" + PromptsPedagogiques.MarqueurEvaluationEnCours();
             }
 
+            // RECOPIER UNE PHRASE DU TABLEAU — Minsu, le 29/11/2026, signalement #88 : « le chat dort » (sans majuscule
+            // ni point) validé « Bien copié : « Le chat dort. » ». Le code compare la copie lettre pour lettre, voir
+            // CopieAuTableau. Pas pendant un contrôle (aucun verdict) ni pendant la lecture des nombres.
+            else if (!enLectureDeNombres
+                && CopieAuTableau.Fait(
+                    historique.Where(m => m.Role == "assistant")
+                        .Select(m => m.Contenu)
+                        .Where(c => !string.IsNullOrWhiteSpace(c)
+                            && !c!.TrimStart().StartsWith("[FICHE]", StringComparison.OrdinalIgnoreCase)
+                            && !c.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase)),
+                    contenu) is { } faitCopie)
+            {
+                _logger.LogInformation("Copie jugee (conversation {ConversationId}) : {Fait}", conversationId, faitCopie);
+                declencheur += "\n\n" + faitCopie;
+            }
+
             // UN RÉSULTAT DONNÉ PAR L'ÉLÈVE SE VÉRIFIE AVANT D'ÊTRE JUGÉ — voir
             // `ReponseChiffree` : le 19/09/2026, « six » pour 3 × 2 a été reçu
             // par « Presque ! », sans que le professeur ait rien calculé.
