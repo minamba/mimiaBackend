@@ -487,6 +487,71 @@ namespace SchoolWebApp.Api.Services.AnnalesExamens
             return true;
         }
 
+        // ------------------------------------------------------------------ les actions groupées (29/11/2026)
+        // Camara : « un bouton qui valide tout d'un coup, un bouton qui permet de tout refaire et un bouton qui me
+        // permet de supprimer toutes les fiches d'un coup ».
+
+        /// <summary>
+        /// Valide toutes les fiches « à valider », des années les plus anciennes aux plus récentes : valider la plus
+        /// récente d'une épreuve efface ses années précédentes, dans le bon ordre. Rend le nombre validé.
+        /// </summary>
+        public async Task<int> ValiderToutAsync(CancellationToken ct)
+        {
+            var aValider = (await _annales.GetSujetsAsync(ct))
+                .Where(s => s.Statut == M.Annales.AValider && !string.IsNullOrWhiteSpace(s.Fiche))
+                .OrderBy(s => s.Annee).ThenBy(s => s.Id)
+                .Select(s => s.Id)
+                .ToList();
+
+            var validees = 0;
+            foreach (var id in aValider)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (await ValiderAsync(id, ct)) validees++;
+            }
+
+            _logger.LogInformation("Annales : {N} fiche(s) validee(s) d'un coup.", validees);
+            return validees;
+        }
+
+        /// <summary>
+        /// Réécrit TOUTES les fiches (≈ 0,06 $ pièce), validées comprises : chacune repasse « à valider ». Rend le
+        /// nombre écrit.
+        /// </summary>
+        public async Task<int> RegenererToutAsync(CancellationToken ct)
+        {
+            var tous = (await _annales.GetSujetsAsync(ct)).OrderBy(s => s.Annee).ThenBy(s => s.Id).Select(s => s.Id).ToList();
+
+            var ecrites = 0;
+            foreach (var id in tous)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (await GenererFicheAsync(id, ct)) ecrites++;
+            }
+
+            _logger.LogInformation("Annales : {N} fiche(s) reecrite(s) sur {Total}.", ecrites, tous.Count);
+            return ecrites;
+        }
+
+        /// <summary>
+        /// Supprime TOUS les sujets, leurs fiches et leurs PDF (base et disque). Les campagnes restent : la recherche
+        /// se relance par « Chercher les sujets ». Rend le nombre supprimé.
+        /// </summary>
+        public async Task<int> SupprimerToutAsync(CancellationToken ct)
+        {
+            var tous = (await _annales.GetSujetsAsync(ct)).Select(s => s.Id).ToList();
+
+            var supprimes = 0;
+            foreach (var id in tous)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (await SupprimerAsync(id, ct)) supprimes++;
+            }
+
+            _logger.LogInformation("Annales : {N} sujet(s) supprime(s) d'un coup.", supprimes);
+            return supprimes;
+        }
+
         public async Task<bool> SupprimerAsync(int sujetId, CancellationToken ct)
         {
             var chemins = await _annales.SupprimerAsync(sujetId, ct);

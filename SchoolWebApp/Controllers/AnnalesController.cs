@@ -138,6 +138,29 @@ namespace SchoolWebApp.Api.Controllers
             return NoContent();
         }
 
+        /// <summary>Valide d'un coup toutes les fiches « à valider ». Rend `{ validees }`.</summary>
+        [HttpPost("valider-tout")]
+        public async Task<IActionResult> ValiderTout([FromServices] AnnalesService service, CancellationToken ct)
+        {
+            if (_travaux.EnCours) return Conflict(new { message = $"Un travail est en cours : {_travaux.Tache}." });
+            return Ok(new { validees = await service.ValiderToutAsync(ct) });
+        }
+
+        /// <summary>Réécrit toutes les fiches, validées comprises (en arrière-plan, ≈ 0,06 $ pièce).</summary>
+        [HttpPost("regenerer-tout")]
+        public IActionResult RegenererTout() =>
+            _travaux.Lancer("toutes les fiches", (s, ct) => s.RegenererToutAsync(ct))
+                ? Accepted()
+                : Conflict(new { message = $"Un travail est déjà en cours : {_travaux.Tache}." });
+
+        /// <summary>Supprime tous les sujets, fiches et PDF. Rend `{ supprimes }`.</summary>
+        [HttpDelete("tout")]
+        public async Task<IActionResult> SupprimerTout([FromServices] AnnalesService service, CancellationToken ct)
+        {
+            if (_travaux.EnCours) return Conflict(new { message = $"Un travail est en cours : {_travaux.Tache}." });
+            return Ok(new { supprimes = await service.SupprimerToutAsync(ct) });
+        }
+
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> Supprimer(int id, [FromServices] AnnalesService service, CancellationToken ct) =>
             await service.SupprimerAsync(id, ct) ? NoContent() : NotFound();
