@@ -234,6 +234,49 @@ namespace SchoolWebApp.Tests
             Assert.Contains(v.Ecarts, e => e.Contains("(accent)"));
         }
 
+        [Theory]
+        [InlineData("Avec plaisir ! Voici ta petite phrase :\n[ARDOISE]Le chien court vite.[/ARDOISE]\nRecopie cette phrase sur ton cahier, lettre par lettre.")]
+        [InlineData("[ARDOISE]Le chien court vite.[/ARDOISE]\nRecopie cette phrase sur ton cahier, lettre par lettre. Quand tu as fini, écris-la ici pour que je vérifie !")]
+        [InlineData("Voilà, je l'écris au tableau :\n[ARDOISE]Le chien court vite.[/ARDOISE]\nRecopie cette phrase sur ton cahier, lettre par lettre. Prends ton temps et écris-la complètement, puis tape-la ici.")]
+        [InlineData("Je l'écris au tableau :\n[ARDOISE]Le chien court vite.[/ARDOISE]\nLis-la d'abord dans ta tête. Recopie cette phrase sur ton cahier, lettre par lettre, sans rien changer.")]
+        [InlineData("D'accord ! J'écris une petite phrase au tableau :\n[ARDOISE]\nLe chien court vite.\n[/ARDOISE]\n✏️ Recopie cette phrase sur ton cahier, lettre par lettre, avec la majuscule et le point. Ensuite, écris-moi ta copie ici.")]
+        [InlineData("Voici la petite phrase que j'ai choisie pour toi :\n[ARDOISE]Le chien court vite.[/ARDOISE]\nRecopie cette phrase sur ton cahier, lettre par lettre.")]
+        [InlineData("[ARDOISE]Le chien court vite.[/ARDOISE]\nRecopie cette phrase sur ton cahier, lettre par lettre. Ne change rien, même pas le point !")]
+        public void Scenario_Adam_retest_29_11_le_chien_court_vite(string prof)
+        {
+            // KO retest du 29/11 (prod c84624c) : copie sans majuscule ni point « bien copié ». Les consignes ordinaires
+            // (« complètement », « sans rien changer », « que j'ai choisie ») ne coupent plus le juge.
+            var v = Juger("le chien court vite", prof);
+            Assert.NotNull(v);
+            Assert.False(v!.Juste);
+            Assert.Contains(v.Ecarts, e => e.Contains("majuscule au début"));
+            Assert.Contains(v.Ecarts, e => e.Contains("le point à la fin"));
+            var juste = Juger("Le chien court vite.", prof);
+            Assert.NotNull(juste);
+            Assert.True(juste!.Juste);
+        }
+
+        [Fact]
+        public void Le_point_d_interrogation_de_la_consigne_ne_coupe_pas_le_juge()
+        {
+            var v = Juger("ou est le chat", "Recopie avec la majuscule et le point d'interrogation : [ARDOISE]Où est le chat ?[/ARDOISE]");
+            Assert.NotNull(v);
+            Assert.False(v!.Juste);
+        }
+
+        [Theory]
+        // Contre-épreuve : les vrais ordres de transformation coupent toujours le juge.
+        [InlineData("Le chien court vite.", "Complète la phrase et recopie-la : [ARDOISE]Le chien court vite.[/ARDOISE]")]
+        [InlineData("Le chat court vite.", "Recopie la phrase en changeant le sujet : [ARDOISE]Le chien court vite.[/ARDOISE]")]
+        [InlineData("Le chien court vite.", "Recopie cette phrase et change le verbe : « Le chien court vite. »")]
+        [InlineData("Le chien ne court pas vite.", "Recopie la phrase à la forme négative : [ARDOISE]Le chien court vite.[/ARDOISE]")]
+        [InlineData("Le chien court-il vite ?", "Recopie la phrase à la forme interrogative : [ARDOISE]Le chien court vite.[/ARDOISE]")]
+        [InlineData("Le chien court vite.", "Choisissez la bonne phrase et recopiez-la : « Le chien court vite. »")]
+        public void Les_vrais_ordres_de_transformation_coupent_toujours_le_juge(string copie, string prof)
+        {
+            Assert.Null(Juger(copie, prof));
+        }
+
         [Fact]
         public void Une_copie_avec_un_nombre_est_jugee_comme_copie()
         {

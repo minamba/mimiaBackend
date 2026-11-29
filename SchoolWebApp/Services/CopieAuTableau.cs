@@ -48,9 +48,13 @@ namespace SchoolWebApp.Api.Services
 
         // Seulement dans le message de la consigne : « recopie en corrigeant les erreurs », « complète la phrase »,
         // « change le verbe ». Pas dans une relance (« il y a une petite erreur, corrige ta copie »).
-        [GeneratedRegex(@"\b(?:en corrigeant|corrige(?:r|z)? (?:la|les|cette|ces) (?:phrases?|erreurs|fautes)|(?:les|ses|des) (?:erreurs|fautes) (?:de|dans) (?:la|cette) phrase|complet\w*|change\w*|negati\w*|interrogati\w*"
+        // KO retest Adam (29/11, « Le chien court vite. ») : « écris-la complètement », « sans rien changer », « la phrase
+        // que j'ai choisie », « le point d'interrogation » coupaient le juge. Seuls les ordres comptent : « complète la… »,
+        // « change le… » (pas après « sans » / « ne »), « choisis », « forme négative / interrogative ».
+        [GeneratedRegex(@"\b(?:en corrigeant|corrige(?:r|z)? (?:la|les|cette|ces) (?:phrases?|erreurs|fautes)|(?:les|ses|des) (?:erreurs|fautes) (?:de|dans) (?:la|cette) phrase"
+            + @"|complete(?:s|z|r)? (?:la|le|les|l'|cette|ces|chaque|avec|par|ta|ton|tes)|(?<!sans |sans rien |ne )change(?:s|z|r|ant)? (?:le|la|les|l'|un|une|ce|cette|ces|chaque|de|d'|ta|ton|tes)|negati(?:ve|f|on)\w*|interrogati(?:ve|f)\w*"
             // v2 (Ismail, 29/11) : exercices à choix ou de ponctuation, la phrase du tableau n'est pas la réponse.
-            + @"|ponctue|ponctuez|ponctuer|ajout\w* (?:la |de la )?ponctuation|(?:avec|copi\w*|ecri\w*) (?:la|le|les) (?:bonnes? reponses?|bons? mots?|bonnes? formes?)|choisi\w*|choix|entour\w*)\b")]
+            + @"|ponctue|ponctuez|ponctuer|ajout\w* (?:la |de la )?ponctuation|(?:avec|copi\w*|ecri\w*) (?:la|le|les) (?:bonnes? reponses?|bons? mots?|bonnes? formes?)|choisi(?:s|ssez|r)|choix|entour\w*)\b")]
         private static partial Regex TransformationDeLaConsigne();
 
         // Mot (lettres, chiffres, apostrophe ou trait d'union intérieurs) ou signe de ponctuation.
