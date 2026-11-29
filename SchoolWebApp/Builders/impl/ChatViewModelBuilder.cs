@@ -4270,6 +4270,15 @@ namespace SchoolWebApp.Api.Builders.impl
                 }
             }
 
+            // UNE QUESTION EN ANGLAIS, UNE RÉPONSE EN FRANÇAIS (signalement #81 : « What's your name? » — « Je m'appelle
+            // Adam » — « Nice to meet you, Adam! ») : le professeur reçoit le fait et fait redire la réponse en anglais.
+            if (repetitionEnLangue is null && !controleOuvert && !enExerciceDeSons && !change
+                && RepetitionEnLangue.FaitReponseEnFrancais(contexte.Conversation.AgentSlug, messagesDuProfPourLaLangue, contenu) is { } faitReponseEnFrancais)
+            {
+                declencheur += "\n\n" + faitReponseEnFrancais;
+                _logger.LogInformation("Question en langue : reponse en francais reconnue (conversation {ConversationId}).", conversationId);
+            }
+
             if (dicteeDeNombres)
             {
                 declencheur += "\n\n" + Services.Voix.DicteeDeNombres.Rappel;
