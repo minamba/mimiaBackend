@@ -239,6 +239,17 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public void Signalement_90_le_mode_exercices_type_ne_part_que_si_un_exercice_type_a_ete_pose()
+        {
+            Assert.False(SchoolWebApp.Api.Builders.impl.ChatViewModelBuilder.ExerciceTypePose(
+                new[] { "On reprend les fractions : combien font 3/4 + 1/4 ?", null }));
+            Assert.True(SchoolWebApp.Api.Builders.impl.ChatViewModelBuilder.ExerciceTypePose(
+                new[] { "Exercice 1 (4 points)… Fais-le sur ton cahier et envoie-moi la photo." }));
+            Assert.True(SchoolWebApp.Api.Builders.impl.ChatViewModelBuilder.ExerciceTypePose(
+                new[] { "Voici l'énoncé. [DEMANDE_DOCUMENT]" }));
+        }
+
+        [Fact]
         public void La_consigne_de_la_fiche_porte_la_definition_officielle_et_interdit_de_recopier()
         {
             var consigne = AnnalesService.ConsigneFiche(2026, new EpreuvePourAnnale(

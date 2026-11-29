@@ -1369,6 +1369,18 @@ namespace SchoolWebApp.Api.Builders.impl
             + "cahier et envoie-moi la photo » et [DEMANDE_DOCUMENT] — aucune question pour le guider : il le fait seul, "
             + "comme à l'examen.]";
 
+        /// <summary>
+        /// UN EXERCICE TYPE A-T-IL VRAIMENT ÉTÉ POSÉ ? (#90, contrôle d'Omar, 29/11/2026) : sans cela, une séance où la
+        /// fiche est active mais qui reste en révision ordinaire perdait le verdict compté par le code sur les calculs.
+        /// Posé = un message du professeur a demandé le cahier ([DEMANDE_DOCUMENT]) ou la photo d'un exercice fait
+        /// sur le cahier. Public pour être testé.
+        /// </summary>
+        public static bool ExerciceTypePose(IEnumerable<string?> messagesProfesseur) =>
+            messagesProfesseur.Any(m => m is not null
+                && (m.Contains("[DEMANDE_DOCUMENT]", StringComparison.Ordinal)
+                    || (m.Contains("cahier", StringComparison.OrdinalIgnoreCase)
+                        && m.Contains("photo", StringComparison.OrdinalIgnoreCase))));
+
         internal const string RappelReponseTapeeExerciceType =
             "[EXERCICES TYPE — SI UN EXERCICE TYPE EST AU TABLEAU (ou si tu en poses un maintenant) ET QU'IL N'A PAS ENCORE "
             + "ENVOYÉ SA PHOTO : il le fait SEUL, sur son cahier, comme à l'examen. Ne lui pose AUCUNE question sur "
@@ -3777,7 +3789,10 @@ namespace SchoolWebApp.Api.Builders.impl
 
                 if (ficheDuTour is not null)
                 {
-                    exercicesTypeEnJeu = demandeCahier && !conclusion;
+                    // Seulement si un exercice type a vraiment été posé : sinon (révision ordinaire), le juge des
+                    // calculs garde la main.
+                    exercicesTypeEnJeu = demandeCahier && !conclusion
+                        && ExerciceTypePose(historique.Where(m => m.Role == "assistant").Select(m => m.Contenu));
                     declencheur += "\n\n" + (conclusion
                         ? BilanExercicesType
                         : nouvelleArrivee ? PropositionExercicesType(ficheDuTour) : RappelReponseTapeeExerciceType);
