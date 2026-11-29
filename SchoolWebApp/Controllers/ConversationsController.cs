@@ -214,7 +214,7 @@ namespace SchoolWebApp.Api.Controllers
             {
                 await foreach (var fragment in _chatBuilder.StreamAccueilAsync(
                     id, model?.DureeChoisieMinutes, model?.ControleId, model?.Mode, model?.EpreuveCode,
-                    HttpContext.RequestAborted))
+                    HttpContext.RequestAborted, nouvelleSeance: model?.NouvelleSeance == true))
                 {
                     await EcrireEvenementAsync(new { type = "delta", texte = fragment });
                 }

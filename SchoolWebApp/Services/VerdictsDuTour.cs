@@ -57,6 +57,29 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
+        /// L'ARRIVÉE ROUVRE-T-ELLE LA PRÉPARATION (`DernierePreparationLe`,
+        /// `NombrePreparations`) ?
+        ///
+        /// Un rechargement de page ne la rouvre pas : sa conclusion de départ
+        /// arrive après le nouvel accueil et aurait écarté le verdict du travail
+        /// fait juste avant. Le serveur reconnaît un rechargement à un retour
+        /// moins d'une minute après la sortie (`LectureDesNombres.EstUnRechargement`)
+        /// — mais « Quitter » puis « Continuer la préparation » tient aussi dans
+        /// cette minute. Signalement #74 v2, conversation 56 : les séances 5 à 9
+        /// (retours en 10 à 60 s) n'ont rien rouvert, l'ouverture est restée à
+        /// 11:38:10, la séance 9 sans réponse comptait les réponses des séances
+        /// d'avant, et le mot de la séance 8 passait pour un mot du jour.
+        ///
+        /// L'écran, lui, sait : « Quitter » efface le départ de séance qu'il
+        /// garde, un rechargement le garde. Quand il dit « nouvelle séance »,
+        /// on rouvre toujours ; sans ce mot (ancien écran), règle d'avant.
+        /// </summary>
+        public static bool RouvreLaPreparation(
+            bool memeSujet, TypeAccueil typeAccueil, TimeSpan? absenceApresSortie, bool nouvelleSeanceSelonLEcran) =>
+            nouvelleSeanceSelonLEcran
+            || !(memeSujet && Voix.LectureDesNombres.EstUnRechargement(typeAccueil, absenceApresSortie));
+
+        /// <summary>
         /// LE FAIT DU TOUR DE CONCLUSION QUAND L'ENFANT N'A RIEN RÉPONDU DANS
         /// CETTE PRÉPARATION (signalement #74 d'Adam, 23/11/2026).
         ///

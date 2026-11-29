@@ -2055,7 +2055,9 @@ namespace SchoolWebApp.Api.Builders.impl
                 // est consolidée alors qu'elle est encore fragile — et il
                 // passerait à autre chose la veille du contrôle.
                 { Pourcent: int pourcent } =>
-                    $"Préparation mesurée : {pourcent} %."
+                    // « Préparation », pas « mesurée » : ce pourcentage compte aussi les notions
+                    // travaillées sans mesure (🟡 d'Omar sur #74, à côté de « PAS ENCORE MESURÉES »).
+                    $"Préparation : {pourcent} %."
                     + Liste(" LÀ OÙ ÇA PÈCHE (déjà travaillé ensemble, mesuré fragile) : ",
                         preparation.Notions.Where(n => n.EtatMesure == "fragile")
                             .Select(n => n.Libelle).Take(4))
@@ -2665,7 +2667,7 @@ namespace SchoolWebApp.Api.Builders.impl
 
         public async IAsyncEnumerable<string> StreamAccueilAsync(
             int conversationId, int? dureeChoisieMinutes, int? controleId, string? mode, string? epreuveCode,
-            [EnumeratorCancellation] CancellationToken ct)
+            [EnumeratorCancellation] CancellationToken ct, bool nouvelleSeance = false)
         {
             // Posée AVANT le premier fragment, pas après : `EnregistrerRapportAsync`
             // la relit plus tard dans CETTE MÊME séance, parfois plusieurs
@@ -2684,7 +2686,8 @@ namespace SchoolWebApp.Api.Builders.impl
             var precedent = await DefinirModeSeanceAsync(conversationId, mode, controleId, epreuveCode, ct);
 
             await foreach (var fragment in StreamTourAsync(
-                conversationId, contenu: null, accueil: true, ct, sujetPrecedent: precedent))
+                conversationId, contenu: null, accueil: true, ct, sujetPrecedent: precedent,
+                nouvelleSeanceSelonLEcran: nouvelleSeance))
             {
                 yield return fragment;
             }
@@ -3073,7 +3076,8 @@ namespace SchoolWebApp.Api.Builders.impl
             bool? sonJuste = null,
             IReadOnlyList<string>? figureIncomprise = null,
             VerdictDuTour? verdictDuTour = null,
-            SujetDeSeance.Sujet? sujetPrecedent = null)
+            SujetDeSeance.Sujet? sujetPrecedent = null,
+            bool nouvelleSeanceSelonLEcran = false)
         {
             var contexte = await _resolver.ResoudreConversationAsync(conversationId)
                 ?? throw new UnauthorizedAccessException(
@@ -3715,11 +3719,15 @@ namespace SchoolWebApp.Api.Builders.impl
                             // nouvel accueil, et elle aurait écarté le verdict du
                             // travail fait juste avant. Même contrôle, retour moins
                             // d'une minute après la sortie : la séance continue.
-                            var rechargementDuControle = sujetPrecedent is not null
-                                && !SujetDeSeance.Change(sujetPrecedent, SujetDeSeance.De(mode, controleMode, epreuveMode))
-                                && Services.Voix.LectureDesNombres.EstUnRechargement(typeAccueil, absenceApresSortie);
-
-                            if (!rechargementDuControle)
+                            //
+                            // MAIS « QUITTER » PUIS « CONTINUER LA PRÉPARATION » EN
+                            // MOINS D'UNE MINUTE N'EST PAS UN RECHARGEMENT
+                            // (signalement #74 v2) : l'écran le dit
+                            // (`nouvelleSeanceSelonLEcran`) — voir RouvreLaPreparation.
+                            if (VerdictsDuTour.RouvreLaPreparation(
+                                    memeSujet: sujetPrecedent is not null
+                                        && !SujetDeSeance.Change(sujetPrecedent, SujetDeSeance.De(mode, controleMode, epreuveMode)),
+                                    typeAccueil, absenceApresSortie, nouvelleSeanceSelonLEcran))
                             {
                                 await MarquerPreparationControleAsync(
                                     contexte.Eleve.Id, controleMode.Value, ct);

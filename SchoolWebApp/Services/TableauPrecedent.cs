@@ -26,7 +26,13 @@ namespace SchoolWebApp.Api.Services
         /// <summary>Au-delà, le contenu est coupé : un tableau ne tient pas un cours entier.</summary>
         public const int LongueurMax = 600;
 
-        [GeneratedRegex(@"\[ARDOISE\](?<corps>.*?)\[/ARDOISE\]", RegexOptions.Singleline)]
+        /// <summary>
+        /// Même lecture que le reste de l'application (FormesAuTableau, #48 ;
+        /// lots #67/#75) : balise en minuscules comprise, et un dernier bloc
+        /// NON FERMÉ (message coupé, balise oubliée) va jusqu'à la fin du message
+        /// — l'écran l'affiche ainsi (contrôle d'Omar sur #74, 25/11/2026).
+        /// </summary>
+        [GeneratedRegex(@"\[ARDOISE\](?<corps>[\s\S]*?)(?:\[/ARDOISE\]|$)", RegexOptions.IgnoreCase)]
         private static partial Regex Ardoise();
 
         /// <summary>
@@ -53,7 +59,14 @@ namespace SchoolWebApp.Api.Services
 
             if (dernier is null) return null;
 
-            return dernier.Length <= LongueurMax ? dernier : dernier[..LongueurMax].TrimEnd() + " […]";
+            if (dernier.Length <= LongueurMax) return dernier;
+
+            // Coupé en FIN DE LIGNE quand il y en a une (une valeur coupée en
+            // deux serait une valeur fausse) ; sinon au caractère.
+            var coupe = dernier[..LongueurMax];
+            var finDeLigne = coupe.LastIndexOf('\n');
+            if (finDeLigne > 0) coupe = coupe[..finDeLigne];
+            return coupe.TrimEnd() + " […]";
         }
 
         /// <summary>

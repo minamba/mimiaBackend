@@ -67,9 +67,13 @@ namespace SchoolWebApp.Api.Builders
         /// élève, une épreuve qui ne le concerne pas ramènent au cours normal.
         /// </param>
         /// <param name="epreuveCode">L'épreuve préparée, en mode « examen ».</param>
+        /// <param name="nouvelleSeance">
+        /// L'écran ouvre une nouvelle séance (aucun départ gardé) : jamais un
+        /// rechargement — voir `VerdictsDuTour.RouvreLaPreparation`.
+        /// </param>
         IAsyncEnumerable<string> StreamAccueilAsync(
             int conversationId, int? dureeChoisieMinutes, int? controleId, string? mode, string? epreuveCode,
-            CancellationToken ct);
+            CancellationToken ct, bool nouvelleSeance = false);
 
         /// <summary>
         /// Prise de parole commandée par l'horloge de séance : les cinq

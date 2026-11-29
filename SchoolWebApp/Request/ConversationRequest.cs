@@ -154,5 +154,15 @@ namespace SchoolWebApp.Api.Request
         /// <summary>L'épreuve préparée, en mode « examen » (ex. DNB_2027_MATHS).</summary>
         [StringLength(60)]
         public string? EpreuveCode { get; set; }
+
+        /// <summary>
+        /// L'écran ouvre une NOUVELLE séance : il n'avait gardé aucun départ pour
+        /// elle (« Quitter » l'efface ; un rechargement de page le garde). Seul le
+        /// navigateur sait faire la différence (signalement #74 v2) : le serveur
+        /// prenait « Quitter » puis « Continuer la préparation » en moins d'une
+        /// minute pour un rechargement, et ne rouvrait pas la préparation.
+        /// Absent (ancien écran) : comportement d'avant.
+        /// </summary>
+        public bool? NouvelleSeance { get; set; }
     }
 }
