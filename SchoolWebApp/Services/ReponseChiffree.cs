@@ -119,6 +119,17 @@ namespace SchoolWebApp.Api.Services
         /// Pendant un contrôle, le professeur ne dit ni juste ni faux : il note.
         /// Il doit pourtant noter juste — le même calcul, sans verdict prononcé.
         /// </summary>
+        public const string RappelExerciceType =
+            "[SA RÉPONSE CONTIENT UN RÉSULTAT. SI c'est une réponse à l'EXERCICE TYPE au tableau, tapée au lieu "
+            + "d'être envoyée en photo : tu ne dis NI juste NI faux — aucun « oui », « c'est ça », « exact », « juste », "
+            + "« bravo », ni « non » ou « presque » — même si elle te semble juste, même pour une seule des questions. "
+            + "Elle se corrige sur la photo de son cahier, avec le barème : demande-la-lui, avec [DEMANDE_DOCUMENT]. "
+            + "SINON (pas d'exercice type en cours) : refais le calcul toi-même, étape par étape, avant de juger.]";
+
+        /// <summary>
+        /// Pendant un contrôle, le professeur ne dit ni juste ni faux : il note.
+        /// Il doit pourtant noter juste — le même calcul, sans verdict prononcé.
+        /// </summary>
         public const string RappelControle =
             "[SA RÉPONSE CONTIENT UN RÉSULTAT : refais le calcul toi-même avant de "
             + "le noter. Tu ne lui dis toujours pas si c'est juste.]";

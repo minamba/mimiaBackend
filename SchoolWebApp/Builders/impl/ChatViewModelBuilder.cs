@@ -1379,6 +1379,18 @@ namespace SchoolWebApp.Api.Builders.impl
             + "rappel.]";
 
         /// <summary>
+        /// LE BILAN D'UNE SÉANCE D'EXERCICES TYPE (#90, 29/11/2026) : le mot du professeur au parent disait un exercice
+        /// « confirmé… traité sans aide » sur la foi d'une réponse tapée, fausse, validée à tort pendant la séance.
+        /// </summary>
+        internal const string BilanExercicesType =
+            "[EXERCICES TYPE, DANS TON BILAN : un exercice type ne compte comme réussi QUE s'il a été corrigé sur la "
+            + "PHOTO de son cahier, avec le barème. Une réponse TAPÉE ne prouve rien, même si tu l'as dite juste pendant "
+            + "la séance : n'écris jamais, ni ici ni dans ton observation, qu'un exercice type a été réussi, « traité sans "
+            + "aide » ou qu'il « confirme » une notion sans photo corrigée — dis qu'il reste à le rendre en photo. Et "
+            + "avant de reprendre une réponse comme acquise, refais-la toi-même : si elle était fausse, dis-le "
+            + "simplement, même si tu l'avais validée.]";
+
+        /// <summary>
         /// L'épreuve préparée, présentée au tour de conclusion avec TOUT son
         /// programme : le verdict porte sur l'épreuve entière, pas sur la
         /// notion du jour.
@@ -3742,9 +3754,18 @@ namespace SchoolWebApp.Api.Builders.impl
             // À CHAQUE TOUR SANS PHOTO, sans dépendre d'une balise du professeur : le 29/11/2026, Nora n'a écrit
             // [DEMANDE_DOCUMENT] dans aucun de ses messages et a guidé l'exercice type question par question — le rappel,
             // suspendu à cette balise, n'est jamais parti. Le rappel ne vaut que SI un exercice type est au tableau.
+            //
+            // SIGNALEMENT #90 (29/11/2026, bac blanc, Yann) : « Un huitième, c'est 4 demi-vies, donc 231 s », tapé, a
+            // reçu « Oui, c'est ça… tes trois réponses sont justes », puis le bilan au parent a dit l'exercice « traité
+            // sans aide ». Trois trous :
+            // - au même tour, le rappel des réponses chiffrées (« si c'est juste, dis-le franchement : oui, c'est ça »)
+            //   partait APRÈS ce rappel et le contredisait : en exercices type, il est remplacé (voir plus bas) ;
+            // - `accueil` vaut aussi pour les annonces et la CONCLUSION : la proposition ne part qu'à une vraie arrivée,
+            //   et la conclusion reçoit le fait du bilan (une réponse tapée ne prouve rien) au lieu du rappel du cahier.
             var demandeCahier = !accueil && piecesDuTour.Count == 0;
+            var exercicesTypeEnJeu = false;
 
-            if (_fichesAnnales is not null && (accueil || demandeCahier))
+            if (_fichesAnnales is not null && (nouvelleArrivee || conclusion || demandeCahier))
             {
                 var ficheDuTour = mode == ModesSeance.Controle && etatExamenBlanc is not null && controleMode is int controleBlanc
                     ? await _fichesAnnales.PourControleAsync(
@@ -3756,7 +3777,10 @@ namespace SchoolWebApp.Api.Builders.impl
 
                 if (ficheDuTour is not null)
                 {
-                    declencheur += "\n\n" + (accueil ? PropositionExercicesType(ficheDuTour) : RappelReponseTapeeExerciceType);
+                    exercicesTypeEnJeu = demandeCahier && !conclusion;
+                    declencheur += "\n\n" + (conclusion
+                        ? BilanExercicesType
+                        : nouvelleArrivee ? PropositionExercicesType(ficheDuTour) : RappelReponseTapeeExerciceType);
                 }
             }
 
@@ -3858,9 +3882,15 @@ namespace SchoolWebApp.Api.Builders.impl
                     _logger.LogInformation("Calcul faux : erreur numero {Rang} sur la question (conversation {ConversationId}).", rangErreur, conversationId);
                 }
 
+                // EN EXERCICES TYPE (#90), ni verdict du code ni « oui, c'est ça » : une réponse tapée à l'exercice ne
+                // se corrige pas ; le calcul refait ne vaut que hors de l'exercice.
                 declencheur += "\n\n" + (controleOuvert
                     ? ReponseChiffree.RappelControle
-                    : (faitCalcul ?? ReponseChiffree.RappelPour(contenu)) + ReponseChiffree.SiDemande(contenu, faitCalcul is not null));
+                    // #85 × #90 : en exercices type, le rappel remplace aussi SiDemande (jamais de verdict sur une
+                    // réponse tapée) ; hors exercices type, SiDemande reste inchangé.
+                    : exercicesTypeEnJeu
+                        ? ReponseChiffree.RappelExerciceType
+                        : (faitCalcul ?? ReponseChiffree.RappelPour(contenu)) + ReponseChiffree.SiDemande(contenu, faitCalcul is not null));
             }
 
             // Signalement #86 : la réponse sans nombre (« La pomme, c'est le plus. ») à une question sur un tableau.

@@ -222,6 +222,23 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public void Signalement_90_une_reponse_tapee_a_un_exercice_type_n_est_ni_validee_ni_reprise_au_bilan()
+        {
+            // Au tour : plus le « si c'est juste, dis-le franchement : oui, c'est ça » du rappel ordinaire.
+            var rappel = SchoolWebApp.Api.Services.ReponseChiffree.RappelExerciceType;
+            Assert.Contains("NI juste NI faux", rappel);
+            Assert.Contains("[DEMANDE_DOCUMENT]", rappel);
+            Assert.DoesNotContain("dis-le franchement", rappel);
+
+            // Au bilan (mot du professeur au parent) : seule une photo corrigée prouve un exercice type.
+            var bilan = SchoolWebApp.Api.Builders.impl.ChatViewModelBuilder.BilanExercicesType;
+            Assert.Contains("PHOTO de son cahier", bilan);
+            Assert.Contains("Une réponse TAPÉE ne prouve rien", bilan);
+            Assert.Contains("« traité sans aide »", bilan);
+            Assert.Contains("si elle était fausse, dis-le", bilan);
+        }
+
+        [Fact]
         public void La_consigne_de_la_fiche_porte_la_definition_officielle_et_interdit_de_recopier()
         {
             var consigne = AnnalesService.ConsigneFiche(2026, new EpreuvePourAnnale(
