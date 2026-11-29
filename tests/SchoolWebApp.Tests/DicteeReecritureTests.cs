@@ -63,6 +63,50 @@ namespace SchoolWebApp.Tests
                 ChatViewModelBuilder.FaitsDeCorrectionAuTour(Dicte, Copie, true, message));
         }
 
+        // Contrôle d'Omar (#83 sur lot 4) : une question faite de mots dictés n'est pas une réécriture.
+        [Theory]
+        [InlineData("c'est le mot lit ?")]
+        [InlineData("le chat ?")]
+        [InlineData("comment on écrit petit ?")]
+        [InlineData("comment on écrit petit")]
+        [InlineData("est-ce que le chat dort")]
+        public void Dictee_phrase_une_question_n_est_pas_une_reecriture(string message)
+        {
+            const string phrase = "Le petit chat dort sur le lit.";
+            const string copie = "Le peti chat dor sur le lit.";
+            Assert.Null(EcartsDictee.Reecriture(phrase, copie, message));
+            Assert.Equal(
+                ChatViewModelBuilder.FaitsDeCorrectionAuTour(phrase, copie, true, null),
+                ChatViewModelBuilder.FaitsDeCorrectionAuTour(phrase, copie, true, message));
+        }
+
+        // Contrôle d'Omar (#83 sur lot 4) : au tour de réécriture, la consigne #58 v5 part, en dernier.
+        [Fact]
+        public void La_reecriture_garde_la_consigne_des_lettres_muettes_en_dernier()
+        {
+            var faits = ChatViewModelBuilder.FaitsDeCorrectionAuTour(Dicte, Copie, true, "loup feuille jarden");
+
+            Assert.NotNull(faits);
+            Assert.EndsWith(LettresMuettes.Consigne, faits);
+        }
+
+        // Contrôle d'Omar (#83 sur lot 4) : « deux zamis » réécrit → le fait de liaison est calculé sur la réécriture.
+        [Fact]
+        public void La_reecriture_deux_zamis_donne_le_fait_de_liaison()
+        {
+            const string dicte = "deux amis";
+            const string reecrit = "deux zamis";
+            Assert.NotNull(EcartsDictee.Reecriture(dicte, "deu zamis", reecrit));
+
+            var faits = ChatViewModelBuilder.FaitsDeCorrectionAuTour(dicte, "deu zamis", true, reecrit);
+            var liaison = LettresMuettes.FaitDesLiaisons(dicte, reecrit);
+
+            Assert.NotNull(faits);
+            Assert.NotNull(liaison);
+            Assert.Contains(liaison!, faits);
+            Assert.EndsWith(LettresMuettes.Consigne, faits);
+        }
+
         [Fact]
         public void Copie_numerotee_les_numeros_restent_avec_la_reecriture()
         {

@@ -2347,11 +2347,12 @@ namespace SchoolWebApp.Api.Builders.impl
         /// <summary>Les faits d'un tour de correction ouverte, selon le message de l'élève : voir <see cref="EcartsDictee.Reecriture"/>.</summary>
         internal static string? FaitsDeCorrectionAuTour(string? dicte, string? copie, bool francais, string? message)
         {
-            if (EcartsDictee.Reecriture(dicte, copie, message) is not { } reecriture)
-                return FaitsDeCorrection(dicte, copie, francais);
-
-            var muettes = francais ? LettresMuettes.Fait(dicte, message) : null;
-            return string.Join("\n\n", new[] { EcartsDictee.Marqueur(dicte, copie), reecriture, muettes }.OfType<string>());
+            // Contrôle d'Omar (#83 sur lot 4) : au tour de réécriture, la MÊME composition que la 1re correction
+            // (sans-numéros, lettres muettes, fins muettes, liaisons, puis la consigne #58 v5 en dernier),
+            // les faits de lettres étant calculés sur le message réécrit.
+            return EcartsDictee.Reecriture(dicte, copie, message) is { } reecriture
+                ? FaitsDeCorrection(dicte, copie, francais, reecriture, message)
+                : FaitsDeCorrection(dicte, copie, francais);
         }
 
         /// <summary>
@@ -2389,19 +2390,26 @@ namespace SchoolWebApp.Api.Builders.impl
         /// Les faits d'une correction de dictée : les écarts numérotés du tableau, et en français les lettres
         /// muettes en cause (signalement #58 — voir <see cref="LettresMuettes"/>). Null s'il n'y a rien à dire.
         /// </summary>
-        private static string? FaitsDeCorrection(string? dicte, string? copie, bool francais)
+        private static string? FaitsDeCorrection(string? dicte, string? copie, bool francais,
+            string? reecriture = null, string? message = null)
         {
-            // Sans numéros (copie trop loin du texte), le bilan mot à mot — signalement #83.
-            var ecarts = EcartsDictee.Marqueur(dicte, copie) ?? EcartsDictee.BilanSansNumeros(dicte, copie);
+            // Sans numéros (copie trop loin du texte), le bilan mot à mot — signalement #83. Au tour de réécriture
+            // (retest #83), les numéros du tableau restent et le bilan de la 1re copie cède la place à la réécriture.
+            var ecarts = reecriture is null
+                ? EcartsDictee.Marqueur(dicte, copie) ?? EcartsDictee.BilanSansNumeros(dicte, copie)
+                : EcartsDictee.Marqueur(dicte, copie);
+
+            // Les faits de lettres portent sur ce que l'élève a écrit en dernier : la copie, ou sa réécriture.
+            var ecrit = reecriture is null ? copie : message;
 
             // Retest KO #58 du 22/11/2026 : un tableau sans numéro le dit (voir RappelDictee.SansNumeros), et toute
             // lettre finale muette des mots dictés part, même sans mot en face dans la copie (« riz »).
             var sansNumeros = RappelDictee.TableauSansNumeros(dicte, copie) ? RappelDictee.SansNumeros : null;
-            var muettes = francais ? LettresMuettes.Fait(dicte, copie) : null;
-            var finsMuettes = francais ? LettresMuettes.FaitDesMotsDictes(dicte, copie) : null;
-            var liaisons = francais ? LettresMuettes.FaitDesLiaisons(dicte, copie) : null;
+            var muettes = francais ? LettresMuettes.Fait(dicte, ecrit) : null;
+            var finsMuettes = francais ? LettresMuettes.FaitDesMotsDictes(dicte, ecrit) : null;
+            var liaisons = francais ? LettresMuettes.FaitDesLiaisons(dicte, ecrit) : null;
 
-            var faits = new[] { ecarts, sansNumeros, muettes, finsMuettes, liaisons }.OfType<string>().ToList();
+            var faits = new[] { ecarts, reecriture, sansNumeros, muettes, finsMuettes, liaisons }.OfType<string>().ToList();
 
             // #58 v5 : en dernier, la consigne générique — hors de ces faits, aucune lettre n'est dite muette.
             if (faits.Count > 0 && francais) faits.Add(LettresMuettes.Consigne);

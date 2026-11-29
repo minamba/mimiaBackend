@@ -46,6 +46,11 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$")]
         private static partial Regex BordsNonLettres();
 
+        /// <summary>Un message qui commence comme une question : ce n'est pas une réécriture (contrôle d'Omar, #83).</summary>
+        [GeneratedRegex(@"^\W*(c['’]?est[- ](quoi|le|la)|qu['’]?est[- ]ce|est[- ]ce|comment|pourquoi|combien|ou\s+est|où\s+est)\b",
+            RegexOptions.IgnoreCase)]
+        private static partial Regex DebutInterrogatif();
+
         private const double CoutRemplacementLointain = 2.5;
 
         /// <summary>La forme d'un mot qu'on compare : ni casse, ni ponctuation autour.</summary>
@@ -383,6 +388,10 @@ namespace SchoolWebApp.Api.Services
             var motsDicte = Mots(dicte);
             var motsMessage = Mots(message);
             if (motsDicte.Count == 0 || motsMessage.Count == 0) return null;
+
+            // Contrôle d'Omar (#83) : une QUESTION n'est pas une réécriture, même faite de mots dictés
+            // (« c'est le mot lit ? », « le chat ? », « comment on écrit petit ? »).
+            if (message!.Contains('?') || DebutInterrogatif().IsMatch(message)) return null;
 
             var clesMessage = motsMessage.Select(m => m.Cle).ToList();
             if (clesMessage.SequenceEqual(Mots(copie).Select(m => m.Cle))) return null;
