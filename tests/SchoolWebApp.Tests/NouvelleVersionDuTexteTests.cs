@@ -45,5 +45,23 @@ namespace SchoolWebApp.Tests
         {
             Assert.False(NouvelleVersionDuTexte.Concerne(message, precedent));
         }
+
+        private const string Retouche = "le chat se reveil et il mange sa pâté. il est content";
+        private const string Precedent = "le chat se reveil et il mange sa pâté. il et content";
+
+        // #89 v2 (Ismail) : une copie au tableau semblable au message précédent est déjà jugée par le code (#88).
+        [Fact]
+        public void Copie_au_tableau_deja_jugee_ne_recoit_pas_le_rappel()
+        {
+            Assert.True(NouvelleVersionDuTexte.Concerne(Retouche, Precedent, exercicesTypeEnJeu: false, copieDejaJugee: false));
+            Assert.False(NouvelleVersionDuTexte.Concerne(Retouche, Precedent, exercicesTypeEnJeu: false, copieDejaJugee: true));
+        }
+
+        // #89 v2 (Ismail) : en exercices type (#90), pas de verdict sur une réponse tapée.
+        [Fact]
+        public void Exercice_type_ne_recoit_pas_le_rappel()
+        {
+            Assert.False(NouvelleVersionDuTexte.Concerne(Retouche, Precedent, exercicesTypeEnJeu: true, copieDejaJugee: false));
+        }
     }
 }

@@ -4374,8 +4374,9 @@ namespace SchoolWebApp.Api.Builders.impl
             // la correction d'une dictée : elle a son tableau numéroté et son bloc corrigé à elle. Cède comme #87 v2 au
             // rappel d'exercice type (#90) et à une copie déjà jugée par le code (#88).
             var nouvelleVersionDuTexte = !controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres
-                && !change && !correctionDictee.Ouverte && !exercicesTypeEnJeu && longueurApresCopie is null
-                && NouvelleVersionDuTexte.Concerne(contenu, historique.LastOrDefault(m => m.Role == "user")?.Contenu);
+                && !change && !correctionDictee.Ouverte
+                && NouvelleVersionDuTexte.Concerne(contenu, historique.LastOrDefault(m => m.Role == "user")?.Contenu,
+                    exercicesTypeEnJeu, copieDejaJugee: longueurApresCopie is not null);
             if (nouvelleVersionDuTexte)
             {
                 declencheur += "\n\n" + NouvelleVersionDuTexte.Rappel;

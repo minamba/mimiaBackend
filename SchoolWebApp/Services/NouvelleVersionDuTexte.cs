@@ -44,6 +44,14 @@ namespace SchoolWebApp.Api.Services
         private static partial Regex FaitEntreCrochets();
 
         /// <summary>
+        /// #89 v2 (Ismail, 29/11) : comme #87 v2, le rappel CÈDE au rappel d'exercice type (#90 : pas de verdict sur une
+        /// réponse tapée) et à une copie au tableau déjà jugée par le code (#88 : son verdict suffit, pas de consigne
+        /// contradictoire). Le builder passe <c>exercicesTypeEnJeu</c> et <c>longueurApresCopie is not null</c>.
+        /// </summary>
+        public static bool Concerne(string? messageEleve, string? precedentDeLEleve, bool exercicesTypeEnJeu, bool copieDejaJugee)
+            => !exercicesTypeEnJeu && !copieDejaJugee && Concerne(messageEleve, precedentDeLEleve);
+
+        /// <summary>
         /// Le message de l'élève (au moins 6 mots, sans « ? ») reprend son message précédent à quelques retouches
         /// près : au moins 60 % des mots de chacun se retrouvent dans l'autre (sans tenir compte des majuscules ni
         /// des accents, qui sont justement ce qu'il retouche). Les faits entre crochets accrochés par l'application
