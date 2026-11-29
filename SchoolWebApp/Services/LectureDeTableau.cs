@@ -175,7 +175,8 @@ namespace SchoolWebApp.Api.Services
                 int valeur = 0;
 
                 var segment = brut.Trim();
-                if (segment.StartsWith('|'))
+                // #86 KO au retest (29/11) : « Chat         | 4 kg », colonnes sans barre en début de ligne, se lit aussi.
+                if (segment.Contains('|'))
                 {
                     var cellules = segment.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
                     if (cellules.Length == 2 && Regex.IsMatch(cellules[0], @"^\p{L}[\p{L}'’ \-]{0,40}$")
@@ -185,7 +186,7 @@ namespace SchoolWebApp.Api.Services
                         valeur = int.Parse(mc.Groups["n"].Value, CultureInfo.InvariantCulture);
                     }
                 }
-                else if (LigneDeuxPoints().Match(segment) is { Success: true } m)
+                if (nom is null && LigneDeuxPoints().Match(segment) is { Success: true } m)
                 {
                     nom = m.Groups["l"].Value.Trim();
                     valeur = int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture);

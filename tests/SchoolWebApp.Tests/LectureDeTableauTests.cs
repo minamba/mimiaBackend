@@ -143,5 +143,35 @@ namespace SchoolWebApp.Tests
                 "[TABLEAU_EFFACE] Quel fruit est le plus aimé ?"));
             Assert.Null(Juger("Léa", "[ARDOISE]Léa : 5 + 3\nTom : 4 + 2[/ARDOISE] Qui a le plus de billes ?"));
         }
+
+        // KO au retest d'Adam (29/11, prod c84624c) : tableau en colonnes SANS barre en début de ligne (« Chat        | 4 kg »).
+        private const string TableauAnimaux =
+            "[ARDOISE]Animal       | Poids\nChat         | 4 kg\nChien        | 15 kg\nCheval       | 500 kg\nLapin        | 2 kg[/ARDOISE]\n";
+
+        [Theory]
+        [InlineData(TableauAnimaux)]
+        [InlineData("[ARDOISE]```\nAnimal | Poids\n-------|------\nChat   | 4 kg\nChien  | 15 kg\nCheval | 500 kg\nLapin  | 2 kg\n```[/ARDOISE]\n")]
+        [InlineData("[ARDOISE]Animal\t| Poids\nChat\t| 4 kg\nChien\t| 15 kg\nCheval\t| 500 kg\nLapin\t| 2 kg[/ARDOISE]\n")]
+        public void Ko_retest_adam_le_chien_n_est_pas_le_plus_lourd(string tableau)
+        {
+            var prof = tableau + "Regarde bien le tableau. Quel est l'animal le plus lourd ?";
+            var v = Juger("Le chien, c'est le plus lourd.", prof);
+            Assert.Equal(CalculAuTableau.Jugement.Faux, v?.Jugement);
+            Assert.StartsWith("Cheval", v!.Attendu);
+            Assert.Contains("4, 15, 500 et 2", v.Indice);
+            Assert.Equal(CalculAuTableau.Jugement.Juste, Juger("Le cheval !", prof)?.Jugement);
+            // À côté (justes chez Adam) : « le plus léger → Le lapin ».
+            var leger = tableau + "Regarde bien le tableau. Quel est l'animal le plus léger ?";
+            Assert.Equal(CalculAuTableau.Jugement.Juste, Juger("Le lapin", leger)?.Jugement);
+            Assert.Equal(CalculAuTableau.Jugement.Faux, Juger("Le chat", leger)?.Jugement);
+        }
+
+        [Fact]
+        public void Barres_sans_tableau_lisible_pas_de_verdict()
+        {
+            // Trois colonnes, ou deux lignes au même nom : on ne sait pas lire → le professeur juge seul.
+            Assert.Null(Juger("le chien", "[ARDOISE]Chat | 4 | 30\nChien | 15 | 60[/ARDOISE] Quel animal est le plus lourd ?"));
+            Assert.Null(Juger("le chien", "[ARDOISE]Chat | 4\nChat | 15[/ARDOISE] Quel animal est le plus lourd ?"));
+        }
     }
 }
