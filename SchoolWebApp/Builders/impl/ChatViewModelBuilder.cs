@@ -3500,7 +3500,27 @@ namespace SchoolWebApp.Api.Builders.impl
             // préparation d'un examen, ce n'est pas un cours normal ». La préparation vit dans la même conversation que
             // les cours de la matière : moins de 45 minutes après un cours ordinaire, la consigne de relance (« repars
             // sur ce que vous faisiez ») reprenait l'exercice de ce cours-là. Ici, l'arrivée annonce l'examen blanc.
-            if (typeAccueil is TypeAccueil.Retour or TypeAccueil.NouvelleSeance or TypeAccueil.PremiereSeance
+            // L'EXERCICE TYPE REVIENT AU TABLEAU APRÈS UN RECHARGEMENT (#93) — voir ExerciceTypeRepris. Préparation d'un
+            // contrôle, d'un examen blanc ou d'une épreuve seulement ; rechargement seulement (l'écran ne dit pas
+            // « nouvelle séance »). Les photos ne sont lues que dans ce cas.
+            string? exerciceTypeRemis = null;
+            if (mode is ModesSeance.Controle or ModesSeance.Examen && !nouvelleSeanceSelonLEcran
+                && Services.Voix.LectureDesNombres.EstUnRechargement(typeAccueil, absenceApresSortie))
+            {
+                var fenetre = historique.TakeLast(ExerciceTypeRepris.MessagesLus).ToList();
+                var avecPhoto = (await _conversationService.GetPiecesDesMessagesAsync(
+                        fenetre.Where(m => m.Role == "user" && m.Id > 0).Select(m => m.Id), ct))
+                    .Where(p => p.MessageId.HasValue).Select(p => p.MessageId!.Value).ToHashSet();
+                exerciceTypeRemis = ExerciceTypeRepris.TableauARemettre(
+                    fenetre.Select(m => ((string?)m.Role, (string?)m.Contenu, avecPhoto.Contains(m.Id))).ToList(),
+                    TableauEfface);
+                if (exerciceTypeRemis is not null)
+                    _logger.LogInformation(
+                        "Exercice type remis au tableau apres un rechargement (conversation {ConversationId}).", conversationId);
+            }
+
+            if (exerciceTypeRemis is null
+                && typeAccueil is TypeAccueil.Retour or TypeAccueil.NouvelleSeance or TypeAccueil.PremiereSeance
                 && mode == ModesSeance.Controle && controleMode is int controleArrivee && _examensBlancs is not null
                 && await _examensBlancs.GetEtatParControleAsync(controleArrivee, ct) is { } etatArrivee)
             {
@@ -3646,7 +3666,12 @@ namespace SchoolWebApp.Api.Builders.impl
             //
             // Sauf quand la lecture des nombres reprend (repriseNombres) : la gomme passe, puis le code remontre aussitôt le
             // nombre ; c'est LectureDesNombres.FaitReprise qui le dit au professeur, plus bas (« le tableau n'est pas vide »).
-            if (nouvelleArrivee && repriseNombres is null)
+            if (exerciceTypeRemis is not null)
+            {
+                // #93 : la gomme passe, puis l'application remet l'exercice (voir plus bas, à côté de TableauEfface).
+                declencheur += "\n\n" + ExerciceTypeRepris.FaitReprise;
+            }
+            else if (nouvelleArrivee && repriseNombres is null)
             {
                 // LE TEXTE EST DANS PromptsPedagogiques.FaitTableauEfface (27/11/2026), mot pour mot : le détecteur
                 // d'exercices de langue doit pouvoir l'ignorer — son « un texte à dicter » chargeait les consignes de
@@ -3915,7 +3940,8 @@ namespace SchoolWebApp.Api.Builders.impl
                         && ExerciceTypePose(historique.Where(m => m.Role == "assistant").Select(m => m.Contenu));
                     declencheur += "\n\n" + (conclusion
                         ? BilanExercicesType
-                        : nouvelleArrivee ? PropositionExercicesType(ficheDuTour) : RappelReponseTapeeExerciceType);
+                        : nouvelleArrivee && exerciceTypeRemis is null
+                            ? PropositionExercicesType(ficheDuTour) : RappelReponseTapeeExerciceType);
                 }
             }
 
@@ -4816,6 +4842,11 @@ namespace SchoolWebApp.Api.Builders.impl
             // qu'elles trouvent est encore celui de ce cours-ci.
             if (nouvelleArrivee) yield return TableauEfface;
 
+            // L'EXERCICE TYPE RECHARGÉ REVIENT AUSSITÔT, écrit par l'application (#93, voir ExerciceTypeRepris).
+            var exerciceTypeAuTableau = nouvelleArrivee && exerciceTypeRemis is not null
+                ? ExerciceTypeRepris.Bloc(exerciceTypeRemis) : null;
+            if (exerciceTypeAuTableau is not null) yield return exerciceTypeAuTableau;
+
             // LA DICTÉE EN CORRECTION REVIENT AU TABLEAU AVEC L'ÉLÈVE — Camara,
             // le 04/10/2026 : « la prof me demande de regarder ma copie mais
             // n'affiche rien au tableau ». L'arrivée efface le tableau, et le
@@ -5279,7 +5310,9 @@ namespace SchoolWebApp.Api.Builders.impl
                 // L'en-tête d'une arrivée : la gomme, et le tableau que
                 // l'application a remis elle-même quand une correction de
                 // dictée était en cours — voir plus haut, `tableauRepris`.
-                var enTete = nouvelleArrivee ? TableauEfface + (tableauRepris ?? string.Empty) : string.Empty;
+                var enTete = nouvelleArrivee
+                    ? TableauEfface + (exerciceTypeAuTableau ?? string.Empty) + (tableauRepris ?? string.Empty)
+                    : string.Empty;
 
                 var contenuPersiste = enTete + resultat.TexteComplet;
 
