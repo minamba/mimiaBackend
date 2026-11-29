@@ -4911,6 +4911,11 @@ namespace SchoolWebApp.Api.Builders.impl
                 }
             }
 
+            // L'ÉLÈVE PARLE PENDANT UNE DICTÉE AU CLAVIER (v3, 23/11/2026) : l'écran marque le message,
+            // la règle commune part avec CE tour seulement (aucun jeton aux autres tours).
+            if (contenu?.Contains(PromptsPedagogiques.MarqueurPendantDicteeAuClavier, StringComparison.Ordinal) == true)
+                declencheur += "\n\n" + PromptsPedagogiques.ConsignePendantDicteeAuClavier();
+
             // L'écran doit l'apprendre aussi : il garde la copie deux heures,
             // et la rouvrirait pour une dictée que le professeur déclare perdue.
             if (marquerAbandonDictee) yield return LecteurDictee.Abandon;

@@ -54,8 +54,11 @@ namespace SchoolWebApp.Dal.Repositories
                     d.EleveId == eleveId
                     && d.MatiereId == conversation.MatiereId
                     && d.Etat == EtatDictee.EnAttente)
-                .Select(d => new { d.Id, d.TexteDicte })
+                .Select(d => new { d.Id, d.TexteDicte, d.ConversationId })
                 .ToListAsync(ct);
+
+            // LA CONVERSATION A-T-ELLE SA PROPRE DICTÉE, COPIE REÇUE ? (v3, voir `DicteeARattacher`)
+            var (dicteeIci, _, copieIci) = await LireDerniereDicteeAsync(conversationId, eleveId, ct);
 
             // LE TEXTE DOIT CORRESPONDRE — MÊME QUAND IL N'Y EN A QU'UNE.
             //
@@ -79,7 +82,8 @@ namespace SchoolWebApp.Dal.Repositories
             // `Correspondance`). Aucune ne correspond : c'est une autre
             // dictée, on en ouvre une nouvelle — on n'écrase rien.
             var idExistante = DicteeARattacher(
-                candidates.Select(c => (c.Id, (string?)c.TexteDicte)).ToList(), texteDicte);
+                candidates.Select(c => (c.Id, (string?)c.TexteDicte, c.ConversationId)).ToList(), texteDicte,
+                conversation.Id, dicteeIci && copieIci);
 
             var dictee = idExistante is null
                 ? null
@@ -332,9 +336,18 @@ namespace SchoolWebApp.Dal.Repositories
         /// du 22/11/2026) — c'était la règle du master, et elle reste : entre
         /// deux dictées en attente, un rapprochement approché peut choisir la
         /// mauvaise. Aucune clé exacte : une nouvelle dictée, rien n'est écrasé.
+        ///
+        /// GARDE CONDITIONNELLE (v3, contrôle d'Omar du 23/11/2026) : le
+        /// rapprochement APPROCHÉ vers une dictée d'une AUTRE conversation n'est
+        /// permis que si la conversation courante n'a pas sa propre dictée avec
+        /// copie reçue. « Le petit chat dort. » en attente d'hier ne reçoit pas
+        /// la correction de « Le petit chat joue. », dictée et rendue aujourd'hui.
+        /// Une dictée corrigée au cours SUIVANT, sans nouvelle dictée, reste
+        /// rattachée (la raison d'origine : « planté » pour « plantés »).
         /// </summary>
         internal static int? DicteeARattacher(
-            IReadOnlyList<(int Id, string? TexteDicte)> enAttente, string? texteDicte)
+            IReadOnlyList<(int Id, string? TexteDicte, int ConversationId)> enAttente, string? texteDicte,
+            int conversationId, bool dicteePropreAvecCopie)
         {
             var exacte = CleDictee(texteDicte);
             if (exacte.Length == 0) return null;
@@ -346,20 +359,25 @@ namespace SchoolWebApp.Dal.Repositories
 
             if (memeTexte is not null || enAttente.Count != 1) return memeTexte;
 
-            return Correspondance(enAttente[0].TexteDicte, texteDicte) is null ? null : enAttente[0].Id;
+            var seule = enAttente[0];
+            if (seule.ConversationId != conversationId && dicteePropreAvecCopie) return null;
+
+            return Correspondance(seule.TexteDicte, texteDicte) is null ? null : seule.Id;
         }
 
         /// <summary>
         /// Les dictées en attente qui sont CELLE dont on parle — pour la
-        /// supprimer ou autoriser son archivage. Même règle que
-        /// <see cref="DicteeARattacher"/> : la clé exacte ; sinon, s'il n'y en
-        /// a qu'une, la <see cref="Correspondance"/> corrigée. Avant le
-        /// 22/11/2026, l'ancienne ressemblance (« la moitié du plus court »)
-        /// faisait supprimer la dictée « chat. » avec une dictée de mots qui
-        /// contenait « chat ».
+        /// SUPPRIMER. La clé exacte ; sinon, s'il n'y en a qu'une, la
+        /// <see cref="Correspondance"/> corrigée — et SEULEMENT DANS LA MÊME
+        /// CONVERSATION (v3, contrôle d'Omar du 23/11/2026) : une suppression
+        /// ne se rattrape pas, une dictée d'un autre cours ne part jamais sur
+        /// un texte approché. Avant le 22/11/2026, l'ancienne ressemblance
+        /// (« la moitié du plus court ») faisait supprimer la dictée « chat. »
+        /// avec une dictée de mots qui contenait « chat ».
         /// </summary>
         internal static List<int> DicteesCorrespondantes(
-            IReadOnlyList<(int Id, string? TexteDicte)> enAttente, string? texteDicte)
+            IReadOnlyList<(int Id, string? TexteDicte, int ConversationId)> enAttente, string? texteDicte,
+            int conversationId)
         {
             var exacte = CleDictee(texteDicte);
             if (exacte.Length == 0) return [];
@@ -367,8 +385,22 @@ namespace SchoolWebApp.Dal.Repositories
             var memeTexte = enAttente.Where(c => CleDictee(c.TexteDicte) == exacte).Select(c => c.Id).ToList();
             if (memeTexte.Count > 0 || enAttente.Count != 1) return memeTexte;
 
-            return Correspondance(enAttente[0].TexteDicte, texteDicte) is null ? [] : [enAttente[0].Id];
+            var seule = enAttente[0];
+            if (seule.ConversationId != conversationId) return [];
+
+            return Correspondance(seule.TexteDicte, texteDicte) is null ? [] : [seule.Id];
         }
+
+        /// <summary>
+        /// Deux textes de dictée assez proches pour être la même — la règle du
+        /// master, gardée pour <see cref="PeutArchiverAsync"/> seulement (v3,
+        /// décision du coordinateur du 23/11/2026, B9) : plusieurs dictées en
+        /// attente et un texte approché, l'archivage est permis, et
+        /// <see cref="AjouterAsync"/> ouvre alors une nouvelle dictée.
+        /// </summary>
+        private static bool Ressemblent(HashSet<string> a, HashSet<string> b) =>
+            a.Count > 0 && b.Count > 0
+            && a.Count(b.Contains) * 2 >= Math.Min(a.Count, b.Count);
 
         /// <summary>
         /// À quel point le texte d'une dictée archivée est CELUI qu'on corrige —
@@ -557,20 +589,21 @@ namespace SchoolWebApp.Dal.Repositories
 
             if (matiereId is null) return false;
 
-            if (Mots(texteDicte).Count == 0) return false;
+            var attendus = Mots(texteDicte);
+            if (attendus.Count == 0) return false;
 
             var enAttente = await _context.Dictees
                 .AsNoTracking()
                 .Where(d => d.EleveId == eleveId
                             && d.MatiereId == matiereId
                             && d.Etat == EtatDictee.EnAttente)
-                .Select(d => new { d.Id, d.TexteDicte })
+                .Select(d => d.TexteDicte)
                 .ToListAsync(ct);
 
-            // Même règle que le rattachement (`DicteesCorrespondantes`) : ce
-            // qu'on autorise ici, `AjouterAsync` doit pouvoir le rattacher.
-            return DicteesCorrespondantes(
-                enAttente.Select(d => (d.Id, (string?)d.TexteDicte)).ToList(), texteDicte).Count > 0;
+            // RÈGLE DU MASTER (v3, B9) : autoriser l'archivage n'écrase rien —
+            // c'est `AjouterAsync` qui décide du rattachement, et il ouvre une
+            // nouvelle dictée quand aucune ne correspond.
+            return enAttente.Any(texte => Ressemblent(Mots(texte), attendus));
         }
 
         public async Task<int> SupprimerAsync(
@@ -625,7 +658,8 @@ namespace SchoolWebApp.Dal.Repositories
                 // quand l'élève ne voulait plus d'une dictée de mots qui
                 // contenait « chat ».
                 var ids = DicteesCorrespondantes(
-                    enAttente.Select(d => (d.Id, (string?)d.TexteDicte)).ToList(), texte);
+                    enAttente.Select(d => (d.Id, (string?)d.TexteDicte, d.ConversationId)).ToList(), texte,
+                    conversationId);
 
                 cibles = enAttente.Where(d => ids.Contains(d.Id)).ToList();
             }
@@ -664,7 +698,7 @@ namespace SchoolWebApp.Dal.Repositories
 
         private const string DebutRemarqueSansCorrection = "La séance s'est terminée avant la correction";
 
-        /// <summary>Deux textes de dictée QUASI identiques — plus strict que <see cref="Correspondance"/>.</summary>
+        /// <summary>Deux textes de dictée QUASI identiques — plus strict que <see cref="Ressemblent"/>.</summary>
         private static bool Identiques(HashSet<string> a, HashSet<string> b) =>
             a.Count > 0 && b.Count > 0
             && a.Count(b.Contains) * 10 >= Math.Max(a.Count, b.Count) * 8;
@@ -746,8 +780,8 @@ namespace SchoolWebApp.Dal.Repositories
             // contenant « chat » était corrigée aujourd'hui.
             var idExistante = DicteeARattacher(
                 siennes.Where(d => d.Etat == EtatDictee.EnAttente)
-                    .Select(d => (d.Id, (string?)d.TexteDicte)).ToList(),
-                texte);
+                    .Select(d => (d.Id, (string?)d.TexteDicte, d.ConversationId)).ToList(),
+                texte, conversationId, dicteePropreAvecCopie: true);
 
             var existante = siennes.FirstOrDefault(d => d.Id == idExistante);
 

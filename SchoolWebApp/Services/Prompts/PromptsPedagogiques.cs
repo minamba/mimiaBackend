@@ -3732,6 +3732,21 @@ namespace SchoolWebApp.Api.Services.Prompts
             + "puis « Ta copie », avec les écarts numérotés. N'écris AUCUN bloc [ARDOISE] dans "
             + "ce message : dis d'abord ce qui est réussi, puis commence par l'erreur 1.]";
 
+        /// <summary>
+        /// L'ÉLÈVE PARLE PENDANT UNE DICTÉE AU CLAVIER (v3, contrôle d'Omar du 23/11/2026) — règle
+        /// COMMUNE à tous les professeurs de dictée, posée seulement au tour qui porte le marqueur
+        /// « [PENDANT LA DICTÉE AU CLAVIER] » de l'écran. « comment on écrit chat » pendant une dictée
+        /// qui contient « chat » : répondre en écrivant le mot, c'est donner la réponse de la copie.
+        /// </summary>
+        public const string MarqueurPendantDicteeAuClavier = "[PENDANT LA DICTÉE AU CLAVIER]";
+
+        public static string ConsignePendantDicteeAuClavier() =>
+            "[DICTÉE AU CLAVIER EN COURS : l'élève t'écrit pendant qu'il recopie la dictée. "
+            + "Réponds-lui en UNE phrase, sans JAMAIS écrire ni épeler un mot de la dictée en "
+            + "cours — ni dans ta réponse, ni au tableau, ni lettre par lettre — puis reprends "
+            + "la dictée là où elle en était. S'il demande comment s'écrit un mot dicté, dis-lui "
+            + "d'écrire comme il l'entend : on verra ensemble à la correction.]";
+
         public static string MarqueurCorrectionDicteeEnCours() =>
             "[CORRECTION DE DICTÉE EN COURS. Les erreurs se reprennent DANS L'ORDRE DES "
             + "NUMÉROS DU TABLEAU : la 1, puis la 2, puis la 3 — jamais une autre en premier, "
