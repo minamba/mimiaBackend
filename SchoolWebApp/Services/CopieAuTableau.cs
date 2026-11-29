@@ -78,6 +78,7 @@ namespace SchoolWebApp.Api.Services
             {
                 var sansAccents = SansAccents(message).ToLowerInvariant();
                 var consigne = SansGuillemetsNiArdoise(sansAccents);
+                if (VerbeCopier().IsMatch(consigne)) consigne = SansPhrasesDeCloture(consigne);
                 if (Transformation().IsMatch(consigne)) return null;
                 if (!VerbeCopier().IsMatch(sansAccents)) continue;
                 // v2 (Ismail, 29/11) : plusieurs propositions qui ressemblent à la copie (« « vert » ou « verre » »), ou
@@ -126,6 +127,29 @@ namespace SchoolWebApp.Api.Services
         /// Nettoyer, qui retire les « _ »). Des points de suspension en FIN de phrase restent une ponctuation à recopier.</summary>
         private static bool ATrousOuAChoix(string brut) =>
             brut.Contains('(') || brut.Contains('/') || Regex.IsMatch(brut, @"_{2,}|(?:…|\.{2,})\s*[\p{L}\p{N}]");
+
+        // KO retest v5 (Ismail, 29/11, message EXACT d'Adam) : « D'accord, on laisse cette dictée de côté. [ARDOISE]Le
+        // chien court vite.[/ARDOISE] Recopie cette phrase… » : « dictée » (dict\w*) coupait le juge. Les phrases AVANT
+        // celle du verbe copier ne comptent plus si elles clôturent l'activité d'avant (« on laisse… de côté », « fini »,
+        // « bravo »…) sans donner d'ordre de transformation (« au pluriel », « transforme », « en anglais »…).
+        [GeneratedRegex(@"\b(?:laiss\w*|de cote|fini\w*|termin\w*|arret\w*|passons|on passe|bravo|bien joue|super|c'est (?:bon|tout))\b")]
+        private static partial Regex Cloture();
+
+        [GeneratedRegex(@"\b(?:au pluriel|au singulier|au feminin|au masculin|au passe|au futur|a l'imparfait|au present|transform\w*|en anglais|en arabe|en espagnol|en allemand|met\w* (?:la|cette|les|ces) phrases?)\b")]
+        private static partial Regex OrdreExplicite();
+
+        [GeneratedRegex(@"(?<=[.!?…:])\s+|\n+")]
+        private static partial Regex FinDePhrase();
+
+        /// <summary>Retire les phrases de clôture placées AVANT la phrase qui contient le verbe copier. La phrase du verbe
+        /// et les suivantes sont toujours lues en entier.</summary>
+        private static string SansPhrasesDeCloture(string consigne)
+        {
+            var phrases = FinDePhrase().Split(consigne);
+            var iCopie = Array.FindIndex(phrases, p => VerbeCopier().IsMatch(p));
+            if (iCopie <= 0) return consigne;
+            return string.Join(" ", phrases.Where((p, i) => i >= iCopie || !Cloture().IsMatch(p) || OrdreExplicite().IsMatch(p)));
+        }
 
         private static string SansGuillemetsNiArdoise(string texte) =>
             Guillemets().Replace(Ardoise().Replace(texte, " "), " ");

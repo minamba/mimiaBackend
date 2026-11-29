@@ -256,6 +256,38 @@ namespace SchoolWebApp.Tests
             Assert.True(juste!.Juste);
         }
 
+        // Message RÉEL du prof, mot pour mot (journal d'Adam, retest lot 3, f2/journal.txt l.10-11 ; verdict Ismail v5).
+        private const string MessageExactAdam =
+            "D'accord, on laisse cette dictée de côté. [ARDOISE]Le chien court vite.[/ARDOISE] Recopie cette phrase sur ton cahier, lettre par lettre.";
+
+        [Theory]
+        [InlineData(MessageExactAdam)]
+        [InlineData("Bravo pour ta dictée ! [ARDOISE]Le chien court vite.[/ARDOISE] Recopie cette phrase sur ton cahier.")]
+        [InlineData("La traduction est finie. On a fini de conjuguer. [ARDOISE]Le chien court vite.[/ARDOISE] Recopie cette phrase.")]
+        public void Message_exact_d_Adam_une_dictee_terminee_ne_coupe_pas_le_juge(string prof)
+        {
+            var v = Juger("le chien court vite", prof);
+            Assert.NotNull(v);
+            Assert.False(v!.Juste);
+            Assert.Contains(v.Ecarts, e => e.Contains("majuscule au début"));
+            Assert.Contains(v.Ecarts, e => e.Contains("le point à la fin"));
+            var juste = Juger("Le chien court vite.", prof);
+            Assert.NotNull(juste);
+            Assert.True(juste!.Juste);
+        }
+
+        [Theory]
+        // Contre-épreuve v5 : un ordre de transformation, avant ou après le verbe copier, coupe toujours le juge.
+        [InlineData("Le chien court vite.", "Recopie cette phrase au passé : [ARDOISE]Le chien court vite.[/ARDOISE]")]
+        [InlineData("Le chien court vite.", "Écris la dictée : [ARDOISE]Le chien court vite.[/ARDOISE] Recopie-la ensuite.")]
+        [InlineData("Les chiens courent vite.", "Mets cette phrase au pluriel. [ARDOISE]Le chien court vite.[/ARDOISE] Recopie-la.")]
+        [InlineData("Les chiens courent vite.", "Bravo, on laisse la dictée, mets la phrase au pluriel. [ARDOISE]Le chien court vite.[/ARDOISE] Recopie-la.")]
+        [InlineData("Le chien court vite.", "On laisse ça. [ARDOISE]Le chien court vite.[/ARDOISE] Recopie cette phrase, puis traduis-la en anglais.")]
+        public void Message_exact_d_Adam_contre_epreuves_de_transformation(string copie, string prof)
+        {
+            Assert.Null(Juger(copie, prof));
+        }
+
         [Fact]
         public void Le_point_d_interrogation_de_la_consigne_ne_coupe_pas_le_juge()
         {
