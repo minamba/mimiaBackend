@@ -74,7 +74,11 @@ namespace SchoolWebApp.Tests
         {
             var specialite = PromptsPedagogiques.Specialite(agent);
             Assert.DoesNotContain("juge le SON", specialite);
-            Assert.DoesNotContain("DIT AU MICRO", specialite);
+            // LOT 5 (30/11/2026) : le bloc commun des langues étrangères (#94-#99) peut CITER le marqueur
+            // « [DIT AU MICRO] » comme seule exception au jugement de l'orthographe tapée ; ce qui est interdit
+            // dans le socle, c'est le fait lui-même (posé au tour) et l'ancienne section permanente.
+            Assert.DoesNotContain("[DIT AU MICRO, puis transcrit", specialite);
+            Assert.DoesNotContain("Une réponse dite au micro s'écrit parfois", specialite);
         }
 
         [Theory]
