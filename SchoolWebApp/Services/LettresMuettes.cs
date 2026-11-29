@@ -483,48 +483,108 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
+        /// #58 v7 (Omar CORRIGER v6) — LISTE FERMÉE des mots dont la liaison est OBLIGATOIRE devant une voyelle
+        /// (déterminants pluriels, nombres, quelques adjectifs placés devant le nom), avec le son qu'elle fait
+        /// entendre. Le fait de liaison ne part QUE pour eux : jamais parce qu'un mot manque à
+        /// <see cref="NomsSansLiaison"/> (« Le temps est beau », « Un lit immense », « Un mot amical » : rien).
+        /// </summary>
+        private static readonly Dictionary<string, string> LiaisonsObligatoires = new(StringComparer.Ordinal)
+        {
+            ["les"] = "z", ["des"] = "z", ["mes"] = "z", ["tes"] = "z", ["ses"] = "z", ["ces"] = "z",
+            ["nos"] = "z", ["vos"] = "z", ["leurs"] = "z", ["aux"] = "z",
+            ["deux"] = "z", ["trois"] = "z", ["six"] = "z", ["dix"] = "z",
+            ["petit"] = "t", ["grand"] = "t", ["petits"] = "z", ["grands"] = "z", ["petites"] = "z", ["grandes"] = "z",
+            ["gros"] = "z", ["vieux"] = "z", ["mauvais"] = "z", ["bons"] = "z", ["bonnes"] = "z",
+        };
+
+        /// <summary>
+        /// Les mots en h ou en y devant lesquels la liaison se fait à coup sûr. Tout autre mot en h ou en y : rien
+        /// (« les haricots », « les héros » : h aspiré, pas de liaison).
+        /// </summary>
+        private static readonly HashSet<string> HOuYSansObstacle = new(StringComparer.Ordinal)
+        {
+            "yeux", "homme", "hommes", "heure", "heures", "histoire", "histoires", "hiver", "hivers", "herbe", "herbes",
+            "habit", "habits", "hôpital", "hôpitaux", "habitant", "habitants", "hirondelle", "hirondelles",
+        };
+
+        /// <summary>Le mot de la copie tient lieu du mot dicté : le même, ou le même sans sa fin (« deu », « peti »).</summary>
+        private static bool TientLieuDe(string ecrit, string dicte)
+        {
+            var e = SansAccent(ecrit);
+            var d = SansAccent(dicte);
+            if (e == d) return true;
+            if (e.Length >= 2 && d.StartsWith(e, StringComparison.Ordinal) && d.Length - e.Length <= 2) return true;
+            // une seule lettre changée à la fin (« deus » pour « deux »)
+            return e.Length == d.Length && e.Length >= 3 && e[..^1] == d[..^1];
+        }
+
+        /// <summary>
         /// LA LIAISON ENTENDUE, DITE PAR LE CODE — bout en bout v6 (5bdfd80) : sans fait sur « deux » (« Deux amis »
         /// / « Deu zamis »), le professeur a dit seul « il manque un x, cette lettre ne se prononce pas », puis
-        /// « ce z, c'est le s de amis qui se fait entendre ». Deux faussetés. Le fait ne part que si la COPIE
-        /// montre la liaison : le mot suivant écrit avec le son de liaison collé devant (« zamis », « tenfant »),
-        /// ou les deux mots soudés (« deuzamis »). Son de liaison : « z » pour s, x, z ; « t » pour t, d. Rien
-        /// d'autre (« long », « sang » : pas de fait).
+        /// « ce z, c'est le s de amis qui se fait entendre ». Deux faussetés.
+        /// v7 (Omar CORRIGER v6) : le fait ne part que si (1) le premier mot est dans <see cref="LiaisonsObligatoires"/>
+        /// et le mot dicté juste après commence par une voyelle (ou est dans <see cref="HOuYSansObstacle"/>), et
+        /// (2) la copie montre la liaison AU BON ENDROIT : le mot de la copie qui SUIT celui qui tient lieu du
+        /// premier mot est le son collé au mot suivant (« deu zamis » ; jamais un mot de la dictée), ou les deux
+        /// mots sont soudés dans un seul mot de la copie (« deuzamis »). Une copie juste ne donne rien.
         /// </summary>
         public static string? FaitDesLiaisons(string? dicte, string? copie)
         {
             if (string.IsNullOrWhiteSpace(dicte) || string.IsNullOrWhiteSpace(copie)) return null;
 
             var ecrits = MotsDuTexte(copie).ToList();
+            var motsDictes = MotsDuTexte(dicte).Select(SansAccent).ToHashSet(StringComparer.Ordinal);
             var lignes = new List<string>();
             var vus = new HashSet<string>(StringComparer.Ordinal);
             foreach (var m in MotsLus(dicte))
             {
-                var lettres = LettresDuMot(m);
-                if (string.IsNullOrEmpty(lettres) || m.Suivant is null || !LiaisonPossible(m)) continue;
+                if (m.Suivant is null || !LiaisonsObligatoires.TryGetValue(m.Mot, out var son)) continue;
+                var suivant = m.Suivant;
+                if (!(EstVoyelle(suivant[0]) && suivant[0] != 'y') && !HOuYSansObstacle.Contains(suivant)) continue;
+                if (!vus.Add($"{m.Mot} {suivant}")) continue;
 
-                var son = lettres[^1] switch { 's' or 'x' or 'z' => "z", 't' or 'd' => "t", _ => null };
-                if (son is null || !vus.Add($"{m.Mot} {m.Suivant}")) continue;
+                var colle = SansAccent(son + suivant);
+                var cible = SansAccent(suivant);
+                string? ecrit = null;
+                var premierJuste = false;
+                for (var i = 0; i < ecrits.Count && ecrit is null; i++)
+                {
+                    var e = SansAccent(ecrits[i]);
 
-                // « zamis » / « tenfan » (le son, puis le mot suivant ou ce qui lui ressemble), ou « deuzamis » (soudé,
-                // même début que le mot dicté).
-                var colle = son + m.Suivant;
-                var ecrit = ecrits.FirstOrDefault(e => e == colle || SansAccent(e) == SansAccent(colle))
-                    // à peu près seulement pour un mot suivant d'au moins 4 lettres : « te » ne passe pas pour « t-et »
-                    ?? ecrits.FirstOrDefault(e => m.Suivant.Length >= 4 && e.Length > 1
-                                                  && e.StartsWith(son, StringComparison.Ordinal) && Ressemble(m.Suivant, e[1..]))
-                    ?? ecrits.FirstOrDefault(e => e.Length > colle.Length && e.EndsWith(colle, StringComparison.Ordinal)
-                                                  && e[0] == m.Mot[0]);
+                    // soudés : « deuzamis », « petitzoiseaux »
+                    if (e.Length > colle.Length && e.EndsWith(colle, StringComparison.Ordinal)
+                        && TientLieuDe(e[..^colle.Length], m.Mot))
+                    {
+                        ecrit = ecrits[i];
+                        premierJuste = e[..^colle.Length] == SansAccent(m.Mot);
+                        continue;
+                    }
+
+                    // séparés : seulement le mot qui SUIT celui qui tient lieu du premier mot
+                    if (i + 1 >= ecrits.Count || !TientLieuDe(ecrits[i], m.Mot)) continue;
+                    var apres = SansAccent(ecrits[i + 1]);
+                    if (apres.Length < 2 || motsDictes.Contains(apres) || !apres.StartsWith(son, StringComparison.Ordinal)) continue;
+                    var reste = apres[1..];
+                    if (reste == cible
+                        || (cible.Length >= 4 && reste[0] == cible[0] && Math.Abs(reste.Length - cible.Length) <= 1))
+                    {
+                        ecrit = ecrits[i + 1];
+                        premierJuste = e == SansAccent(m.Mot);
+                    }
+                }
                 if (ecrit is null) continue;
 
-                var derniere = lettres[^1];
-                var ligne = $"- « {m.Mot} {m.Suivant} » : il a écrit « {ecrit} ». Le « {son} » qu'il a entendu est une "
+                var derniere = m.Mot[^1];
+                // « petits » : « ts » ; « les », « des » (hors lexique) : la dernière lettre
+                var fin = LettresDuMot(m) is { Length: > 0 } l && l[^1] == derniere ? l : derniere.ToString();
+                var ligne = $"- « {m.Mot} {suivant} » : il a écrit « {ecrit} ». Le « {son} » qu'il a entendu est une "
                     + $"LIAISON : c'est la dernière lettre de « {m.Mot} », le « {derniere} », qui se lie au mot suivant "
-                    + $"(on dit « {m.Mot[..^lettres.Length]}-{son}-{m.Suivant} »). "
-                    + $"Ici, elle S'ENTEND : ne dis pas qu'elle est muette. À l'écrit, « {m.Suivant} » ne prend pas de "
+                    + $"(on dit « {m.Mot[..^fin.Length]}-{son}-{suivant} »). "
+                    + $"Ici, elle S'ENTEND : ne dis pas qu'elle est muette. À l'écrit, « {suivant} » ne prend pas de "
                     + $"« {son} » au début";
-                ligne += ecrits.Contains(m.Mot)
+                ligne += premierJuste
                     ? "."
-                    : $", et « {m.Mot} » s'écrit avec « {lettres} » à la fin.";
+                    : $", et « {m.Mot} » s'écrit avec « {fin} » à la fin.";
                 lignes.Add(ligne);
             }
 
@@ -674,9 +734,9 @@ namespace SchoolWebApp.Api.Services
             + "Beaucoup de dernières lettres s'entendent, surtout dans les prénoms (« Agnès », « Félix »). Si l'élève te "
             + "demande si la dernière lettre d'un autre mot s'entend ou est muette (un prénom, par exemple), ne tranche "
             + "pas : ne dis ni qu'elle est muette ni qu'on l'entend ; dis-lui que ce mot s'écrit comme ça et qu'il se "
-            + "retient en le regardant bien. Devant un mot qui commence par une voyelle ou un h muet, la dernière lettre "
-            + "peut s'entendre en LIAISON (« deux amis » se dit « deu-z-amis ») : c'est pourquoi l'application ne dit "
-            + "rien sur ces mots-là, et toi non plus ne dis jamais que cette lettre y est muette.]";
+            + "retient en le regardant bien. Devant une voyelle, la lettre finale PEUT s'entendre dans certains cas "
+            + "(« deux amis »). Quand l'application dit qu'une lettre est muette, c'est vrai même devant une voyelle "
+            + "(« riz au lait », « un chat orange »). Sinon, n'en parle pas.]";
 
         /// <summary>
         /// Le fait des lettres finales muettes des mots dictés (voir <see cref="FinsMuettesDictees"/>), ou null s'il

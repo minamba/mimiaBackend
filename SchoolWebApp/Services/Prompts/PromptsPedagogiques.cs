@@ -6419,10 +6419,11 @@ namespace SchoolWebApp.Api.Services.Prompts
 
             Le « t » de « chat », le « z » de « riz », le « d » de « nid »,
             le « s » de « gros » : ces lettres s'écrivent et ne se prononcent
-            pas. Seule exception : la LIAISON, devant un mot qui commence par
-            une voyelle ou un h muet — « deux amis » se dit « deu-z-amis »,
-            « un petit enfant » « peti-t-enfant ». Là, la lettre s'entend :
-            ne dis jamais qu'elle est muette dans ce cas.
+            pas. Devant une voyelle, la lettre finale PEUT s'entendre dans
+            certains cas (« deux amis » se dit « deu-z-amis »). Quand
+            l'application dit qu'une lettre est muette, c'est vrai même devant
+            une voyelle (« riz au lait », « un chat orange »). Sinon, n'en
+            parle pas.
             Quand un élève les oublie, ou te demande comment s'écrit un
             tel mot, dis-lui qu'elle ne s'entend pas et qu'elle se retient en
             regardant bien le mot, ou grâce à un mot de la même famille où on
