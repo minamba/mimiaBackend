@@ -597,13 +597,18 @@ namespace SchoolWebApp.Dal.Repositories
                 .Where(d => d.EleveId == eleveId
                             && d.MatiereId == matiereId
                             && d.Etat == EtatDictee.EnAttente)
-                .Select(d => d.TexteDicte)
+                .Select(d => new { d.Id, d.TexteDicte, d.ConversationId })
                 .ToListAsync(ct);
 
             // RÈGLE DU MASTER (v3, B9) : autoriser l'archivage n'écrase rien —
             // c'est `AjouterAsync` qui décide du rattachement, et il ouvre une
-            // nouvelle dictée quand aucune ne correspond.
-            return enAttente.Any(texte => Ressemblent(Mots(texte), attendus));
+            // nouvelle dictée quand aucune ne correspond. Elle est GARDÉE telle
+            // quelle, plus ce que `AjouterAsync` saurait rattacher (« chats. »
+            // pour « chat. ») : jamais un NON là où le master disait OUI.
+            return enAttente.Any(d => Ressemblent(Mots(d.TexteDicte), attendus))
+                || DicteeARattacher(
+                    enAttente.Select(d => (d.Id, (string?)d.TexteDicte, d.ConversationId)).ToList(), texteDicte,
+                    conversationId, existe && copieRecue) is not null;
         }
 
         public async Task<int> SupprimerAsync(
