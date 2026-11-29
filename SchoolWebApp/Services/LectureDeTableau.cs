@@ -37,14 +37,23 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"\b(?:quel|quelle|quels|quelles|lequel|laquelle|qui)\b")]
         private static partial Regex Interrogatif();
 
-        [GeneratedRegex(@"\b(?:le|la|l')\s*(?<sens>plus|moins)\b")]
+        // Le mot qui suit « le/la plus|moins » : « de / d' », rien (« qui en a le plus ? ») ou un adjectif de la liste blanche.
+        [GeneratedRegex(@"\b(?:le|la|l')\s*(?<sens>plus|moins)\b(?:\s*(?<suite>d'|\p{L}+))?")]
         private static partial Regex Superlatif();
 
         [GeneratedRegex(@"\b(?:combien|en tout|au total|ensemble|deuxieme|second|seconde|troisieme|2e|3e|apres|avant)\b")]
         private static partial Regex HorsSujet();
 
-        [GeneratedRegex(@"\ble plus (?:petit|faible|bas)\b|\bla plus (?:petite|faible|basse)\b")]
-        private static partial Regex PlusPetit();
+        /// <summary>
+        /// Signalement #86 v2 (Ismail) : seuls ces adjectifs ont un sens sûr par rapport au nombre du tableau. Alignés : le plus X
+        /// = le plus grand nombre. Inverses : le plus X = le plus petit nombre (« le plus léger » = le moins de kilos). Tout autre
+        /// mot (rapide, lent, vite, vieux, chaud…) : pas de verdict, car le sens dépend de ce que mesure le tableau (temps ou vitesse).
+        /// </summary>
+        [GeneratedRegex(@"^(?:aimee?s?|choisie?s?|preferee?s?|vendue?s?|votee?s?|grande?s?|haute?s?|gros|grosses?|lourde?s?|longs?|longues?|chers?|cheres?|nombreux|nombreuses?|elevee?s?)$")]
+        private static partial Regex AdjectifAligne();
+
+        [GeneratedRegex(@"^(?:petite?s?|faibles?|bas|basses?|legers?|legeres?|courte?s?|jeunes?|froide?s?)$")]
+        private static partial Regex AdjectifInverse();
 
         [GeneratedRegex(@"\b(?:pas|non|ni|jamais)\b|\bn'")]
         private static partial Regex Negation();
@@ -77,7 +86,12 @@ namespace SchoolWebApp.Api.Services
             if (!Interrogatif().IsMatch(q) || HorsSujet().IsMatch(q)) return null;
             var sup = Superlatif().Match(q);
             if (!sup.Success) return null;
-            var auPlus = sup.Groups["sens"].Value == "plus" && !PlusPetit().IsMatch(q);
+            var suite = sup.Groups["suite"].Value;
+            bool inverse;
+            if (suite.Length == 0 || suite is "d'" or "de" || AdjectifAligne().IsMatch(suite)) inverse = false;
+            else if (AdjectifInverse().IsMatch(suite)) inverse = true;
+            else return null;
+            var auPlus = (sup.Groups["sens"].Value == "plus") != inverse;
 
             var lignes = DernierTableau(messages);
             if (lignes is null) return null;

@@ -88,6 +88,47 @@ namespace SchoolWebApp.Tests
             Assert.Null(Juger(reponse, prof));
         }
 
+        // #86 v2 (Ismail) : adjectif inverse nommé → le plus petit nombre est la bonne réponse.
+        [Theory]
+        [InlineData("Chat : 4 kg\nChien : 12 kg\nLapin : 2 kg", "Quel animal est le plus léger ?", "le lapin", "le chien")]
+        [InlineData("Léa : 9 ans\nTom : 7 ans\nNina : 11 ans", "Qui est le plus jeune ?", "Tom", "Nina")]
+        [InlineData("Lundi : 12 degrés\nMardi : 4 degrés\nMercredi : 8 degrés", "Quel jour a été le plus froid ?", "mardi", "lundi")]
+        [InlineData("Rouge : 15 cm\nBleu : 6 cm\nVert : 10 cm", "Quel ruban est le plus court ?", "le bleu", "le rouge")]
+        [InlineData("Chat : 4 kg\nChien : 12 kg\nLapin : 2 kg", "Quel animal est le moins lourd ?", "le lapin", "le chien")]
+        [InlineData("Chat : 4 kg\nChien : 12 kg\nLapin : 2 kg", "Quel animal est le moins léger ?", "le chien", "le lapin")]
+        public void Adjectif_inverse_attend_la_plus_petite_ligne(string tableau, string question, string juste, string faux)
+        {
+            var prof = $"[ARDOISE]{tableau}[/ARDOISE]\n{question}";
+            Assert.Equal(CalculAuTableau.Jugement.Juste, Juger(juste, prof)?.Jugement);
+            Assert.Equal(CalculAuTableau.Jugement.Faux, Juger(faux, prof)?.Jugement);
+        }
+
+        // #86 v2 : adjectif hors liste blanche (le sens dépend de ce que mesure le tableau) → aucun verdict, ni juste ni faux.
+        [Theory]
+        [InlineData("Léa : 12 s\nTom : 9 s\nSam : 15 s", "Qui est le plus rapide ?")]
+        [InlineData("Léa : 12 s\nTom : 9 s\nSam : 15 s", "Qui est le plus lent ?")]
+        [InlineData("Léa : 12 s\nTom : 9 s\nSam : 15 s", "Qui a couru le plus vite ?")]
+        [InlineData("Léa : 9 ans\nTom : 7 ans\nNina : 11 ans", "Qui est le plus vieux ?")]
+        [InlineData("Lundi : 12 degrés\nMardi : 4 degrés\nMercredi : 8 degrés", "Quel jour a été le plus chaud ?")]
+        public void Adjectif_hors_liste_pas_de_verdict(string tableau, string question)
+        {
+            var prof = $"[ARDOISE]{tableau}[/ARDOISE]\n{question}";
+            Assert.Null(Juger("Tom", prof));
+            Assert.Null(Juger("Sam", prof));
+            Assert.Null(Juger("Léa", prof));
+            Assert.Null(Juger("lundi", prof));
+            Assert.Null(Juger("mardi", prof));
+        }
+
+        [Fact]
+        public void Adjectif_aligne_et_plus_seul_attendent_la_plus_grande_ligne()
+        {
+            const string tableau = "[ARDOISE]Chat : 4 kg\nChien : 12 kg\nLapin : 2 kg[/ARDOISE]\n";
+            Assert.Equal(CalculAuTableau.Jugement.Juste, Juger("le chien", tableau + "Quel animal est le plus lourd ?")?.Jugement);
+            Assert.Equal(CalculAuTableau.Jugement.Faux, Juger("le lapin", tableau + "Quel animal est le plus lourd ?")?.Jugement);
+            Assert.Equal(CalculAuTableau.Jugement.Juste, Juger("le chien", tableau + "Lequel pèse le plus ?")?.Jugement);
+        }
+
         [Fact]
         public void Egalite_en_tete_pas_de_verdict()
         {
