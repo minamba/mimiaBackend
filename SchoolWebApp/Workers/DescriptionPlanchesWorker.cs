@@ -1064,9 +1064,28 @@ namespace SchoolWebApp.Api.Workers
         /// disparaîtrait sans laisser de trace ; une planche étrangère qui passe
         /// se voit au premier cours.
         /// </summary>
+        /// <summary>
+        /// LE CODE INFORMATIQUE N'EST PAS UNE LANGUE — Camara, le 29/11/2026 : « je comprends pas le problème, ça dit
+        /// que c'est pas en français ». La planche « Un programme structuré en sous-programmes » (techno, 3e) était
+        /// écartée : la moitié de ses légendes sont des noms de fonctions (`allumer_feu()`, `lire_capteur`), que le
+        /// modèle prenait pour une langue étrangère. Ils sont retirés AVANT la question : identifiants à tiret bas,
+        /// appels `nom()`. Le reste (« programme principal », « # Gestion du feu ») est jugé normalement. Public pour
+        /// être testé sans réseau.
+        /// </summary>
+        public static string SansCodeInformatique(string legendes) =>
+            System.Text.RegularExpressions.Regex.Replace(
+                    legendes ?? string.Empty,
+                    @"\b[\p{L}\d]*_[\p{L}\d_]*(\(\))?|\b\p{L}[\p{L}\d]*\(\)",
+                    " ")
+                .Trim();
+
         private async Task<bool> EstAcceptableAsync(
             string legendes, string? matiereCode, CancellationToken ct)
         {
+            // Le code retiré, il faut encore deux mots pour qu'une question de langue ait un sens (comme en amont).
+            legendes = SansCodeInformatique(legendes);
+            if (System.Text.RegularExpressions.Regex.Matches(legendes, @"\p{L}{3,}").Count < 2) return true;
+
             // LA LANGUE DE LA MATIÈRE EST ATTENDUE, PAS TOLÉRÉE.
             //
             // Sur une planche d'anglais, « The ball is in the box » en face de
@@ -1145,9 +1164,10 @@ namespace SchoolWebApp.Api.Workers
                                     + $"en {accepte} ?\n\n"
                                     + "Les noms propres, noms de lieux, sigles, symboles, chiffres, "
                                     + "unités, termes latins et mots empruntés passés dans l'usage "
-                                    + "(spoutnik, perestroïka, Erlenmeyer, leader) ne comptent PAS "
-                                    + "comme une autre langue : ils s'emploient tels quels en "
-                                    + "français.\n\n"
+                                    + "(spoutnik, perestroïka, Erlenmeyer, leader), ainsi que le CODE "
+                                    + "INFORMATIQUE (noms de fonctions et de variables, mots-clés comme "
+                                    + "if, while, print, def), ne comptent PAS comme une autre langue : "
+                                    + "ils s'emploient tels quels en français.\n\n"
                                     + $"Réponds NON uniquement si la MAJORITÉ du texte est dans "
                                     + $"une langue qui n'est ni {accepte}.\n\n"
                                     + "Réponds par OUI ou NON, un seul mot.",
