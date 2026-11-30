@@ -71,7 +71,10 @@ namespace SchoolWebApp.Api.Services
             foreach (var c in fragment)
             {
                 _retenu.Append(c);
-                if ((c is '.' or '!' or '?' or '\n' or ']' or '»') && PeutSortir()) sortie.Append(Vider());
+                // Fin de phrase, ou fin d'un tableau (pas un « » » : la phrase continue souvent après une citation).
+                var fin = c is '.' or '!' or '?' or '\n'
+                    || (c == ']' && _retenu.ToString().EndsWith(FermeArdoise, StringComparison.OrdinalIgnoreCase));
+                if (fin && PeutSortir()) sortie.Append(Vider());
             }
 
             return sortie.ToString();
@@ -126,7 +129,7 @@ namespace SchoolWebApp.Api.Services
                 return r == m.Groups["c"].Value ? m.Value : "« " + r.Trim() + " »";
             });
 
-            if (_gardeVerdict && s.IndexOf(OuvreArdoise, StringComparison.OrdinalIgnoreCase) < 0 && VerdictJuste().IsMatch(s))
+            if (_gardeVerdict && s.IndexOf(OuvreArdoise, StringComparison.OrdinalIgnoreCase) < 0 && DeclareToutJuste(s))
             {
                 Remplacements++;
                 var debut = s.Length - s.TrimStart().Length;
@@ -145,18 +148,17 @@ namespace SchoolWebApp.Api.Services
             var nette = ligne.Trim();
             var mots = MotsDe(nette);
             if (mots.Count < MotsMinCitation) return ligne;
-            if (_recents.Contains(nette) || _anciens.Contains(nette)) return ligne;
+            if (_recents.Concat(_anciens).Any(u => MemeTexte(nette, u))) return ligne;
 
             var recent = Ressemble(mots, _recents);
             if (recent is not null)
             {
-                if (Net(recent) == Net(nette)) return ligne;
                 Remplacements++;
                 return ligne[..(ligne.Length - ligne.TrimStart().Length)] + recent;
             }
 
             var ancien = Ressemble(mots, _anciens);
-            if (ancien is not null && Net(ancien) != Net(nette))
+            if (ancien is not null)
             {
                 Remplacements++;
                 return null;
@@ -166,6 +168,37 @@ namespace SchoolWebApp.Api.Services
         }
 
         private static string Net(string s) => Regex.Replace(s.Trim(), @"\s+", " ");
+
+        // Ce qu'il a écrit, aux blancs près ; le professeur peut ne pas reprendre SA ponctuation finale (il n'en ajoute pas).
+        private static bool MemeTexte(string ligne, string sien)
+            => Net(ligne) == Net(sien) || Net(ligne) == Net(sien).TrimEnd('.', '!', '?', '…', ' ');
+
+        /// <summary>
+        /// La phrase déclare son TEXTE juste. Pas un mot cité (« « dormir » bien écrit », « tu as bien corrigé « jardin » » :
+        /// un éloge partiel reste), ni « pour que ce soit tout juste ».
+        /// </summary>
+        private static bool DeclareToutJuste(string phrase)
+        {
+            foreach (Match m in VerdictJuste().Matches(phrase))
+            {
+                var avant = phrase[Math.Max(0, m.Index - 25)..m.Index];
+                var apres = phrase[(m.Index + m.Length)..].TrimStart();
+                if (apres.StartsWith('«')) continue;
+                // « « dormir » bien écrit » : un MOT cité juste avant (3 mots au plus) ; une phrase citée ne compte pas.
+                var ferme = avant.LastIndexOf('»');
+                if (ferme >= 0)
+                {
+                    var finCitation = Math.Max(0, m.Index - 25) + ferme;
+                    var ouvre = phrase.LastIndexOf('«', finCitation);
+                    if (ouvre >= 0 && MotsDe(phrase[(ouvre + 1)..finCitation]).Count <= 3) continue;
+                }
+
+                if (Regex.IsMatch(avant, @"\b(?:soit|mots?)\s*$", RegexOptions.IgnoreCase)) continue;
+                return true;
+            }
+
+            return false;
+        }
 
         private static string? Ressemble(List<string> mots, List<string> unites)
         {

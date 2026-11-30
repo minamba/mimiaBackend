@@ -140,6 +140,34 @@ namespace SchoolWebApp.Tests
             Assert.Equal(reponse, flux);
         }
 
+        [Theory]
+        // Éloges partiels (un mot cité) et tournures qui ne déclarent pas le texte juste : intacts (corpus revues/corpus).
+        [InlineData("Tu as bien corrigé « jardin » et « feuille ». Pour « loup », regarde bien.")]
+        [InlineData("Bravo Adam, « chien » est bien écrit maintenant !")]
+        [InlineData("Tu peux me réécrire ta phrase avec « dormir » bien écrit ?")]
+        [InlineData("Il manque juste quelques lettres pour que ce soit tout juste. Regarde le mot « et ».")]
+        [InlineData("Trois mots bien écrits maintenant : « sac », « pot » et « rue » !")]
+        public void Verdict_garde_ne_touche_pas_un_eloge_partiel(string reponse)
+        {
+            var f = FiltreDuTour(new[] { Demande }, Texte1, texteDuTour: true)!;
+            Assert.Equal(reponse, Passer(f, reponse, 3).Flux);
+        }
+
+        [Fact]
+        public void Citation_de_la_version_corrigee_puis_tout_juste_les_deux_sont_gardes()
+        {
+            // Le 1er signalement (25/11) mot pour mot : « « Le chat se réveille… » C'est tout juste maintenant ! »
+            var f = FiltreDuTour(new[] { Demande, Texte1 }, Texte2, texteDuTour: true)!;
+            var (flux, enregistre) = Passer(f, "« Le chat se réveille et il mange sa pâtée. Il est content. » C'est tout juste maintenant ! Tu veux continuer ?", 4);
+            foreach (var sortie in new[] { flux, enregistre })
+            {
+                Assert.DoesNotContain("pâtée", sortie);
+                Assert.DoesNotContain("tout juste", sortie);
+                Assert.Contains(TexteFideleAuTableau.PhraseIlResteDesFautes, sortie);
+                Assert.Contains("Tu veux continuer ?", sortie);
+            }
+        }
+
         [Fact]
         public void Sa_version_marquee_au_tableau_redevient_son_texte_mot_pour_mot()
         {

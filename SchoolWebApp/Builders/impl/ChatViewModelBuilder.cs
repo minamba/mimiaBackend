@@ -4488,7 +4488,7 @@ namespace SchoolWebApp.Api.Builders.impl
             TexteFideleAuTableau? filtreTexteFidele = null;
             List<string?>? textesRecents = null, textesAnciens = null;
             var fautesSuresDuTexte = new List<string>();
-            if (!controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres && !correctionDictee.Ouverte
+            if (!venuDuMicro && !controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres && !correctionDictee.Ouverte
                 && !exercicesTypeEnJeu && longueurApresCopie is null)
             {
                 var messagesDeLEleve = historique.Where(m => m.Role == "user").Select(m => (string?)m.Contenu).Append(contenu).ToList();
@@ -4502,7 +4502,7 @@ namespace SchoolWebApp.Api.Builders.impl
             if (nouvelleVersionDuTexte)
             {
                 declencheur += "\n\n" + NouvelleVersionDuTexte.Rappel;
-                fautesSuresDuTexte = TexteFideleAuTableau.FautesSures(contenu);
+                if (!venuDuMicro) fautesSuresDuTexte = TexteFideleAuTableau.FautesSures(contenu);
                 if (fautesSuresDuTexte.Count > 0) declencheur += "\n\n" + TexteFideleAuTableau.FaitFautesSures(fautesSuresDuTexte);
             }
             // #89 KO lot 4 (Adam, 30/11/2026) : le PREMIER envoi de son texte, ou la phrase suivante, après « tu m'aides à
@@ -4516,7 +4516,7 @@ namespace SchoolWebApp.Api.Builders.impl
                     exercicesTypeEnJeu, copieDejaJugee: longueurApresCopie is not null))
             {
                 declencheur += "\n\n" + NouvelleVersionDuTexte.RappelTexteACorriger;
-                fautesSuresDuTexte = TexteFideleAuTableau.FautesSures(contenu);
+                if (!venuDuMicro) fautesSuresDuTexte = TexteFideleAuTableau.FautesSures(contenu);
                 if (fautesSuresDuTexte.Count > 0) declencheur += "\n\n" + TexteFideleAuTableau.FaitFautesSures(fautesSuresDuTexte);
             }
             // #89 KO lot 7 : il RÉÉCRIT UN MOT de son texte à corriger (« dormir » pour « dormire ») — voir
