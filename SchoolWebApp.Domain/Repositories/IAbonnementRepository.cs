@@ -86,6 +86,13 @@ namespace SchoolWebApp.Domain.Repositories
         Task<EtatQuota?> OuvrirEssaiAsync(int parentId, CancellationToken ct = default);
 
         /// <summary>
+        /// POURQUOI L'ESSAI N'A PAS ÉTÉ OUVERT (30/11/2026, pour les logs) : « essais fermés dans les Modes », « aucune
+        /// offre d'essai active », « déjà abonné », « adresse ayant déjà eu son essai », ou null si rien ne l'empêche.
+        /// Lecture seule, appelée seulement quand l'ouverture a échoué.
+        /// </summary>
+        Task<string?> RaisonEssaiRefuseAsync(int parentId, CancellationToken ct = default);
+
+        /// <summary>
         /// Les abonnements Stripe de ce parent, pour aller les résilier chez
         /// Stripe avant d'effacer son compte. Vide s'il n'a jamais payé.
         /// </summary>

@@ -636,7 +636,8 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ExternalLogin(string provider, string? returnUrl = null)
+        public async Task<IActionResult> ExternalLogin(
+            string provider, string? returnUrl = null, bool conditions = false, bool offres = false)
         {
             // Sans ce contrôle, un provider non enregistré fait planter le
             // pipeline en 500 au lieu de renvoyer un message compréhensible.
@@ -651,6 +652,12 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             var redirectUrl = Url.Action(nameof(ExternalLoginCallback), "Account", new { returnUrl });
             var properties = _signInManager.ConfigureExternalAuthenticationProperties(provider, redirectUrl);
+
+            // LES CASES DE LA PAGE D'INSCRIPTION (30/11/2026) voyagent avec la demande, dans les propriétés signées de
+            // l'authentification externe : à la création du compte, elles sont gardées comme par le formulaire.
+            if (conditions) properties.Items[ProprieteConditions] = DateTime.UtcNow.ToString("O");
+            if (offres) properties.Items[ProprieteOffres] = DateTime.UtcNow.ToString("O");
+
             return Challenge(properties, provider);
         }
 
@@ -787,6 +794,11 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             await _userManager.AddLoginAsync(user, info);
 
+            // LES ACCORDS COCHÉS SUR LA PAGE D'INSCRIPTION (30/11/2026) : les mêmes traces que le formulaire. Arrivé par
+            // la page de CONNEXION, il n'a rien coché : rien n'est écrit, et le site lui présentera la fenêtre des
+            // conditions à sa première visite.
+            await GarderAccordsExternesAsync(user, info.AuthenticationProperties);
+
             // Le MÊME mail de bienvenue que par le formulaire.
             //
             // Il manquait sur ce chemin : un parent arrivé par Google était
@@ -830,6 +842,35 @@ namespace SchoolWebApp.IdentityServer.Controllers
         // Helpers
         // ------------------------------------------------------------------
         /// <summary>Noms des fournisseurs externes réellement enregistrés.</summary>
+        private const string ProprieteConditions = "mimia_cgv_cochees_le";
+        private const string ProprieteOffres = "mimia_offres_cochees_le";
+
+        /// <summary>Les cases cochées avant Google ou Apple, gardées comme par le formulaire (même claims).</summary>
+        private async Task GarderAccordsExternesAsync(ApplicationUser user, Microsoft.AspNetCore.Authentication.AuthenticationProperties? proprietes)
+        {
+            if (proprietes is null) return;
+
+            if (proprietes.Items.TryGetValue(ProprieteConditions, out var cgv) && !string.IsNullOrWhiteSpace(cgv))
+            {
+                var r1 = await _userManager.AddClaimAsync(user, new System.Security.Claims.Claim("cgv_cochees_le", cgv));
+                var r2 = await _userManager.AddClaimAsync(user,
+                    new System.Security.Claims.Claim("cgv_version", SchoolWebApp.Domain.Models.ConditionsEnVigueur.Version));
+                if (!r1.Succeeded || !r2.Succeeded)
+                {
+                    _logger.LogWarning("Conditions cochees (inscription externe) non enregistrees pour le compte {UserId}.", user.Id);
+                }
+            }
+
+            if (proprietes.Items.TryGetValue(ProprieteOffres, out var offres) && !string.IsNullOrWhiteSpace(offres))
+            {
+                var r = await _userManager.AddClaimAsync(user, new System.Security.Claims.Claim("offres_cochees_le", offres));
+                if (!r.Succeeded)
+                {
+                    _logger.LogWarning("Consentement aux offres (inscription externe) non enregistre pour le compte {UserId}.", user.Id);
+                }
+            }
+        }
+
         private async Task<IList<string>> FournisseursExternesAsync()
         {
             var schemas = await _signInManager.GetExternalAuthenticationSchemesAsync();

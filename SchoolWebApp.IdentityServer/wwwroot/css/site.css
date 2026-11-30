@@ -308,6 +308,24 @@ h1 {
 .btn-google:hover { background: var(--bg); }
 .btn-google svg { width: 18px; height: 18px; flex-shrink: 0; }
 
+/* LA FENÊTRE DES CASES OBLIGATOIRES (30/11/2026) : avant l'inscription par Google ou Apple. */
+.fenetre-cases {
+    max-width: 420px;
+    width: calc(100% - 32px);
+    padding: 24px 22px 20px;
+    border: 1px solid var(--line-bouton);
+    border-radius: 16px;
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.fenetre-cases::backdrop { background: rgba(5, 8, 25, 0.6); }
+.fenetre-cases h2 { margin: 0 0 10px; font-size: 20px; }
+.fenetre-cases p { margin: 0 0 8px; line-height: 1.5; }
+.fenetre-cases ul { margin: 0 0 18px; padding-left: 20px; line-height: 1.5; }
+.fenetre-cases .btn { width: 100%; }
+
 /* LE BOUTON APPLE (30/11/2026) : noir à logo blanc, comme le demandent les règles d'Apple ; sous celui de Google. */
 .btn-apple {
     display: flex;
@@ -711,68 +729,75 @@ html.blue-sky.saison-black-friday .auth-card { box-shadow: 0 30px 80px rgba(0, 0
 html.blue-sky.saison-black-friday h1 { text-shadow: 0 2px 20px rgba(200, 140, 0, 0.45); }
 html.blue-sky.saison-black-friday .field input:focus { outline-color: #ffcc4d; }
 html.blue-sky.saison-black-friday .badge-beta { border-color: rgba(245, 179, 1, 0.45); background: rgba(245, 179, 1, 0.14); color: #ffe199; }
+/* BACK TO SCHOOL — refait le 30/11/2026 comme le site (26/11) : le ciel clair et les deux élèves (même fond que le
+   site), une carte BLEU MARINE, des accents JAUNES, le bouton principal corail. Le vert d'origine est abandonné. Le
+   texte posé à même le ciel (la note sous la carte) passe en marine. */
 html.blue-sky.saison-back-to-school {
-    --card: rgba(5, 62, 44, 0.64);
-    --ink-soft: #d2f2e2;
-    --line: rgba(190, 240, 215, 0.26);
-    --line-bouton: rgba(210, 242, 226, 0.58);
-    --accent: #d62839;
-    --accent-survol: #b71f2f;
+    --card: rgba(19, 48, 110, 0.82);
+    --ink-soft: #d6e2fb;
+    --line: rgba(190, 212, 255, 0.34);
+    --line-bouton: rgba(214, 226, 251, 0.58);
+    --accent: #ec4330;
+    --accent-survol: #cf3424;
     --accent-texte: #ffd966;
     --accent-ink: #ffffff;
 }
 
 html.blue-sky.saison-back-to-school body {
     background:
-        linear-gradient(180deg, rgba(4, 60, 40, 0.48), rgba(4, 55, 38, 0.4)) fixed,
-        #0f6b4d url('../img/back_to_school_bg.webp') center top / cover no-repeat fixed;
+        linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04)) fixed,
+        #13306e url('../img/back_to_school_bg_v2.webp') center top / cover no-repeat fixed;
 }
 
 @media (max-width: 700px), (hover: none) {
     html.blue-sky.saison-back-to-school body {
-        background: linear-gradient(180deg, rgba(4, 60, 40, 0.48), rgba(4, 55, 38, 0.4)), #0f6b4d url('../img/back_to_school_bg.webp') center top / cover no-repeat;
+        background: linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04)), #13306e url('../img/back_to_school_bg_v2.webp') center top / cover no-repeat;
         background-attachment: scroll;
     }
 }
 
-html.blue-sky.saison-back-to-school .auth-card { box-shadow: 0 30px 80px rgba(2, 30, 20, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
-html.blue-sky.saison-back-to-school h1 { text-shadow: 0 2px 16px rgba(3, 60, 40, 0.55); }
+html.blue-sky.saison-back-to-school .auth-card { box-shadow: 0 30px 80px rgba(11, 31, 77, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1); }
+html.blue-sky.saison-back-to-school h1 { text-shadow: 0 2px 16px rgba(11, 31, 77, 0.45); }
 html.blue-sky.saison-back-to-school .field input:focus { outline-color: #ffd966; }
 html.blue-sky.saison-back-to-school .badge-beta { border-color: rgba(255, 200, 61, 0.45); background: rgba(255, 200, 61, 0.14); color: #ffe9a8; }
-html.blue-sky.saison-back-to-school .auth-footnote { color: #d2f2e2; }
+/* Sous la carte, à même le ciel clair : en marine, sans halo. */
+html.blue-sky.saison-back-to-school .auth-footnote { color: #0b1f4d; text-shadow: none; font-weight: 600; }
 
 html.blue-sky.saison-black-friday .auth-footnote { color: #bdbdbd; }
 
-/* CYBER MONDAY (15/11/2026) : nuit violette, néons magenta et cyan. */
+/* CYBER MONDAY — refait le 30/11/2026 comme le site (29/11) : nuit BLEUE au Japon (même fond que le site, copié de
+   src/assets/saisons), néons bleus, appel principal ORANGE. Remplace la nuit violette à néons magenta du 15/11. */
 html.blue-sky.saison-cyber-monday {
-    --card: rgba(18, 10, 50, 0.7);
-    --ink-soft: #cfc8ee;
-    --line: rgba(150, 220, 255, 0.26);
-    --line-bouton: rgba(207, 200, 238, 0.5);
-    --accent: #c2187f;
-    --accent-survol: #a01268;
-    --accent-texte: #ff7ae3;
+    --card: rgba(6, 22, 76, 0.74);
+    --ink-soft: #c9d6f5;
+    --line: rgba(96, 170, 255, 0.4);
+    --line-bouton: rgba(201, 214, 245, 0.5);
+    --accent: #e8600c;
+    --accent-survol: #cc4f06;
+    --accent-texte: #ffa04a;
     --accent-ink: #ffffff;
 }
 
 html.blue-sky.saison-cyber-monday body {
     background:
-        linear-gradient(rgba(5, 0, 20, 0.28), rgba(5, 0, 20, 0.28)) fixed,
-        #0b0620 url('../img/cyber_monday_bg.webp') center top / cover no-repeat fixed;
+        linear-gradient(rgba(2, 10, 40, 0.62), rgba(2, 10, 40, 0.62)) fixed,
+        #041140 url('../img/cyber_monday_bg_v2.webp') center top / cover no-repeat fixed;
 }
 
 @media (max-width: 700px), (hover: none) {
     html.blue-sky.saison-cyber-monday body {
-        background: linear-gradient(rgba(5, 0, 20, 0.28), rgba(5, 0, 20, 0.28)), #0b0620 url('../img/cyber_monday_bg.webp') center top / cover no-repeat;
+        background: linear-gradient(rgba(2, 10, 40, 0.62), rgba(2, 10, 40, 0.62)), #041140 url('../img/cyber_monday_bg_v2.webp') center top / cover no-repeat;
         background-attachment: scroll;
     }
 }
 
-html.blue-sky.saison-cyber-monday .auth-card { box-shadow: 0 30px 80px rgba(5, 0, 20, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
-html.blue-sky.saison-cyber-monday h1 { text-shadow: 0 2px 20px rgba(34, 200, 255, 0.5); }
-html.blue-sky.saison-cyber-monday .field input:focus { outline-color: #5cf2ff; }
-html.blue-sky.saison-cyber-monday .badge-beta { border-color: rgba(255, 63, 210, 0.45); background: rgba(255, 63, 210, 0.14); color: #ffc4f2; }
-html.blue-sky.saison-cyber-monday .auth-footnote { color: #cfc8ee; }
+html.blue-sky.saison-cyber-monday .auth-card {
+    box-shadow: 0 0 22px rgba(70, 160, 255, 0.42), 0 0 36px rgba(190, 80, 255, 0.2), 0 30px 80px rgba(0, 4, 24, 0.55);
+}
+html.blue-sky.saison-cyber-monday h1 { text-shadow: 0 2px 20px rgba(80, 180, 255, 0.5); }
+html.blue-sky.saison-cyber-monday .field input:focus { outline-color: #4fe3ff; }
+html.blue-sky.saison-cyber-monday .badge-beta { border-color: rgba(164, 92, 255, 0.55); background: rgba(110, 50, 220, 0.16); color: #e6d8ff; }
+html.blue-sky.saison-cyber-monday .auth-footnote { color: #c9d6f5; }
 
 
 /* ================================================================== */
@@ -1099,8 +1124,8 @@ html.blue-sky.saison-soldes-ete { --lueur: #7fd3ff; }
 html.blue-sky.saison-soldes-hiver { --lueur: #8fd0ff; }
 html.blue-sky.saison-french-days { --lueur: #8fa6ff; }
 html.blue-sky.saison-black-friday { --lueur: #f5c542; }
-html.blue-sky.saison-back-to-school { --lueur: #7fe0b0; }
-html.blue-sky.saison-cyber-monday { --lueur: #5cf2ff; }
+html.blue-sky.saison-back-to-school { --lueur: #9fd0ff; }
+html.blue-sky.saison-cyber-monday { --lueur: #4fb0ff; }
 
 @media (max-width: 460px) {
     .auth-card { padding: 24px 18px 28px; border-radius: 24px; background-size: 110px auto, 150px auto, 70% 18%, auto; }

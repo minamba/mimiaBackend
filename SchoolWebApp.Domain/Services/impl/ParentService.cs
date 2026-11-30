@@ -7,11 +7,16 @@ namespace SchoolWebApp.Domain.Services.impl
     {
         private readonly IParentRepository _parentRepository;
         private readonly IAbonnementRepository? _abonnements;
+        private readonly Microsoft.Extensions.Logging.ILogger<ParentService>? _logger;
 
-        public ParentService(IParentRepository parentRepository, IAbonnementRepository? abonnements = null)
+        public ParentService(
+            IParentRepository parentRepository,
+            IAbonnementRepository? abonnements = null,
+            Microsoft.Extensions.Logging.ILogger<ParentService>? logger = null)
         {
             _parentRepository = parentRepository ?? throw new ArgumentNullException(nameof(parentRepository));
             _abonnements = abonnements;
+            _logger = logger;
         }
 
         public Task<IEnumerable<Parent>> GetParentsAsync() =>
@@ -67,11 +72,30 @@ namespace SchoolWebApp.Domain.Services.impl
             {
                 try
                 {
-                    await _abonnements.OuvrirEssaiAsync(cree.Id);
+                    var etat = await _abonnements.OuvrirEssaiAsync(cree.Id);
+
+                    // L'ESSAI REFUSÉ LAISSE UNE TRACE (30/11/2026) : un parent inscrit par Google sans essai, et rien dans
+                    // les logs pour dire pourquoi. `docker logs mimia | grep -i essai`.
+                    if (etat is null || !etat.EstEssai)
+                    {
+                        var raison = await _abonnements.RaisonEssaiRefuseAsync(cree.Id);
+                        if (raison is not null)
+                        {
+                            Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(_logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ParentService>.Instance,
+                                "Essai non ouvert pour le parent {ParentId} : {Raison}.", cree.Id, raison);
+                        }
+                    }
+                    else
+                    {
+                        Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(_logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ParentService>.Instance,
+                            "Essai ouvert pour le nouveau parent {ParentId}.", cree.Id);
+                    }
                 }
-                catch
+                catch (Exception ex)
                 {
                     // Le compte existe ; l'essai reste à prendre sur les tarifs.
+                    Microsoft.Extensions.Logging.LoggerExtensions.LogError(_logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ParentService>.Instance,
+                        ex, "Ouverture de l'essai en echec pour le parent {ParentId}.", cree.Id);
                 }
             }
 

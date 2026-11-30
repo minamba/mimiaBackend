@@ -437,6 +437,27 @@ namespace SchoolWebApp.Dal.Repositories
             return true;
         }
 
+        public async Task<string?> RaisonEssaiRefuseAsync(int parentId, CancellationToken ct = default)
+        {
+            var ouverts = await _context.Reglages.AsNoTracking()
+                .Where(r => r.Cle == CleEssaisOuverts).Select(r => r.Valeur).FirstOrDefaultAsync(ct);
+            if (string.Equals(ouverts, "false", StringComparison.OrdinalIgnoreCase)) return "essais fermés dans les Modes";
+
+            if (!await _context.Offres.AsNoTracking().AnyAsync(o => o.EstEssai && o.Active, ct)) return "aucune offre d'essai active";
+
+            if (await _context.Abonnements.AsNoTracking().AnyAsync(a => a.ParentId == parentId, ct)) return "déjà abonné";
+
+            var mail = await _context.Parents.AsNoTracking()
+                .Where(p => p.Id == parentId).Select(p => p.Mail).FirstOrDefaultAsync(ct);
+            var empreinte = EmpreinteMail.Calculer(mail, _sel);
+            if (empreinte.Length > 0 && await _context.EssaisConsommes.AsNoTracking().AnyAsync(e => e.MailHache == empreinte, ct))
+            {
+                return "adresse ayant déjà eu son essai (garde anti-abus, survit à la suppression du compte)";
+            }
+
+            return null;
+        }
+
         public async Task<EtatQuota?> OuvrirEssaiAsync(
             int parentId, CancellationToken ct = default)
         {
