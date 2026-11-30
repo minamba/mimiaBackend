@@ -824,7 +824,33 @@ namespace SchoolWebApp.Api.Services
 
         /// <summary>Le professeur enseigne une langue étrangère, la réponse est tapée, et le code y voit des fautes sûres.</summary>
         public static bool FautesTapees(string? agentSlug, string? message, bool ditAuMicro) =>
-            !ditAuMicro && PromptsPedagogiques.LangueDe(agentSlug) == "es" && FautesEspagnol(message).Count > 0;
+            !ditAuMicro && PromptsPedagogiques.LangueDe(agentSlug) == "es" && FautesTapeesEspagnol(message).Count > 0;
+
+        /// <summary>
+        /// Audit espagnol 2 (D8, 🟡 3 d'Ismail) : les fautes de <see cref="FautesEspagnol"/> SAUF le mot qu'il CITE dans
+        /// une question en français sur son sens ou son écriture (« C'est quoi un medico ? », « Comment on écrit pelicula
+        /// en espagnol ? ») : ce n'est pas une réponse, il demande. Le mot reste une faute s'il revient dans une autre
+        /// phrase du message. Une faute de genre reste (« c'est bien la coche ? » propose une forme : #95 v3).
+        /// </summary>
+        public static IReadOnlyList<(string Tape, string Juste, string Pourquoi)> FautesTapeesEspagnol(string? message)
+        {
+            var fautes = FautesEspagnol(message);
+            if (fautes.Count == 0) return fautes;
+            var phrases = Regex.Split(Dit(message!), @"(?<=[.!?\n])");
+            var cites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var ailleurs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in phrases)
+            {
+                var mots = Regex.Matches(p, @"\p{L}+").Select(m => m.Value);
+                if (QuestionEnFrancaisSurUnMot().IsMatch(p)) cites.UnionWith(mots); else ailleurs.UnionWith(mots);
+            }
+            if (cites.Count == 0) return fautes;
+            return fautes.Where(f => f.Pourquoi.StartsWith("genre") || !cites.Contains(f.Tape) || ailleurs.Contains(f.Tape)).ToList();
+        }
+
+        /// <summary>Question en français sur le sens ou l'écriture d'un mot (avec ou sans « ? »).</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:c['’]est\s+quoi|qu['’]est[\s-]ce\s+qu|(?:ça|ca|cela)\s+veut\s+dire|veut\s+dire\s+quoi|que\s+veut\s+dire|(?:ça|ca)\s+signifie|signifie\s+quoi|que\s+signifie|comment\s+(?:on\s+)?(?:dit|[ée]crit|[ée]crire|prononce)|comment\s+dit-on|comment\s+(?:ça|ca)\s+(?:se\s+dit|s['’][ée]crit|se\s+prononce)|comment\s+s['’][ée]crit|(?:ça|ca)\s+(?:se\s+dit|s['’][ée]crit)\s+comment|on\s+(?:dit|[ée]crit)\s+comment|se\s+traduit)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex QuestionEnFrancaisSurUnMot();
 
         /// <summary>La précision à joindre au rappel « commence par Oui » d'un cours de langue étrangère (null sinon).</summary>
         public static string? PrecisionDuVerdict(string? agentSlug, bool ditAuMicro) =>
@@ -874,7 +900,8 @@ namespace SchoolWebApp.Api.Services
             // 1. Orthographe d'une réponse TAPÉE (pas au micro : elle se juge au son).
             if (langue == "es" && !ditAuMicro)
             {
-                var fautes = FautesEspagnol(message);
+                // Audit 2 (D8) : pas le mot cité dans une question en français (« C'est quoi un medico ? »).
+                var fautes = FautesTapeesEspagnol(message);
                 if (fautes.Count > 0)
                 {
                     // #95 KO lot 7 : plus de « forme juste : … » ici (le professeur la recopiait au tableau), et le

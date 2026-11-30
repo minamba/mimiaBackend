@@ -75,7 +75,8 @@ namespace SchoolWebApp.Api.Services
                 .Except(attente.Select(m => m.Tape), StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var (tape, justes, indice) in attente)
                 foreach (var j in justes) Ajouter(gardes, tape, j, indice);
-            foreach (var f in LangueEtrangereAuTour.FautesEspagnol(reponse))
+            // Audit 2 (D8) : le mot cité dans une question en français (« C'est quoi un medico ? ») n'est pas gardé.
+            foreach (var f in LangueEtrangereAuTour.FautesTapeesEspagnol(reponse))
                 if (!f.Pourquoi.StartsWith("il manque le ¿") && !f.Pourquoi.StartsWith("pronom") && !liberes.Contains(f.Tape))
                     Ajouter(gardes, f.Tape, f.Juste, LangueEtrangereAuTour.IndiceSansReponse(f));
             // Ce qu'il a écrit (pour reconnaître SA phrase corrigée dans une citation de plusieurs mots).
