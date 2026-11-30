@@ -52,8 +52,17 @@ namespace SchoolWebApp.Api.Services
             RegexOptions.IgnoreCase)]
         private static partial Regex Ecoute();
 
+        /// <summary>
+        /// LA RÉPÉTITION ORALE AUSSI — audit espagnol 2, D7 (30/11/2026) : « On peut faire de la répétition orale ? » ne
+        /// chargeait rien, et le professeur annonçait l'exercice sans le lancer. Le nom de l'exercice seulement
+        /// (« répétition orale », « exercice de prononciation », « travailler la prononciation ») : « répète » tout seul
+        /// revient à chaque mot de vocabulaire et garderait la section chargée en permanence. Le fait du tour
+        /// (<see cref="DemandeDeRepetition"/>) porte « RÉPÉTITION ORALE » : la section part avec lui.
+        /// </summary>
         [GeneratedRegex(
-            @"\[CONVERSATION\]|\[/?EXPRESSION_ORALE|expression\s+orale|conversation|speaking",
+            @"\[CONVERSATION\]|\[/?EXPRESSION_ORALE|expression\s+orale|conversation|speaking"
+            + @"|r[ée]p[ée]tition\s+orale|exercices?\s+de\s+(?:r[ée]p[ée]tition|prononciation)"
+            + @"|(?:travailler|am[ée]liorer)\s+(?:la|ta|ma|sa)\s+prononciation",
             RegexOptions.IgnoreCase)]
         private static partial Regex ExpressionOrale();
 

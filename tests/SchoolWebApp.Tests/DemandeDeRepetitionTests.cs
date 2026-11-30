@@ -1,0 +1,88 @@
+using SchoolWebApp.Api.Services;
+using SchoolWebApp.Api.Services.Prompts;
+using SchoolWebApp.Api.Services.Voix;
+using DomainMessage = SchoolWebApp.Domain.Models.Message;
+
+namespace SchoolWebApp.Tests
+{
+    /// <summary>
+    /// Audit espagnol 2, D7 (30/11/2026) : « On peut faire de la répétition orale ? Tu me dis une petite phrase en espagnol
+    /// et je la répète. » — le professeur annonçait l'exercice puis s'arrêtait. Cas figés dans
+    /// revues/audit-espagnol-2/D7/cas.md avant le code.
+    /// </summary>
+    public class DemandeDeRepetitionTests
+    {
+        private const string MessageD7 =
+            "On peut faire de la répétition orale ? Tu me dis une petite phrase en espagnol et je la répète.";
+
+        [Theory]
+        [InlineData(MessageD7)]
+        [InlineData("Je veux m'entraîner à l'oral : donne-moi un mot à répéter.")]
+        [InlineData("On peut travailler la prononciation ?")]
+        [InlineData("on fait de la répétition")]
+        [InlineData("Tu me donnes des phrases à répéter ?")]
+        public void La_demande_de_repetition_recoit_le_fait(string message)
+        {
+            Assert.True(DemandeDeRepetition.Concerne("agent-espagnol", message));
+        }
+
+        [Theory]
+        [InlineData("Tu peux répéter ?")]
+        [InlineData("Je répète : el perro")]
+        [InlineData("el perro")]
+        [InlineData("J'ai pas compris, tu peux répéter la phrase ?")]
+        [InlineData("Peux-tu répéter plus lentement ?")]
+        [InlineData("Comment dit-on vert ?")]
+        public void Ce_qui_n_est_pas_une_demande_d_exercice_ne_recoit_rien(string message)
+        {
+            Assert.False(DemandeDeRepetition.Concerne("agent-espagnol", message));
+        }
+
+        [Theory]
+        [InlineData("agent-maths")]
+        [InlineData("agent-francais")]
+        [InlineData("agent-histoire-geo")]
+        public void Hors_langues_etrangeres_rien(string agent)
+        {
+            Assert.False(DemandeDeRepetition.Concerne(agent, MessageD7));
+        }
+
+        [Fact]
+        public void Les_autres_langues_ont_leur_balise()
+        {
+            Assert.True(DemandeDeRepetition.Concerne("agent-anglais", MessageD7));
+            Assert.Contains("[EN]…[/EN]", DemandeDeRepetition.Fait("agent-anglais"));
+            Assert.Contains("[ES]…[/ES]", DemandeDeRepetition.Fait("agent-espagnol"));
+        }
+
+        /// <summary>Le format demandé par le fait est bien celui que lit le micro (CibleADire).</summary>
+        [Fact]
+        public void Le_format_demande_est_lu_par_CibleADire()
+        {
+            var sortie = "¡Vamos, Adam! Écoute bien et répète. Répète après moi : [ES]Me llamo Adam.[/ES]";
+            Assert.Equal("me llamo adam", PrononciationEnLangue.CibleADire(sortie, "es")?.ToLowerInvariant().Trim('.', ' '));
+        }
+
+        [Fact]
+        public void Le_message_D7_charge_l_expression_orale()
+        {
+            Assert.Contains(PromptsPedagogiques.ExerciceLangue.ExpressionOrale,
+                DetecteurExercicesLangue.Concernes([], MessageD7));
+            Assert.Contains(PromptsPedagogiques.ExerciceLangue.ExpressionOrale,
+                DetecteurExercicesLangue.Concernes([], "ok\n\n" + DemandeDeRepetition.Fait("agent-espagnol")));
+        }
+
+        [Fact]
+        public void Repete_tout_seul_ne_charge_pas_l_expression_orale()
+        {
+            DomainMessage[] historique =
+            [
+                new DomainMessage { Role = "assistant", Contenu = "Écoute bien : [ES]el perro[/ES]. Répète !" },
+                new DomainMessage { Role = "user", Contenu = "el perro" },
+                new DomainMessage { Role = "assistant", Contenu = "¡Sí! Tu peux répéter encore une fois ? Et la prononciation du r ?" },
+            ];
+            Assert.DoesNotContain(PromptsPedagogiques.ExerciceLangue.ExpressionOrale,
+                DetecteurExercicesLangue.Concernes(historique, "el perro"));
+        }
+    }
+}

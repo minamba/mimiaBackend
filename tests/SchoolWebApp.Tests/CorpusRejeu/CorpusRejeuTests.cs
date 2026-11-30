@@ -122,6 +122,26 @@ namespace SchoolWebApp.Tests.CorpusRejeu
             }
         }
 
+        // ------------------------------------------------------------------ audit espagnol 2, D7 : répétition orale
+
+        /// <summary>
+        /// D7 : DemandeDeRepetition (lu par réflexion : « absent » dans les versions qui ne l'ont pas) et le chargement de
+        /// l'expression orale par DetecteurExercicesLangue, sur chaque message élève et chaque message prof seul.
+        /// </summary>
+        [Fact]
+        public void RepetitionOrale_instantane()
+        {
+            var type = typeof(ReponseCourte).Assembly.GetType("SchoolWebApp.Api.Services.DemandeDeRepetition");
+            var concerne = type?.GetMethod("Concerne", BindingFlags.Public | BindingFlags.Static);
+            Ecrire("DemandeDeRepetition.Concerne.espagnol.eleve", Eleves.Value,
+                m => concerne is null ? "absent" : concerne.Invoke(null, ["agent-espagnol", m.Texte]));
+            Ecrire("DetecteurExercicesLangue.ExpressionOrale.eleve", Eleves.Value,
+                m => DetecteurExercicesLangue.Concernes([], m.Texte).Contains(SchoolWebApp.Api.Services.Prompts.PromptsPedagogiques.ExerciceLangue.ExpressionOrale));
+            Ecrire("DetecteurExercicesLangue.ExpressionOrale.prof", Profs.Value,
+                m => DetecteurExercicesLangue.Concernes([new SchoolWebApp.Domain.Models.Message { Role = "assistant", Contenu = m.Texte }], "ok")
+                    .Contains(SchoolWebApp.Api.Services.Prompts.PromptsPedagogiques.ExerciceLangue.ExpressionOrale));
+        }
+
         // ------------------------------------------------------------------ ReponseCourte
 
         [Fact]

@@ -4568,6 +4568,11 @@ namespace SchoolWebApp.Api.Builders.impl
             if (ClavierEspagnol.Concerne(contexte.Conversation.AgentSlug, contenu))
                 declencheur += "\n\n" + ClavierEspagnol.FaitPour(contenu);
 
+            // IL DEMANDE UNE RÉPÉTITION ORALE (audit espagnol 2, D7) — voir DemandeDeRepetition : tous les professeurs de
+            // langue, lancée dans CE message. Pas pendant un contrôle noté ni dans un exercice de sons tenu par le code.
+            if (!controleOuvert && !enExerciceDeSons && DemandeDeRepetition.Concerne(contexte.Conversation.AgentSlug, contenu))
+                declencheur += "\n\n" + DemandeDeRepetition.Fait(contexte.Conversation.AgentSlug);
+
             // LE MOT DIT EN FRANÇAIS N'EST PAS UNE RÉPÉTITION (21/11/2026, signalement #57 : « Blue. Tu répètes ? » —
             // « Bleu! » — « Oui, parfait ! ») — voir RepetitionEnLangue. Commun à TOUS les professeurs de langue : le code
             // reconnaît la traduction française du mot à répéter et le dit au professeur, au tour même. Pas pendant un
