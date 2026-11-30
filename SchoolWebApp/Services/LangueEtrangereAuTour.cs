@@ -712,6 +712,39 @@ namespace SchoolWebApp.Api.Services
             return Phrases(message).Any(p => Mots(p).Distinct().Count(motsTableau.Contains) * 2 >= motsTableau.Count);
         }
 
+        /// <summary>
+        /// #116 : le mot que l'élève a mis À LA PLACE du mot ✗ <paramref name="tape"/> en réécrivant la phrase du tableau
+        /// (« Mi madre es cansada hoy. » pour ✗ « esta » dans « Mi madre esta cansada hoy. »), avec la phrase qui le porte.
+        /// Les deux voisins du mot (ou le début / la fin de phrase) doivent se retrouver autour, comparés sur leurs 4 premières
+        /// lettres sans accents (« cansado » pour « cansada »). Null si le mot est le même (accents ignorés : essai sur l'accent,
+        /// ou forme juste), ou si aucune phrase ne s'aligne.
+        /// </summary>
+        public static (string Mot, string Phrase)? MotALaPlace(string tape, string tableau, string message)
+        {
+            static string Cle(string w) { var s = SansAccents(w); return s.Length > 4 ? s[..4] : s; }
+            static List<string> Jetons(string p) => Regex.Matches(p, @"\p{L}+").Select(m => m.Value).ToList();
+            var cle = SansAccents(tape);
+            foreach (var ligne in tableau.Split('\n').Where(l => !l.Contains('✗')))
+            {
+                var t = Jetons(ligne);
+                var i = t.FindIndex(w => SansAccents(w) == cle);
+                if (i < 0 || t.Count < 3) continue;
+                foreach (var p in Phrases(message))
+                {
+                    var u = Jetons(p);
+                    for (var j = 0; j < u.Count; j++)
+                    {
+                        var avant = i == 0 ? j == 0 : j > 0 && Cle(u[j - 1]) == Cle(t[i - 1]);
+                        var apres = i == t.Count - 1 ? j == u.Count - 1 : j < u.Count - 1 && Cle(u[j + 1]) == Cle(t[i + 1]);
+                        if (!avant || !apres) continue;
+                        if (SansAccents(u[j]) == cle) return null;
+                        return (u[j], p);
+                    }
+                }
+            }
+            return null;
+        }
+
         /// <summary>Mots qui disent « espagnol » à coup sûr dans une phrase sans mot-outil français.</summary>
         private static readonly HashSet<string> SignesEspagnol = new(MotsOutils["es"].Where(m => m is not ("y" or "es")), StringComparer.Ordinal)
         {
@@ -919,10 +952,24 @@ namespace SchoolWebApp.Api.Services
                     + "même règle), jamais la forme juste à recopier.");
                 // #95 KO lot 9 : « Hablo un poco español. » (sans « y frances ») → « complète avec "francés" ».
                 var reste = MotsEncoreACorriger(tableauProf, message, reponsesDepuisLeTableau);
-                if (reste.Count > 0)
-                    sb.Append($" Encore à corriger par lui : {string.Join(", ", reste.Select(t => $"« {t} »"))}. S'il ne les a "
+                // #116 (lot 12) : après ✗ « esta », il réécrit sa phrase avec un AUTRE mot à sa place (« Mi madre es cansada
+                // hoy. ») : « redemande « esta » » faisait citer au professeur l'ancienne phrase, et « es » n'était jamais jugé.
+                List<(string Tape, string Mot, string Phrase)> remplaces = message is null ? [] : reste
+                    .Select(t => (Tape: t, Place: MotALaPlace(t, DernierTableau(tableauProf)!, message)))
+                    .Where(r => r.Place is not null).Select(r => (r.Tape, r.Place!.Value.Mot, r.Place.Value.Phrase)).ToList();
+                var aRedemander = reste.Where(t => !remplaces.Any(r => r.Tape == t)).ToList();
+                if (aRedemander.Count > 0)
+                    sb.Append($" Encore à corriger par lui : {string.Join(", ", aRedemander.Select(t => $"« {t} »"))}. S'il ne les a "
                         + "pas réécrits (oubliés ou laissés de côté), redemande-les en les citant EXACTEMENT comme ci-dessus, "
                         + "jamais avec la lettre ou l'accent qui manque, ni dans « complète avec … ».");
+                foreach (var phrase in remplaces.Select(r => r.Phrase).Distinct())
+                    sb.Append($" Il a RÉÉCRIT sa phrase autrement : « {phrase} ».");
+                foreach (var (tape, mot, _) in remplaces)
+                    sb.Append($" À la place de « {tape} », il a écrit « {mot} » : ce n'est pas la forme attendue non plus.");
+                if (remplaces.Count > 0)
+                    sb.Append(" Juge CETTE nouvelle phrase, pas l'ancienne : relis-la mot par mot et ne lui attribue pas une "
+                        + "phrase qu'il n'a pas écrite. Ton [ARDOISE] montre sa nouvelle phrase telle qu'il l'a écrite, avec une "
+                        + "ligne ✗ pour chaque mot faux (dont celui qu'il a mis à la place) et un indice sans la forme juste.");
                 // #95 KO lot 11 v2 (banc sur le fil exact) : le professeur relisait SES messages d'avant (« trois mots qui
                 // attendent : yamo, espanol, frances ») et redemandait des mots déjà corrigés par l'élève. Avec le fil, le code
                 // dit lesquels des autres tableaux restent et lesquels sont faits.
