@@ -175,7 +175,21 @@ namespace SchoolWebApp.Dal.Repositories
                     ProfCouleur = m.Conversation.Matiere.ProfCouleur,
                     m.Role,
                     m.Contenu,
+                    m.DateCreation,
                 })
+                .ToListAsync(ct);
+
+            // LES SÉANCES SE COMPTENT AUX COMPTES RENDUS, PAS AUX CONVERSATIONS
+            // (signalement #109). Un élève garde le même fil par matière
+            // pendant des semaines : trois cours d'espagnol dans la journée ne
+            // font qu'une conversation. Un compte rendu est écrit à chaque
+            // séance conclue (RapportRepository), c'est la vraie unité.
+            var rapports = await _context.RapportsSeance
+                .AsNoTracking()
+                .Where(r => identifiants.Contains(r.EleveId)
+                            && r.DateCreation >= debut
+                            && r.DateCreation < fin)
+                .Select(r => new { r.EleveId, r.ConversationId, r.DateCreation })
                 .ToListAsync(ct);
 
             foreach (var bilan in eleves)
@@ -183,8 +197,21 @@ namespace SchoolWebApp.Dal.Repositories
                 var siens = messages.Where(m => m.EleveId == bilan.EleveId).ToList();
                 if (siens.Count == 0) continue;
 
+                var rapportsDuFil = rapports
+                    .Where(r => r.EleveId == bilan.EleveId)
+                    .GroupBy(r => r.ConversationId)
+                    .ToDictionary(g => g.Key, g => g.Select(r => r.DateCreation).ToList());
+
+                var seancesParFil = siens
+                    .GroupBy(m => m.ConversationId)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => CompterSeances(
+                            rapportsDuFil.TryGetValue(g.Key, out var dates) ? dates : new List<DateTime>(),
+                            g.Max(m => m.DateCreation)));
+
                 bilan.NombreEchanges = siens.Count(m => m.Role == "assistant");
-                bilan.NombreSeances = siens.Select(m => m.ConversationId).Distinct().Count();
+                bilan.NombreSeances = seancesParFil.Values.Sum();
 
                 foreach (var groupe in siens.GroupBy(m => m.MatiereId))
                 {
@@ -197,7 +224,8 @@ namespace SchoolWebApp.Dal.Repositories
                         ProfPrenom = premier.ProfPrenom,
                         ProfAvatar = premier.ProfAvatar,
                         ProfCouleur = premier.ProfCouleur,
-                        NombreSeances = groupe.Select(m => m.ConversationId).Distinct().Count(),
+                        NombreSeances = groupe.Select(m => m.ConversationId).Distinct()
+                            .Sum(id => seancesParFil[id]),
                         NombreEchanges = groupe.Count(m => m.Role == "assistant"),
 
                         // Les derniers échanges plutôt que les premiers : c'est
@@ -256,6 +284,23 @@ namespace SchoolWebApp.Dal.Repositories
             }
 
             return eleves;
+        }
+
+        /// <summary>
+        /// Nombre de séances d'UN fil (conversation) sur la semaine : un compte
+        /// rendu = une séance conclue. S'y ajoute une séance EN COURS (pas encore
+        /// conclue, donc sans compte rendu) quand le fil a des messages plus
+        /// récents que son dernier compte rendu : sans compte rendu du tout, ou
+        /// plus de 2 minutes après (même fenêtre que le doublon de conclusion de
+        /// RapportRepository : l'au revoir peut s'écrire juste après le compte
+        /// rendu). Un fil actif compte donc toujours au moins une séance.
+        /// </summary>
+        internal static int CompterSeances(IReadOnlyCollection<DateTime> rapports, DateTime dernierMessage)
+        {
+            if (rapports.Count == 0) return 1;
+
+            var enCours = dernierMessage > rapports.Max().AddMinutes(2) ? 1 : 0;
+            return rapports.Count + enCours;
         }
 
         /// <summary>
