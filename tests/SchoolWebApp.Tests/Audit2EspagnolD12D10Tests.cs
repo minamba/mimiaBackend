@@ -60,7 +60,7 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
-        public void D12_hors_accueil_la_regle_reste_celle_d_EnCorrection()
+        public void D12_hors_accueil_la_regle_inversee_vaut_aussi()
         {
             // #95 KO lot 15 (cause profonde) : la règle inversée vaut AUSSI pendant la séance. « comió » en attente ne sort
             // plus, même dans un exemple (il donnait la réponse) : la forme tapée est remise, la phrase gardée.

@@ -113,6 +113,16 @@ namespace SchoolWebApp.Tests.CorpusRejeu
             Ecrire("FormeJusteGarde.accueil-mots-en-attente.prof", Profs.Value, m => Filtre(Garde(accueil, null, true), m.Texte));
             // #95 KO lot 15 : les mêmes mots en attente PENDANT la séance (l'élève vient de répondre « No sé. »).
             Ecrire("FormeJusteGarde.seance-mots-en-attente.prof", Profs.Value, m => Filtre(Garde(accueil, "No sé.", false), m.Texte));
+            // #95 v2 (🟡 2 d'Omar) : PIRE CAS à 33 mots en attente, dont des mots HORS MotsCourants (película, música, niño…).
+            var tapes = new[] { "espanol", "frances", "ingles", "Tambien", "despues", "aqui", "manana", "anos", "dias", "sabado", "miercoles",
+                "pelicula", "musica", "numero", "pagina", "nino", "yamo", "comio", "telefono", "rapido", "ultimo", "proximo", "leccion",
+                "facil", "dificil", "todavia", "estan", "medico", "tio" };
+            var phrasePire = "Me yamo Adam. Ayer mi padre comio. " + string.Join(" ", tapes.Except(["yamo", "comio"]))
+                + ". Mi madre esta cansado. Tu estas bien. La coche es roja.";
+            var croixPire = string.Join("\n", tapes.Select(t => $"✗ « {t} » : il manque un accent écrit"))
+                + "\n✗ « esta » : il manque un accent écrit\n✗ « estas » : il manque un accent écrit\n✗ « cansado » : accord\n✗ « La coche » : genre";
+            var pire = new List<(string Role, string? Contenu)> { ("user", phrasePire), ("assistant", $"[ARDOISE]\n{phrasePire}\n{croixPire}\n[/ARDOISE]\n¿Lo corriges?") };
+            Ecrire("FormeJusteGarde.seance-pire-cas-33.prof", Profs.Value, m => Filtre(Garde(pire, "No sé.", false), m.Texte));
             foreach (var (nom, eleve, ardoise) in new[]
             {
                 ("yo-se", "Yo se ducho por la mañana.", "Yo se ducho por la mañana.\n✗ « se » : ce pronom ne va pas avec « yo »"),

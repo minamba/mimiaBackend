@@ -196,9 +196,12 @@ namespace SchoolWebApp.Api.Services
         /// lis », « écoute bien », « réécoute », « comprensión oral », « texte modèle », [A_ECOUTER], [COMPREHENSION_ORALE]).
         /// « je t'écoute » n'en est pas une.
         /// </summary>
-        [GeneratedRegex(@"(?<!\p{L})(?<!t['’])(?:escuch(?:a|ad|ar)|voy\s+a\s+leer(?:te|os)?|(?:te|os)\s+(?:leo|vuelvo\s+a\s+leer)|vuelvo\s+a\s+leer|"
+        [GeneratedRegex(@"(?<!\p{L})(?<!t['’])(?:escuch(?:a|ad|ar)|voy\s+a\s+leer(?:te|os)?|(?:te|os)\s+(?:l[oa]s?\s+)?(?:leo|vuelvo\s+a\s+leer)|vuelvo\s+a\s+leer|"
             + @"comprensi[óo]n\s+(?:oral|auditiva)|r?[ée]?[ée]coute(?:z)?|je\s+(?:te\s+)?(?:re)?lis|texte\s+mod[èe]le|texto\s+modelo|"
-            + @"lis\s+ce\s+(?:petit\s+)?texte|lee\s+(?:este|el)\s+texto)(?!\p{L})|\[A_ECOUTER\]|\[COMPREHENSION_ORALE\]",
+            + @"lis\s+ce\s+(?:petit\s+)?texte|lee\s+(?:este|el)\s+texto)(?!\p{L})|\[A_ECOUTER\]|\[COMPREHENSION_ORALE\]|"
+            // #95 v2 (🟠 1c d'Omar) : le modèle de répétition imposé par D7 (« Répète après moi : [ES]…[/ES] », « Repite
+            // (después de mí) : [ES]…[/ES] ») est une cible à dire, comme une écoute.
+            + @"(?<!\p{L})(?:r[ée]p[èée]te(?:z)?|repit(?:e|a|an|ad))(?:\s+(?:apr[èe]s\s+moi|despu[ée]s\s+de\s+m[íi]|conmigo))?\s*:\s*\[(?:ES|VOIX)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex AnnonceEcoute();
 
@@ -206,7 +209,8 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"\[(?<f>/)?(?:ES|VOIX|A_ECOUTER|COMPREHENSION_ORALE)\b[^\]]*\]", RegexOptions.IgnoreCase)]
         private static partial Regex BaliseEcoute();
 
-        // D12 v3 : 0 = pas d'écoute, 1 = écoute annoncée (passage en texte), 2 = passage dans une balise ouverte.
+        // D12 v3 : 0 = pas d'écoute, 1 = écoute annoncée (passage en texte), 2 = passage dans une balise ouverte,
+        // 3 (#95 v2) = balise refermée : le [ES] SUIVANT est encore le passage (annonce dans son propre [ES], format réel).
         private int _ecoute;
 
         /// <summary>
@@ -217,11 +221,19 @@ namespace SchoolWebApp.Api.Services
         private bool PassageAEcouter(string phrase)
         {
             var annonce = AnnonceEcoute().IsMatch(phrase);
-            if (annonce && _ecoute == 0) _ecoute = 1;
+            if (annonce && _ecoute != 2) _ecoute = 1;
             if (_ecoute == 0) return false;
-            if (ParleDeSaPhrase().IsMatch(phrase)) { if (_ecoute == 1) _ecoute = 0; return false; }
+            if (ParleDeSaPhrase().IsMatch(phrase)) { if (_ecoute != 2) _ecoute = 0; return false; }
             var balises = BaliseEcoute().Matches(phrase);
-            if (balises.Count > 0) _ecoute = balises[^1].Groups["f"].Success ? 0 : 2;
+            // #95 v2 (🟠 1b d'Omar) : Lucía annonce dans un [ES] et lit le texte dans le [ES] SUIVANT. Une balise refermée
+            // garde l'écoute pour le [ES] suivant (3), jusqu'à la 1re question ou phrase HORS balise.
+            if (balises.Count > 0)
+            {
+                var derniere = balises[^1];
+                var apres = phrase[(derniere.Index + derniere.Length)..];
+                _ecoute = !derniere.Groups["f"].Success ? 2 : apres.Contains('?') || apres.Contains('¿') ? 0 : 3;
+            }
+            else if (_ecoute == 3 && !annonce && phrase.Any(char.IsLetter)) { _ecoute = 0; return false; }
             else if (_ecoute == 1 && !annonce && phrase.Any(char.IsLetter)
                 && (phrase.Contains('?') || phrase.Contains('¿') || phrase.TrimEnd(' ', '\t').EndsWith("\n\n"))) _ecoute = 0;
             return true;
@@ -296,20 +308,35 @@ namespace SchoolWebApp.Api.Services
             return reste.Length == 0 ? string.Empty : Rendre(reste);
         }
 
-        /// <summary>Blocs gardés entiers : le tableau (forme tapée remise), la fiche et le rapport (techniques, jamais touchés).</summary>
-        private static readonly string[] Blocs = ["ARDOISE", "FICHE", "RAPPORT"];
+        /// <summary>
+        /// Blocs cachés gardés entiers, jamais touchés : la fiche, le rapport et (#95 v2, 🟠 1a d'Omar) TOUS les blocs de
+        /// bilan masqués au front (liste de #113), même mal écrits (« [COMPREHENSION_ORAL] », voir
+        /// <see cref="BalisesMalEcrites.NomCorrige"/>). Le tableau [ARDOISE] est gardé entier lui aussi, forme tapée remise.
+        /// </summary>
+        private static readonly HashSet<string> BlocsCaches = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "FICHE", "RAPPORT", "EVALUATION_PREVUE", "DICTEE_CORRIGEE", "COMPREHENSION_ORALE", "EXPRESSION_ORALE", "EXPRESSION_ECRITE",
+        };
 
-        /// <summary>Le prochain bloc ouvert à partir de <paramref name="depuis"/> : (indice, nom) ou (-1, null).</summary>
+        [GeneratedRegex(@"\[(?<n>[A-Z_]{4,48})\]", RegexOptions.IgnoreCase)]
+        private static partial Regex BaliseOuvrante();
+
+        private static bool EstBloc(string nom)
+        {
+            if (string.Equals(nom, "ARDOISE", StringComparison.OrdinalIgnoreCase) || BlocsCaches.Contains(nom)) return true;
+            var corrige = BalisesMalEcrites.NomCorrige(nom.ToUpperInvariant());
+            return corrige is not null && BlocsCaches.Contains(corrige);
+        }
+
+        /// <summary>Le prochain bloc ouvert à partir de <paramref name="depuis"/> : (indice, nom tel qu'écrit) ou (-1, null).</summary>
         private static (int Indice, string? Nom) ProchainBloc(string texte, int depuis)
         {
-            var meilleur = (-1, (string?)null);
-            foreach (var nom in Blocs)
-            {
-                var o = texte.IndexOf($"[{nom}]", depuis, StringComparison.OrdinalIgnoreCase);
-                if (o >= 0 && (meilleur.Item1 < 0 || o < meilleur.Item1)) meilleur = (o, nom);
-            }
-            return meilleur;
+            for (var m = BaliseOuvrante().Match(texte, depuis); m.Success; m = m.NextMatch())
+                if (EstBloc(m.Groups["n"].Value)) return (m.Index, m.Groups["n"].Value);
+            return (-1, null);
         }
+
+        private static bool EstArdoise(string? nom) => string.Equals(nom, "ARDOISE", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Jusqu'où le texte peut partir : à la fin d'un bloc fermé, juste avant un bloc encore ouvert, ou à la dernière fin
@@ -346,8 +373,8 @@ namespace SchoolWebApp.Api.Services
                 var c = morceau.IndexOf($"[/{nom}]", o, StringComparison.OrdinalIgnoreCase);
                 var fin = c < 0 ? morceau.Length : c + nom!.Length + 3;
                 var bloc = morceau[o..fin];
-                sortie.Append(nom == "ARDOISE" ? Substituer(bloc) : bloc);
-                if (nom == "ARDOISE") GarderLesCroixDe(bloc);
+                sortie.Append(EstArdoise(nom) ? Substituer(bloc) : bloc);
+                if (EstArdoise(nom)) GarderLesCroixDe(bloc);
                 i = fin;
             }
             return sortie.ToString();
@@ -391,6 +418,9 @@ namespace SchoolWebApp.Api.Services
             // película », « Mi madre está cansada, c'est bien parti ». Exemptés : écoute annoncée, [DICTEE], et les mots
             // courants hors correction (« ¿Cómo está tu hermano? »).
             var ecoute = PassageAEcouter(phrase);
+            // #95 v2 (🟠 1b/1c d'Omar) : un passage à écouter ou une cible à répéter DANS une balise de voix est lu tel quel
+            // par la synthèse : jamais réécrit, même s'il reprend sa phrase (modèle de répétition imposé par D7).
+            if (ecoute && BaliseEcoute().IsMatch(phrase)) return phrase;
             var presents = _gardes.Where(g => Present(phrase, g.Juste)).ToList();
             foreach (var g in presents)
             {
@@ -399,7 +429,13 @@ namespace SchoolWebApp.Api.Services
                 else if (!ecoute && !dictee && !MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
                 // #95 lot 15 : un mot courant (« está », « sábado ») CITÉ dans une phrase française (« pour sábado et… »), ou
                 // dans SA phrase reprise corrigée de PLUSIEURS mots (« Mi madre está cansada » après « esta cansado »).
-                else if (!ecoute && !dictee && (CiteEnFrancais(phrase, g.Juste)
+                // #95 v2 (🟠 2 d'Omar) : règle inversée pour les mots courants aussi : gardé dès que la phrase PARLE D'ÉCRITURE
+                // (« Compte les syllabes de sábado », « Mira sábado: ¿dónde cae el acento? »), qu'il est cité seul (« ¿Y
+                // sábado? ») ou à côté d'une forme juste NON courante en attente (« sábado y película »). Libre en conversation, même à côté
+                // d'un autre mot courant (« hoy está así pero mañana… »).
+                else if (!ecoute && !dictee && (CiteEnFrancais(phrase, g.Juste) || ParleDEcriture(phrase)
+                    || RegardeLeMot(phrase, g.Juste) || CiteSeul(phrase, presents)
+                    || presents.Any(a => !string.IsNullOrEmpty(a.Juste) && !MotsCourants.Contains(a.Juste))
                     || EnCorrection(SansLesAutres(phrase, presents, g), g.Tape, g.Juste, _textesEleve))) { trouves.Add(g); accueilSeul++; }
             }
             // Audit espagnol 2 (D10) : la série des pronoms (« tú te duchas, él se ducha ») tant qu'un ✗ de pronom attend.
@@ -445,6 +481,41 @@ namespace SchoolWebApp.Api.Services
                     || (apres.Success && MotFrancais().IsMatch(apres.Groups[1].Value))) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// #95 v2 (🟠 2 d'Omar) : la phrase parle-t-elle d'ÉCRITURE (accent, tilde, syllabe, lettre, mot, s'écrit, manque,
+        /// compte…) ? Petite famille FERMÉE de marqueurs : un mot courant en attente y est gardé.
+        /// </summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:acentos?|tildes?|s[íi]labas?|letras?|palabras?|escrib\p{L}*|escrit[oa]s?|esdr[úu]julas?|llevan?|"
+            + @"faltan?|accents?|syllabes?|lettres?|mots?|[ée]cri\p{L}*|manquen?t?|compte[sz]?|compter)(?!\p{L})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex Ecriture();
+
+        internal static bool ParleDEcriture(string phrase) =>
+            Ecriture().IsMatch(Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " "));
+
+        /// <summary>
+        /// #95 v2 : le mot montré juste après un verbe de regard / de réflexion (« Mira sábado », « Fíjate en sábado »,
+        /// « Piensa en sábado », « Regarde bien sábado », « Que penses-tu de sábado ? », « Revisa año »).
+        /// </summary>
+        internal static bool RegardeLeMot(string phrase, string juste)
+        {
+            var texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
+            foreach (Match m in MotEntier(juste).Matches(texte))
+                if (Regex.IsMatch(texte[..m.Index], @"(?<!\p{L})(?:mira|f[íi]jate(?:\s+(?:bien|en))?|piensa\s+en|revisa|regarde(?:\s+bien)?|"
+                    + @"pense(?:s|z)?(?:-(?:tu|vous))?\s+(?:à|a|de)|attention\s+(?:à|a))[\s«»""“”*:,]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    return true;
+            return false;
+        }
+
+        /// <summary>#95 v2 : la phrase ne contient que les formes justes et des liaisons (« ¿Y sábado? », « ¡Sábado! »).</summary>
+        private static bool CiteSeul(string phrase, IReadOnlyList<(string Tape, string Juste, string Indice)> presents)
+        {
+            var texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
+            foreach (var a in presents)
+                if (!string.IsNullOrEmpty(a.Juste)) texte = MotEntier(a.Juste).Replace(texte, " ");
+            return Regex.Matches(texte, @"\p{L}+").All(m => m.Value.ToLowerInvariant() is "y" or "e" or "o" or "u" or "et" or "ou");
         }
 
         /// <summary>
