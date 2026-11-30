@@ -386,7 +386,15 @@ namespace SchoolWebApp.Api.Services
         /// lignes tapées PENDANT une dictée au clavier ne comptent jamais.
         /// </summary>
         public static IReadOnlyList<EcartDictee> DejaCorrigesDansLeFil(
-            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil)
+            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil) =>
+            CorrigesDansLeFil(dicte, copie, fil, stricte: false);
+
+        /// <param name="stricte">#117 v2 (🟠 d'Omar) : lecture de la FERMETURE en base (<see cref="ToutCorrigeDansLeFil"/>).
+        /// Un écart ne compte que si le dernier message du prof le CITE (son n°, ou sa forme fautive / son mot dicté entre
+        /// guillemets) ; ou, si le prof cite un AUTRE écart de la dictée (« Parfait, « rue » est corrigé ! »), quand l'élève
+        /// écrit le mot dicté SEUL (« nez »). Ni un simple mot du prof (« et », « à »), ni le seul « corrigé » ne suffisent.</param>
+        private static IReadOnlyList<EcartDictee> CorrigesDansLeFil(
+            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil, bool stricte)
         {
             var ecarts = Calculer(dicte, copie);
             if (ecarts is null || fil is null) return [];
@@ -420,6 +428,18 @@ namespace SchoolWebApp.Api.Services
 
                 if (dernierProf is null || MessageCandidat(texte) is not { } m) continue;
 
+                if (stricte)
+                {
+                    var citeLaDictee = ecarts.Any(x => CiteLEcart(dernierProf, x));
+                    foreach (var e in ecarts.Where(e => e.Dicte.Length > 0 && !corriges.Contains(e.Numero)))
+                    {
+                        if ((CiteLEcart(dernierProf, e) && Reecrit(e, m))
+                            || (citeLaDictee && m.Cles.SequenceEqual(Mots(e.Dicte).Select(x => x.Cle))))
+                            corriges.Add(e.Numero);
+                    }
+                    continue;
+                }
+
                 var prof = Mots(dernierProf).Select(x => x.Cle).ToList();
                 var parleDeLaDictee = ParleDeCetteDictee(dernierProf, ecarts);
                 foreach (var e in ecarts.Where(e => e.Dicte.Length > 0 && !corriges.Contains(e.Numero)))
@@ -431,6 +451,33 @@ namespace SchoolWebApp.Api.Services
             }
 
             return ecarts.Where(e => corriges.Contains(e.Numero)).ToList();
+        }
+
+        /// <summary>
+        /// #117 (Adam, CE1, 30/11/2026) : TOUTES les erreurs numérotées de la dictée sont réécrites justes dans le fil —
+        /// même lecture que le rappel d'accueil (<see cref="DejaCorrigesDansLeFil"/>), donc la dictée ne doit plus être
+        /// reprise. Faux sans écart numéroté, ou si un écart n'est pas réécrit (un mot en trop, sans mot dicté, ne se
+        /// réécrit pas : il ne compte pas). v2 (🟠 d'Omar) : cette décision ÉCRIT en base, elle lit donc le fil en mode
+        /// STRICT (voir <see cref="CorrigesDansLeFil"/>) ; le rappel d'accueil garde sa lecture.
+        /// </summary>
+        public static bool ToutCorrigeDansLeFil(
+            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil)
+        {
+            var aReecrire = Calculer(dicte, copie)?.Where(e => e.Dicte.Length > 0).Select(e => e.Numero).ToList();
+            if (aReecrire is null || aReecrire.Count == 0 || fil is null) return false;
+
+            var corriges = CorrigesDansLeFil(dicte, copie, fil, stricte: true).Select(e => e.Numero).ToHashSet();
+            return aReecrire.All(corriges.Contains);
+        }
+
+        /// <summary>#117 v2 : le message du prof cite CET écart — « n°k » / « erreur k », ou sa forme fautive ou son mot dicté entre « ».</summary>
+        private static bool CiteLEcart(string prof, EcartDictee e)
+        {
+            if (CiteLeNumero(prof, e.Numero)) return true;
+            var fautif = CleMot(e.Copie);
+            var juste = CleMot(e.Dicte);
+            return EntreGuillemets().Matches(prof).Select(g => CleMot(g.Groups[1].Value))
+                .Any(c => c.Length > 0 && (c == fautif || c == juste));
         }
 
         private static bool CiteLeNumero(string prof, int numero) =>

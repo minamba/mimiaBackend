@@ -780,6 +780,30 @@ namespace SchoolWebApp.Dal.Repositories
             return null;
         }
 
+        public async Task<DicteeEleve?> MarquerRepriseCorrigeeAsync(
+            int dicteeId, int eleveId, CancellationToken ct = default)
+        {
+            var dictee = await _context.Dictees
+                .FirstOrDefaultAsync(d => d.Id == dicteeId && d.EleveId == eleveId && d.Etat == EtatDictee.EnAttente, ct);
+
+            if (dictee is null) return null;
+
+            // La remarque d'une dictée en attente dit ce qui RESTE à revoir (« il manque encore le « t » final ») :
+            // une fois tout réécrit juste, elle est fausse — la fiche du parent la montrerait encore (#117).
+            dictee.Etat = EtatDictee.Corrigee;
+            dictee.Remarque = RemarqueCorrigeeEnSeance;
+            dictee.Titre ??= TitreParDefaut(dictee.TexteDicte);
+            dictee.DateMiseAJour = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(ct);
+
+            return await _context.Dictees
+                .AsNoTracking()
+                .Where(d => d.Id == dictee.Id)
+                .Select(Projection)
+                .FirstAsync(ct);
+        }
+
         public async Task<DicteeEleve?> ConstaterCorrectionAsync(
             int conversationId, int eleveId, CancellationToken ct = default)
         {

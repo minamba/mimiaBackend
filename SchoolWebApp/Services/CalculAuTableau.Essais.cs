@@ -56,6 +56,7 @@ namespace SchoolWebApp.Api.Services
 
                 var v = Juger(avant.TakeLast(MessagesRemontes), contenu);
                 if (v is null) continue;                                    // « je sais pas », question : ne compte pas
+                if (v.Jugement == Jugement.Demande) continue;               // « demande-le-moi » (#63) : ni erreur, ni remise à zéro
                 if (!string.Equals(v.Attendu, courant.Attendu, StringComparison.Ordinal)) break;   // une autre question
                 if (v.Jugement != Jugement.Faux) break;                     // trouvée (ou à moitié) : le compte repart
                 rang++;

@@ -2729,6 +2729,43 @@ namespace SchoolWebApp.Api.Builders.impl
         }
 
         /// <summary>
+        /// UNE DICTÉE REPRISE DONT LA DERNIÈRE ERREUR VIENT D'ÊTRE RÉÉCRITE JUSTE PASSE « CORRIGÉE » — signalement #117
+        /// (Adam, CE1, 30/11/2026) : dictée 7 reprise par son numéro, « chat » (n°3) réécrit juste, « Tu as réussi toute
+        /// ta dictée » — sans bloc [DICTEE_CORRIGEE] ni tournure reconnue par <see cref="LecteurDictee.AnnonceLaCorrection"/>.
+        /// La ligne restait « en attente » (remarque « il reste à revoir « chat » »), et chaque accueil la reprenait.
+        ///
+        /// Ce sont les FAITS DU SERVEUR qui décident, pas la phrase du professeur : le même fil et la même lecture que
+        /// le rappel d'accueil (<see cref="EcartsDictee.DejaCorrigesDansLeFil"/>, depuis la copie). Si plus aucune
+        /// erreur ne reste, l'accueil suivant ne doit plus rien reprendre. Silencieux en cas d'échec.
+        /// </summary>
+        private async Task ConstaterFinDeLaRepriseAsync(CorrectionDictee correction, int eleveId, CancellationToken ct)
+        {
+            if (!correction.Ouverte || correction.DicteeId is not int id) return;
+
+            try
+            {
+                var dictee = await _dictees.GetDetailAsync(id, eleveId);
+                if (dictee is null || !dictee.EnAttente) return;
+
+                var depuis = await _dictees.DateDeLaCopieAsync(dictee.ConversationId, eleveId, dictee.DateCreation, ct);
+                var fil = await _dictees.FilDepuisAsync(eleveId, dictee.MatiereId, depuis, ct);
+                if (!EcartsDictee.ToutCorrigeDansLeFil(dictee.TexteDicte, dictee.Copie, fil)) return;
+
+                var corrigee = await _dictees.MarquerRepriseCorrigeeAsync(id, eleveId, ct);
+                if (corrigee is not null)
+                {
+                    _logger.LogInformation(
+                        "Dictee {DicteeId} passee corrigee : toutes ses erreurs reecrites justes a la reprise (eleve {EleveId}).",
+                        id, eleveId);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Echec du constat de fin de reprise de la dictee {DicteeId}.", id);
+            }
+        }
+
+        /// <summary>
         /// L'élève ne veut plus de cet exercice d'écoute : il est supprimé de
         /// partout — voulu par Camara le 12/09/2026, même règle que la dictée
         /// abandonnée. Silencieux en cas d'échec, comme tous les archivages.
@@ -4559,7 +4596,24 @@ namespace SchoolWebApp.Api.Builders.impl
                 var nomLangue = LangueEtrangereAuTour.NomDeLaLangueDu(contexte.Conversation.AgentSlug);
                 string? rappelSansFaute = null;
                 if (ReponseCourte.Concerne(contenu, dernierDuProfesseur))
+                {
                     rappelSansFaute = ReponseCourte.Rappel + suffixeLangue;
+
+                    // LE NOM DEMANDÉ DANS LE TEXTE DU TABLEAU (25/11/2026, signalement #80 : « Noir » pour le chat Minou, « tu as
+                    // bien repéré une partie du mot ») — voir ReponseCourte.FaitNomDuTexte. Mêmes messages que ci-dessus.
+                    var messagesDuProfesseur = historique
+                        .Where(m => m.Role == "assistant"
+                            && !string.IsNullOrWhiteSpace(m.Contenu)
+                            && !m.Contenu!.TrimStart().StartsWith("[FICHE]", StringComparison.OrdinalIgnoreCase)
+                            && !m.Contenu.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase))
+                        .Select(m => m.Contenu).TakeLast(ReponseCourte.MessagesSuivis).ToList();
+                    var faitNomDuTexte = ReponseCourte.FaitNomDuTexte(contenu, messagesDuProfesseur.LastOrDefault(), messagesDuProfesseur);
+                    if (faitNomDuTexte is not null)
+                    {
+                        declencheur += "\n\n" + faitNomDuTexte;
+                        _logger.LogInformation("Nom demande absent du texte au tableau (conversation {ConversationId}).", conversationId);
+                    }
+                }
                 // #87 v2 : cède au rappel d'exercice type (#90) et à une copie déjà jugée (#88, rien de plus sur une copie).
                 // #80 : FaitNomDuTexte reste dans la branche Concerne ci-dessus ; ce rappel reste en else if.
                 else if (!exercicesTypeEnJeu && longueurApresCopie is null
@@ -5808,6 +5862,9 @@ namespace SchoolWebApp.Api.Builders.impl
 
                 await ConstaterCorrectionDicteeAsync(
                     conversationId, contexte.Eleve.Id, resultat.TexteComplet, ct);
+
+                // #117 : la dictée reprise par son numéro n'a plus d'erreur à réécrire → « corrigée ».
+                await ConstaterFinDeLaRepriseAsync(correctionDictee, contexte.Eleve.Id, ct);
 
                 // LE FAIT DES FORMES A-T-IL SUFFI ? (20/11/2026, signalement #48) — grep « Reponse de forme donnee trop tot ».
                 if (formesDuTour is not null && FormesAuTableau.DonneeTropTot(formesDuTour, resultat.TexteComplet))

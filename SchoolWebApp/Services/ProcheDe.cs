@@ -61,6 +61,14 @@ namespace SchoolWebApp.Api.Services
 
         private static long Valeur(string s) => long.Parse(Regex.Replace(s, @"\D", ""), CultureInfo.InvariantCulture);
 
+        private static List<(long X, long Y)> PairesDe(string t) => Entre().Matches(t).Concat(AvantApres().Matches(t))
+            .Select(m => (Valeur(m.Groups["x"].Value), Valeur(m.Groups["y"].Value))).ToList();
+
+        // KO #77 lot 13 : « N est plus près de A » SANS « que de B » (l'autre borne vient d'une paire) ; jamais un choix
+        // « … de A ou de B ».
+        [GeneratedRegex(@"(?<n>" + Nombre + @")\s*(?:,\s*)?(?:il\s+|elle\s+)?(?:est|c'est|c’est|se\s+trouve)?\s*(?:bien\s+)?plus\s+(?:proche|pr[eè]s)\s+(?:de\s+(?:la\s+|le\s+)?|du\s+|d'|d’)(?<a>" + Nombre + @")(?!\s*(?:,\s*)?(?:ou|que)\b)", RegexOptions.IgnoreCase)]
+        private static partial Regex AffirmationSimple();
+
         /// <summary>
         /// La phrase corrigée (ou telle quelle). <paramref name="contexte"/> = ce qui entoure la phrase : la réponse déjà
         /// écrite, le message de l'élève, le message d'avant du prof (bornes « entre / avant-après » et nombres placés).
@@ -72,10 +80,8 @@ namespace SchoolWebApp.Api.Services
             // 1000, c'était faux », « je me suis trompée ») n'est jamais touchée : c'est le prof qui reconnaît son erreur.
             if (Rapporte().IsMatch(Normaliser(phrase))) return phrase;
             var tout = contexte + "\n" + phrase;
-            List<(long X, long Y)> Paires(string t) => Entre().Matches(t).Concat(AvantApres().Matches(t))
-                .Select(m => (Valeur(m.Groups["x"].Value), Valeur(m.Groups["y"].Value))).ToList();
-            var pairesPhrase = Paires(phrase);
-            var pairesContexte = Paires(tout);
+            var pairesPhrase = PairesDe(phrase);
+            var pairesContexte = PairesDe(tout);
             var nombresPhrase = Nombres().Matches(phrase).Select(m => Valeur(m.Value)).Distinct().ToList();
             var nombres = Nombres().Matches(tout).Select(m => Valeur(m.Value)).Distinct().ToList();
 
@@ -130,13 +136,9 @@ namespace SchoolWebApp.Api.Services
         /// <summary>
         /// Quand l'élève affirme « N est plus près de A que de B » (N strictement entre A et B), le verdict calculé ; null sinon.
         /// </summary>
-        public static string? Fait(string? messageDeLEleve)
+        public static string? Fait(string? messageDeLEleve, string contexte = "")
         {
-            if (string.IsNullOrWhiteSpace(messageDeLEleve)) return null;
-            var m = AffirmationComplete().Match(messageDeLEleve);
-            if (!m.Success) return null;
-            long n = Valeur(m.Groups["n"].Value), a = Valeur(m.Groups["a"].Value), b = Valeur(m.Groups["b"].Value);
-            if (n <= Math.Min(a, b) || n >= Math.Max(a, b)) return null;
+            if (AffirmationDeLEleve(messageDeLEleve, contexte) is not var (n, a, b)) return null;
             long da = Math.Abs(n - a), db = Math.Abs(n - b);
             var plusProche = da < db ? a : db < da ? b : (long?)null;
             var verdict = plusProche is null
@@ -144,6 +146,123 @@ namespace SchoolWebApp.Api.Services
                 : $"{n} est à {da} de {a} et à {db} de {b} : {n} est plus proche de {plusProche}. L'élève a {(plusProche == a ? "RAISON" : "TORT")}.";
             return $"\n\n[Vérifié par l'application (distances calculées) : {verdict} Si tu as dit le contraire avant, reconnais "
                 + "ton erreur simplement. Ne dis rien de faux sur ces distances.]";
+        }
+
+        /// <summary>
+        /// KO #77 lot 13 : l'affirmation de l'élève « N est plus près de A [que de B] » (N strictement entre A et B), ou null.
+        /// Sans « que de B », l'autre borne vient d'une paire « entre A et B » / « avant … après » du message, sinon du
+        /// <paramref name="contexte"/> (dernier message du prof) ; une seule borne possible, sinon null.
+        /// </summary>
+        public static (long N, long A, long B)? AffirmationDeLEleve(string? message, string contexte = "")
+        {
+            if (string.IsNullOrWhiteSpace(message)) return null;
+            // CORRIGER d'Ismail (lot 13 v2, point 2) : l'élève qui CONTESTE ou RAPPORTE (« tu as dit que… », « pourquoi tu
+            // dis que… », « c'est faux », « tu t'es trompée ») n'affirme rien : null (ni fait ni garde).
+            if (Rapporte().IsMatch(Normaliser(message))) return null;
+            var m = AffirmationComplete().Match(message);
+            if (m.Success)
+            {
+                if (Conteste(message, m) || Inexact(message, m.Groups["n"], m.Groups["a"], m.Groups["b"])) return null;
+                long n = Valeur(m.Groups["n"].Value), a = Valeur(m.Groups["a"].Value), b = Valeur(m.Groups["b"].Value);
+                return n > Math.Min(a, b) && n < Math.Max(a, b) ? (n, a, b) : null;
+            }
+            foreach (Match s in AffirmationSimple().Matches(message))
+            {
+                if (Conteste(message, s) || Inexact(message, s.Groups["n"], s.Groups["a"])) return null;
+                long n = Valeur(s.Groups["n"].Value), a = Valeur(s.Groups["a"].Value);
+                foreach (var source in new[] { message, contexte })
+                {
+                    var bornes = PairesDe(source).Where(p => p.X == a ^ p.Y == a).Select(p => p.X == a ? p.Y : p.X)
+                        .Where(b => n > Math.Min(a, b) && n < Math.Max(a, b)).Distinct().ToList();
+                    if (bornes.Count == 1) return (n, a, bornes[0]);
+                    if (bornes.Count > 1) break;
+                }
+            }
+            return null;
+        }
+
+        // CORRIGER d'Ismail (lot 13 v2, point 2) : négation AVANT l'affirmation, dans la même proposition (« Ce n'est pas
+        // vrai que 700… », « Je crois pas que 700… »). « Non, 700 est… » et « …, non ? » restent des affirmations.
+        private static bool Conteste(string message, Match m)
+        {
+            var avant = message[..m.Index];
+            var coupure = avant.LastIndexOfAny(['.', '!', '?', '\n', ',', ';', ':', '—', '–', '(']);
+            return Nie().IsMatch(Normaliser(avant[(coupure + 1)..]));
+        }
+
+        // CORRIGER d'Ismail (lot 13 v2, point 1) : un nombre de l'affirmation qui fait partie d'un décimal (« 2,5 »,
+        // « 7.5 », sans espace : « 700, plus près » reste lu) ou qui porte un signe (« -6 », « −6 », « moins 6 ») : on ne
+        // lit rien plutôt que de compter sur un nombre tronqué.
+        private static bool Inexact(string message, params Group[] nombres) => nombres.Any(g =>
+        {
+            int i = g.Index, j = g.Index + g.Length;
+            return (i >= 2 && message[i - 1] is ',' or '.' && char.IsDigit(message[i - 2]))
+                || (j + 1 < message.Length && message[j] is ',' or '.' && char.IsDigit(message[j + 1]))
+                || SigneAvant().IsMatch(message[..i]);
+        });
+
+        [GeneratedRegex(@"(?:[-−]\s?|(?<!\p{L})moins\s+)$", RegexOptions.IgnoreCase)]
+        private static partial Regex SigneAvant();
+
+        /// <summary>
+        /// GARANTIE DU CODE — KO retest #77 lot 13 (Adam, 30/11/2026, CE1, Nora). L'élève affirme le FAUX : « Mais 700 est
+        /// plus près de 1000 que de 500, non ? ». Le fait calculé partait (« L'élève a TORT ») et Nora a répondu « Tu as
+        /// raison, Adam, et bravo d'avoir tenu bon ! … Tu avais tout à fait raison ! » (conclusion juste, approbation
+        /// fausse). Le filtre <see cref="Filtre"/> ne corrige que les phrases « plus proche de A », jamais l'approbation, et
+        /// une liste de tournures d'approbation ne tiendrait pas. Ici le code SAIT que l'affirmation de l'élève est fausse :
+        /// la réponse du modèle est retenue et remplacée par le comptage du code (seuls les blocs de clôture sont gardés).
+        /// </summary>
+        public sealed partial class Garde(long n, long a, long b)
+        {
+            private readonly StringBuilder _tampon = new();
+
+            /// <summary>Le message du code (toujours posé à <see cref="Terminer"/>).</summary>
+            public string? Remplacement { get; private set; }
+
+            /// <summary>Vrai si la réponse du modèle approuvait l'élève (journal seulement).</summary>
+            public bool ModeleApprouvait { get; private set; }
+
+            /// <summary>Le garde du tour : allumé seulement si l'élève affirme une proximité FAUSSE (ou à égale distance).</summary>
+            public static Garde? Depuis(string? messageEleve, string contexte = "")
+            {
+                if (AffirmationDeLEleve(messageEleve, contexte) is not var (n, a, b)) return null;
+                return Math.Abs(n - a) < Math.Abs(n - b) ? null : new Garde(n, a, b);
+            }
+
+            public string Passer(string? fragment)
+            {
+                if (!string.IsNullOrEmpty(fragment)) _tampon.Append(fragment);
+                return string.Empty;
+            }
+
+            public string Terminer()
+            {
+                var texte = _tampon.ToString();
+                _tampon.Clear();
+                ModeleApprouvait = Approuve().IsMatch(texte);
+                Remplacement = MessageDuCode(n, a, b);
+                var cloture = string.Concat(Cloture().Matches(texte).Select(c => "\n\n" + c.Value.Trim()));
+                return Remplacement + cloture;
+            }
+
+            /// <summary>Le comptage dit par le code (aucune approbation, conclusion calculée).</summary>
+            public static string MessageDuCode(long n, long a, long b)
+            {
+                string T(long x) => x.ToString(CultureInfo.InvariantCulture);
+                var (bas, haut) = (Math.Min(a, b), Math.Max(a, b));
+                var compte = $"Vérifions en comptant. De {T(bas)} à {T(n)}, il y a {T(n - bas)}. De {T(n)} à {T(haut)}, il y a {T(haut - n)}.";
+                if (n - bas == haut - n)
+                    return $"{compte} C'est pareil : {T(n)} est pile au milieu entre {T(bas)} et {T(haut)}, il n'est pas plus près de {T(a)}. Tu peux me le redire avec tes mots ?";
+                var (proche, loin) = n - bas < haut - n ? (bas, haut) : (haut, bas);
+                var (petit, grand) = (Math.Min(n - bas, haut - n), Math.Max(n - bas, haut - n));
+                return $"{compte} {T(petit)}, c'est moins que {T(grand)} : {T(n)} est plus près de {T(proche)} que de {T(loin)}. Tu peux me le redire avec tes mots ?";
+            }
+
+            [GeneratedRegex(@"\[(?<b>RAPPORT|FICHE)\b[^\]]*\][\s\S]*?\[/\k<b>\]|\[FIN_SEANCE\]")]
+            private static partial Regex Cloture();
+
+            [GeneratedRegex(@"(?<!\p{L})(?:tu as raison|tu avais raison|raison|bravo|exactement|bien vu|c'est (?:ça|juste|vrai)|oui)(?!\p{L})", RegexOptions.IgnoreCase)]
+            private static partial Regex Approuve();
         }
 
         /// <summary>

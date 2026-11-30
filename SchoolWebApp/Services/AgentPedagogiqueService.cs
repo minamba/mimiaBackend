@@ -187,7 +187,10 @@ namespace SchoolWebApp.Api.Services
                         messageEleve)
                     // KO retest #77 lot 10 : « 700 est plus près de 500 que de 1000, non ? » — le verdict calculé
                     // (voir ProcheDe.Fait). Seulement quand l'élève affirme une proximité entre trois nombres.
-                    + (conversation.AgentSlug == "agent-maths" ? ProcheDe.Fait(messageEleve) : null),
+                    // KO #77 lot 13 : sans « que de B », l'autre borne peut venir du dernier message du prof.
+                    + (conversation.AgentSlug == "agent-maths"
+                        ? ProcheDe.Fait(messageEleve, historique.LastOrDefault(m => m.Role == "assistant")?.Contenu ?? "")
+                        : null),
                 piecesHistorique,
                 pointage);
 
@@ -250,11 +253,14 @@ namespace SchoolWebApp.Api.Services
             // KO retest #72 lot 10 : « oui » au mot donné n'est jamais validé, garanti par le code (voir OuiSansReponseGarde).
             // Seulement quand le fait nommé est parti dans les consignes de ce tour ET que le jeu des contraires est en cours
             // (corpus : ailleurs, le « mot donné » peut être un mot à répéter au micro ; là, le fait seul reste).
-            var garde = CalculAuTableau.MotDonneDuFait(messageEleve) is { } motDonne
-                && OuiSansReponseGarde.JeuDesContraires(
-                    historique.Where(m => m.Role == "assistant").TakeLast(3).Select(m => (string?)m.Contenu))
-                ? new OuiSansReponseGarde(motDonne.Cite, motDonne.Mot, contraires: true)
-                : null;
+            // KO #72 lot 13 : allumé aussi quand le prof a posé une question OUVERTE (« Chaud, c'est le contraire de quoi ? »),
+            // où le fait ne part pas ; le code répond alors toujours (voir OuiSansReponseGarde.Depuis).
+            var garde = OuiSansReponseGarde.Depuis(messageEleve,
+                historique.Where(m => m.Role == "assistant").TakeLast(3).Select(m => (string?)m.Contenu).ToList());
+
+            // KO retest #77 lot 13 : l'élève affirme une proximité FAUSSE (« 700 est plus près de 1000 que de 500, non ? ») →
+            // jamais d'approbation : le code répond toujours par le comptage (voir ProcheDe.Garde).
+            var procheGarde = conversation.AgentSlug == "agent-maths" ? ProcheDe.Garde.Depuis(messageEleve, dernierDuProf) : null;
 
             await foreach (var evenement in _client.Messages.CreateStreaming(parameters, cancellationToken: ct))
             {
@@ -279,6 +285,7 @@ namespace SchoolWebApp.Api.Services
                     if (microSansReproche is not null) redresse = microSansReproche.Passer(redresse);
                     if (proche is not null) redresse = proche.Passer(redresse);
                     if (garde is not null) redresse = garde.Passer(redresse);
+                    if (procheGarde is not null) redresse = procheGarde.Passer(redresse);
                     if (redresse.Length == 0) continue;
                     texte.Append(redresse);
                     yield return new FragmentReponse(redresse);
@@ -313,15 +320,21 @@ namespace SchoolWebApp.Api.Services
             }
             if (proche is not null) finDuTableau = proche.Passer(finDuTableau) + proche.Terminer();
             if (garde is not null) finDuTableau = garde.Passer(finDuTableau) + garde.Terminer();
+            if (procheGarde is not null)
+            {
+                finDuTableau = procheGarde.Passer(finDuTableau) + procheGarde.Terminer();
+                _logger.LogInformation("Proximite fausse de l'eleve : {Action} (conversation {ConversationId}).",
+                    procheGarde.ModeleApprouvait ? "approbation remplacee par le code" : "reponse remplacee par le code", conversation.Id);
+            }
             if (proche is { Corrigees: > 0 })
             {
                 _logger.LogInformation("Proximite corrigee par le code ({Nombre}) (conversation {ConversationId}).",
                     proche.Corrigees, conversation.Id);
             }
-            if (garde is not null && (garde.Remplacement is not null || garde.QuestionAjoutee))
+            if (garde is { Remplacement: not null })
             {
                 _logger.LogInformation("Oui sans reponse : {Action} (conversation {ConversationId}).",
-                    garde.Remplacement is not null ? "reponse remplacee par le code" : "question du code ajoutee", conversation.Id);
+                    garde.ModeleValidait ? "reponse validante remplacee par le code" : "relance remplacee par le code", conversation.Id);
             }
             if (finDuTableau.Length > 0)
             {

@@ -70,6 +70,20 @@ namespace SchoolWebApp.Api.Services
             RegexOptions.IgnoreCase)]
         private static partial Regex AcquiescementSeul();
 
+        /// <summary>
+        /// KO retest #72 lot 13 : ce que l'élève a écrit s'il n'a écrit QU'UN acquiescement (« oui », « ouais », « ok »,
+        /// « d'accord »…), sans les faits entre crochets ni les émoticônes ; null sinon. Sert à <see cref="OuiSansReponseGarde"/>,
+        /// qui ne dépend plus du fait (le fait ne part pas quand le prof a posé une vraie question).
+        /// </summary>
+        public static string? AcquiescementDeLEleve(string? messageDeLEleve)
+        {
+            if (string.IsNullOrWhiteSpace(messageDeLEleve)) return null;
+            var dit = Regex.Replace(Regex.Replace(messageDeLEleve, @"\[[^\]]*\]", " "), @"\s+", " ").Trim();
+            var normalise = Normaliser(Pictogrammes().Replace(dit, " "));
+            if (normalise.Length == 0 || normalise.Length > 40 || !AcquiescementSeul().IsMatch(normalise)) return null;
+            return Regex.Replace(Pictogrammes().Replace(dit, " ").Replace("«", "").Replace("»", ""), @"\s+", " ").Trim();
+        }
+
         /// <summary>Émoticônes et pictogrammes de la réponse de l'élève (« oui 👍 ») : retirés avant de lire ses mots.</summary>
         [GeneratedRegex(@"[\p{So}\p{Sk}\p{Cs}️‍]")]
         private static partial Regex Pictogrammes();

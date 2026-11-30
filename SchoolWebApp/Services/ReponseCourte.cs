@@ -20,8 +20,10 @@ namespace SchoolWebApp.Api.Services
         public const string Rappel =
             "[SA RÉPONSE EST COURTE : juge-la à neuf. AVANT ton premier mot, compare-la à la réponse que TU attends à TA "
             + "question. Si elle est juste, ta réponse COMMENCE par « Oui » — jamais « pas tout à fait », « presque », "
-            + "« non » ou « tu es sûr ? » devant une réponse juste. Ne reprends pas l'ouverture de tes messages "
-            + "précédents.]";
+            + "« non » ou « tu es sûr ? » devant une réponse juste. Si elle est fausse, dis-le clairement : « presque », "
+            + "« une partie du mot » ou « pas tout à fait complète » seulement si sa réponse contient VRAIMENT un morceau de "
+            + "la réponse attendue (un de ses mots, le début du mot) — un autre mot du texte ou de la question n'en est pas "
+            + "un. Ne reprends pas l'ouverture de tes messages précédents.]";
 
         private const int MotsMax = 12;
 
