@@ -346,6 +346,18 @@ namespace SchoolWebApp.Tests.CorpusRejeu
                 var fin = (string)type.GetMethod("Terminer")!.Invoke(g, null)!;
                 return Reecrit(m.Texte, passer + fin);
             });
+
+            // #119 (lot 15) : « after moi » → « après moi » en sortie (absent avant : la base n'a pas la classe).
+            var typeAnglais = typeof(LangueEtrangereAuTour).Assembly.GetType("SchoolWebApp.Api.Services.ConsigneSansAnglaisGarde");
+            var depuisAnglais = typeAnglais?.GetMethod("Depuis", BindingFlags.Public | BindingFlags.Static);
+            Ecrire("ConsigneSansAnglaisGarde.prof", Profs.Value, m =>
+            {
+                if (depuisAnglais is null) return Reecrit(m.Texte, m.Texte);
+                var g = depuisAnglais.Invoke(null, ["agent-espagnol"])!;
+                var passer = (string)typeAnglais!.GetMethod("Passer")!.Invoke(g, [m.Texte])!;
+                var fin = (string)typeAnglais.GetMethod("Terminer")!.Invoke(g, null)!;
+                return Reecrit(m.Texte, passer + fin);
+            });
         }
     }
 }
