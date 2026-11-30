@@ -63,7 +63,7 @@ namespace SchoolWebApp.Api.Services
             return "[Fait pour ce tour, pour toi seul : il te demande un exercice de RÉPÉTITION ORALE. Tu le lances DANS CE "
                 + "message, tout de suite : pas de « on commence dans un instant », pas d'annonce sans exercice. Au plus une "
                 + "phrase pour dire ce que vous faites, puis la PREMIÈRE phrase à répéter, courte (2 à 6 mots) et de son niveau, "
-                + "écrite exactement ainsi, à la fin de ton message : « Répète après moi : [" + balise + "]…[/" + balise + "] ». "
+                + "écrite exactement ainsi, en français, à la fin de ton message : « Répète après moi : [" + balise + "]…[/" + balise + "] ». "
                 + "Rien après elle. Une phrase à la fois : quand il l'a dite, tu la juges, puis tu donnes la suivante de la même façon.]";
         }
     }

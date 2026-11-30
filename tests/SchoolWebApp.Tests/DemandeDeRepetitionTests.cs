@@ -63,6 +63,15 @@ namespace SchoolWebApp.Tests
             Assert.Equal("me llamo adam", PrononciationEnLangue.CibleADire(sortie, "es")?.ToLowerInvariant().Trim('.', ' '));
         }
 
+        /// <summary>Banc du 30/11 (D7v2, 3e) : l'ordre écrit en espagnol, « después de mí », est lu lui aussi.</summary>
+        [Fact]
+        public void Repite_despues_de_mi_est_lu_par_CibleADire()
+        {
+            var sortie = "¡Perfecto! Vamos a trabajar la pronunciación un poquito.\n\n[ARDOISE]\nRepite después de mí\n[/ARDOISE]\n\n"
+                +"Repite después de mí: [ES]Mi hermano tiene quince años.[/ES]";
+            Assert.NotNull(PrononciationEnLangue.CibleADire(sortie, "es"));
+        }
+
         [Fact]
         public void Le_message_D7_charge_l_expression_orale()
         {

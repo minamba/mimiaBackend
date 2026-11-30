@@ -83,9 +83,10 @@ namespace SchoolWebApp.Api.Services.Voix
             + @"(?:r[ée]p[èée]te(?:s|z|r)?|repete|redis|redire|prononce(?:s|z|r)?|dis(?=\s*(?::|\[ES\]))|(?<reessai>r[ée]essa(?:ie|ye)r?)"
             + @"|rep[ií]te(?:lo|la)?|repetid|pronuncia(?:lo|la)?|repeat|pronounce)";
 
-        /// <summary>Ce qui peut séparer l'ordre de la balise : « -le », « après moi », « bien », « ce mot », « : »…</summary>
+        /// <summary>Ce qui peut séparer l'ordre de la balise : « -le », « après moi », « bien », « ce mot », « : »… Audit
+        /// espagnol 2, D7 (banc du 30/11, 3e) : « Repite después de mí: [ES]Mi hermano tiene quince años.[/ES] » n'était pas lu.</summary>
         private const string Liaison =
-            @"(?:\s*-?\s*(?:le|la|les|lo|bien|apr[èe]s\s+moi|conmigo|after\s+me|ce\s+mot|cette\s+phrase|le\s+mot|la\s+phrase|encore|une\s+fois|maintenant"
+            @"(?:\s*-?\s*(?:le|la|les|lo|bien|apr[èe]s\s+moi|conmigo|despu[ée]s\s+de\s+m[ií]|after\s+me|ce\s+mot|cette\s+phrase|le\s+mot|la\s+phrase|encore|une\s+fois|maintenant"
             + @"|en\s+m['’]\s*[ée]coutant|en\s+[ée]coutant))*[\s:!.,]*";
 
         /// <summary>« Répète : [ES]el coche[/ES] » : la balise de l'espagnol JUSTE APRÈS l'ordre (« Repite:[/ES] [ES]perro[/ES] » aussi).</summary>
