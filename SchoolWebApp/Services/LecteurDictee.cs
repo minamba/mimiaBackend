@@ -202,6 +202,15 @@ namespace SchoolWebApp.Api.Services
         /// Une nouvelle dictée, un abandon, une fin de séance ou un tableau
         /// effacé referment la correction.
         /// </summary>
+        /// <summary>
+        /// #89 KO lot 11 v2 (Omar) : ce message du professeur OUVRE une correction de dictée (dictée remise au tableau par
+        /// son numéro, ou tableau « La dictée / Ta copie »). Quand <see cref="EtatCorrection"/> est ouverte, la correction
+        /// en cours a été ouverte par le DERNIER message du professeur pour lequel c'est vrai.
+        /// </summary>
+        public static bool OuvreUneCorrection(string? messageProfesseur) =>
+            !string.IsNullOrEmpty(messageProfesseur)
+            && (AuTableau().IsMatch(messageProfesseur) || ComparaisonAuTableau().IsMatch(messageProfesseur));
+
         public static bool CorrectionOuverte(IEnumerable<string?> messagesProfesseur) =>
             EtatCorrection(messagesProfesseur).Ouverte;
 

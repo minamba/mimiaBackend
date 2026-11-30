@@ -249,11 +249,36 @@ namespace SchoolWebApp.Api.Services
                 var m = string.IsNullOrWhiteSpace(messagesDeLEleve[i]) ? null : FaitEntreCrochets().Replace(messagesDeLEleve[i]!, " ");
                 if (string.IsNullOrWhiteSpace(m) || !ParleDeLaDictee().IsMatch(m)) continue;
                 // Le dernier qui parle de la dictée décide : la laisser (sans « ne … pas » devant), ou y revenir.
-                return DicteeLaissee().IsMatch(m) && !DicteeReprise().IsMatch(m);
+                // #89 v2 (Omar) : « On laisse cette vieille dictée. Je voudrais une nouvelle dictée de 3 mots » / « pas une
+                // dictée de phrases, une dictée de mots » demandent une AUTRE dictée : ils ne mettent pas la suivante de côté.
+                return DicteeLaissee().IsMatch(m) && !DicteeReprise().IsMatch(m) && !NouvelleDicteeDemandee().IsMatch(m);
             }
 
             return false;
         }
+
+        /// <summary>
+        /// #89 KO lot 11 v2 (Omar) : la mise de côté ne ferme que la correction ouverte AVANT le message qui laisse la
+        /// dictée. Une correction ouverte APRÈS (la nouvelle dictée demandée, dictée puis rendue) n'est pas concernée :
+        /// seuls les messages de l'élève écrits après le dernier message du professeur qui a ouvert la correction
+        /// (<see cref="LecteurDictee.OuvreUneCorrection"/>) comptent. <paramref name="fil"/> : du plus ancien au plus
+        /// récent, le message de l'élève du tour en DERNIER. Ouverture sortie de la fenêtre : tous ses messages comptent.
+        /// </summary>
+        public static bool DicteeMiseDeCote(IReadOnlyList<(bool DuProf, string? Contenu)> fil)
+        {
+            var ouverture = -1;
+            for (var i = fil.Count - 1; i >= 0; i--)
+            {
+                if (fil[i].DuProf && LecteurDictee.OuvreUneCorrection(fil[i].Contenu)) { ouverture = i; break; }
+            }
+
+            return DicteeMiseDeCote(fil.Skip(ouverture + 1).Where(m => !m.DuProf).Select(m => m.Contenu).ToList());
+        }
+
+        // « une nouvelle (petite) dictée », « une autre dictée », « une dictée de 3 mots / de mots », « on en fait une nouvelle ».
+        [GeneratedRegex(@"\bnouvelle\s+(?:petite\s+)?dict[ée]e|\bune\s+autre\s+(?:petite\s+)?dict[ée]e|\bdict[ée]e\s+de\s+(?:\d+\s+|deux\s+|trois\s+|quatre\s+|cinq\s+|six\s+|dix\s+)?(?:petits?\s+)?(?:mots|phrases)\b|\ben\s+(?:fai(?:s|t|re)|faisons)\s+une\s+(?:autre|nouvelle)\b",
+            RegexOptions.IgnoreCase)]
+        private static partial Regex NouvelleDicteeDemandee();
 
         [GeneratedRegex(@"\bdict[ée]e", RegexOptions.IgnoreCase)]
         private static partial Regex ParleDeLaDictee();

@@ -197,5 +197,43 @@ namespace SchoolWebApp.Tests.CorpusRejeu
             Ecrire("EcartsDictee.ParleDeCorrection.prof", Profs.Value, m => regex.IsMatch(m.Texte));
             Ecrire("EcartsDictee.ParleDeCorrection.eleve", Eleves.Value, m => regex.IsMatch(m.Texte));
         }
+
+        // ------------------------------------------------------------------ #89 lot 11 : dictée mise de côté
+
+        /// <summary>
+        /// #89 KO lot 11 v2 (Omar) : l'élève met-il de côté la correction de dictée OUVERTE (accueil avec la dictée en
+        /// attente) ? « .eleve » : son message juste après l'accueil. « .nouvelle-dictee-apres.eleve » : son message, puis une
+        /// nouvelle dictée dictée, rendue et mise au tableau de comparaison — cette correction-là ne doit JAMAIS être fermée.
+        /// Lu par réflexion pour comparer côte à côte : versions sans le détecteur (« absent » = jamais fermée), versions
+        /// à liste de messages élève (calcul du builder d'alors), versions au fil complet (calcul du builder actuel).
+        /// </summary>
+        [Fact]
+        public void DicteeMiseDeCote_instantane()
+        {
+            const string accueil = "Bonjour ! On reprend ta dictée de mots.
+[DICTEE_AU_TABLEAU]26[/DICTEE_AU_TABLEAU]
+Erreur n°3, « chat » : regarde la fin du mot.";
+            const string dicte = "D'accord ! [DICTEE]sac pot rue[/DICTEE] Écris les trois mots.";
+            const string comparaison = "Voyons ta copie.
+[ARDOISE]
+La dictée
+sac pot rue
+Ta copie
+sac pot ru
+[/ARDOISE]
+Erreur n°1, « rue » : il manque une lettre muette à la fin.";
+            var methodes = typeof(NouvelleVersionDuTexte).GetMethods(BindingFlags.Public | BindingFlags.Static).Where(x => x.Name == "DicteeMiseDeCote").ToList();
+            var parFil = methodes.FirstOrDefault(x => x.GetParameters()[0].ParameterType == typeof(IReadOnlyList<(bool, string?)>));
+            var parEleve = methodes.FirstOrDefault(x => x.GetParameters()[0].ParameterType == typeof(IReadOnlyList<string?>));
+            object Ferme(params (bool Prof, string Contenu)[] fil)
+            {
+                if (parFil is not null) return parFil.Invoke(null, [fil.Select(x => (x.Prof, (string?)x.Contenu)).ToList()])!;
+                if (parEleve is not null) return parEleve.Invoke(null, [fil.Where(x => !x.Prof).Select(x => (string?)x.Contenu).ToList()])!;
+                return "absent";
+            }
+            Ecrire("NouvelleVersionDuTexte.DicteeMiseDeCote.eleve", Eleves.Value, m => Ferme((true, accueil), (false, m.Texte)));
+            Ecrire("NouvelleVersionDuTexte.DicteeMiseDeCote.nouvelle-dictee-apres.eleve", Eleves.Value,
+                m => Ferme((true, accueil), (false, m.Texte), (true, dicte), (false, "sac pot ru"), (true, comparaison), (false, "rue")));
+        }
     }
 }

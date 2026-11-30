@@ -4204,7 +4204,7 @@ namespace SchoolWebApp.Api.Builders.impl
                 historique.Where(m => m.Role == "assistant").Select(m => m.Contenu));
             // #89 KO lot 11 : l'élève a mis la dictée de côté (« On laisse la dictée… ») — voir NouvelleVersionDuTexte.DicteeMiseDeCote.
             if (correctionDictee.Ouverte && NouvelleVersionDuTexte.DicteeMiseDeCote(
-                    historique.Where(m => m.Role == "user").Select(m => (string?)m.Contenu).Append(contenu).ToList()))
+                    historique.Select(m => (m.Role == "assistant", (string?)m.Contenu)).Append((false, contenu)).ToList()))
                 correctionDictee = CorrectionDictee.Fermee;
 
             if (correctionDictee.Ouverte)
