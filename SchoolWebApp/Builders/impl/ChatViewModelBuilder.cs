@@ -4565,8 +4565,8 @@ namespace SchoolWebApp.Api.Builders.impl
             }
 
             // SA QUESTION À LUI, PUIS TA QUESTION EN ATTENTE (audit espagnol 2, D6/D14) — voir QuestionEnAttente : pour tous
-            // les professeurs. Pas pendant un contrôle noté, ni s'il change d'exercice, ni dans un exercice de sons du code.
-            if (!controleOuvert && !change && !enExerciceDeSons && !LecteurAuRevoir.DitAuRevoir(contenu)
+            // les professeurs. Pas pendant un contrôle noté ni une évaluation engagée, ni s'il change d'exercice, ni dans un exercice de sons.
+            if (!controleOuvert && !evaluationEngagee && !change && !enExerciceDeSons && !LecteurAuRevoir.DitAuRevoir(contenu)
                 && QuestionEnAttente.Concerne(contenu, historique.LastOrDefault(m => m.Role == "assistant"
                     && !string.IsNullOrWhiteSpace(m.Contenu)
                     && !m.Contenu!.TrimStart().StartsWith("[FICHE]", StringComparison.OrdinalIgnoreCase)
