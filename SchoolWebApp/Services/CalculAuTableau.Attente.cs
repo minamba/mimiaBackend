@@ -168,6 +168,20 @@ namespace SchoolWebApp.Api.Services
             // un « oui » seul n'y répond à rien.
             if (SansAucuneQuestion(dernier))
             {
+                // KO retest #72 lot 8 (Adam, 30/11/2026) : « Oui, « froid » est bien le contraire de « chaud » ! Jour. » →
+                // « oui » → « Oui, « jour » et « nuit » vont bien ensemble ! » DEUX fois, malgré le fait ci-dessous : le
+                // modèle reprend l'ouverture « Oui, … ! » de son propre message. Quand le message FINIT par le mot donné
+                // (« Jour. », « Grand. »), le fait le nomme et impose la relance : une question qui finit par « ? ».
+                if (DernierMotDonne(dernier) is { } mot)
+                {
+                    return $"[« {cite} » NE RÉPOND À AUCUNE QUESTION et ce n'est PAS une réponse pour « {mot} » : ton dernier "
+                        + $"message donnait « {mot} » sans rien demander. L'élève n'a encore rien trouvé pour « {mot} ». Ta "
+                        + "réponse NE COMMENCE PAS par « Oui » ; ne valide rien, ne dis pas « bravo », ne donne pas la "
+                        + $"réponse, ne passe pas au mot suivant et ne redonne pas un mot déjà trouvé. Redemande-lui clairement "
+                        + $"ce qu'il doit trouver pour « {mot} », par une question qui finit par « ? » (par exemple « Quel est "
+                        + $"le contraire de « {mot.ToLowerInvariant()} » ? » si c'est le jeu des contraires), et attends.]";
+                }
+
                 return $"[« {cite} » NE RÉPOND À AUCUNE QUESTION : ton dernier message n'en posait pas. Ce n'est la réponse à "
                     + "rien, donc ne valide rien, ne dis ni « oui, … ! » ni « bravo », ne donne aucune réponse à sa place et ne "
                     + "fais pas comme s'il avait trouvé quelque chose. Si tu attendais une réponse (un mot, un calcul…), "
@@ -244,6 +258,25 @@ namespace SchoolWebApp.Api.Services
 
         [GeneratedRegex(@"(?<![a-z])(?:(?:dis|dites|demande|indique|ecris|explique|montre)\s+(?:moi\s+|nous\s+)?si|est ce qu|oui ou|ou non|ou pas|vrai ou faux|par oui|par non|si tu)(?![a-z])")]
         private static partial Regex QuestionSansPointDInterrogation();
+
+        /// <summary>
+        /// KO retest #72 lot 8 : le mot donné à la fin du message dit (hors balises et tableau) — « Jour. », « Grand. » —, ou
+        /// null : dernière phrase de 1 à 3 mots, fermée par un point (ou rien), qui n'est pas un mot de liaison (« C'est
+        /// parti. », « Voilà. », « D'accord. »). Une phrase qui finit par « ! » est une exclamation, pas un mot donné.
+        /// </summary>
+        private static string? DernierMotDonne(string message)
+        {
+            var texte = Balises().Replace(message, "\n").Replace(' ', ' ').Replace(' ', ' ').Replace("*", "").TrimEnd();
+            if (texte.Length == 0 || texte.EndsWith('!') || texte.EndsWith('…')) return null;
+            var debut = texte.TrimEnd('.').LastIndexOfAny(['.', '!', '?', '…', ':', '\n']) + 1;
+            var phrase = Regex.Replace(texte[debut..].Trim().TrimEnd('.').Trim(), @"\s+", " ").Trim('«', '»', '"', ' ');
+            var mots = Regex.Matches(phrase, @"\p{L}+|\d+").Count;
+            if (mots is 0 or > 3 || phrase.Contains(',')) return null;
+            return MotDeLiaison().IsMatch(Normaliser(phrase)) ? null : phrase;
+        }
+
+        [GeneratedRegex(@"^(?:c est parti|voila|voici|d accord|ok|okay|allez|bon|bien|tres bien|super|parfait|bravo|on y va|a toi|vas y|go|merci|continue|on continue|ecoute|regarde|attention|suivant|je t ecoute|a toi de jouer)$")]
+        private static partial Regex MotDeLiaison();
 
         /// <summary>Une question fermée en « est-ce que / est-ce qu' » (normalisée : « est ce qu… »).</summary>
         private static bool EstCeQue(string phrase) => Normaliser(phrase).StartsWith("est ce qu", StringComparison.Ordinal);

@@ -393,7 +393,12 @@ namespace SchoolWebApp.Api.Services.Voix
         private static partial Regex Preference();
 
         // « Le 34, affiche-le », « trente-quatre, montre-le-moi » : le verbe vient APRÈS le nombre, avec un pronom.
-        [GeneratedRegex(@"(?<!\p{L})(?:affiche|montre|mets|[ée]cris|donne|propose)[- ](?:le|la|l['’])(?:[- ](?:moi|nous))?(?!\p{L})", RegexOptions.IgnoreCase)]
+        // KO retest #77 (Adam, lot 8, 30/11/2026) : « Avant 1000, et après 500. Mets la flèche du 700 sur le dessin. » était
+        // lu « 500, mets-la » → lecture des nombres ouverte sur 500 (image « 500 », « lis ce nombre à voix haute ») à la
+        // place du dessin. Sans trait d'union, « le / la » n'est un pronom que s'il finit la demande (ponctuation, fin,
+        // « moi », « au / sur le tableau », « s'il te plaît ») ; suivi d'un nom (« la flèche », « le point »), c'est un
+        // article. « l' » sans trait d'union est toujours un article (« mets l'image »).
+        [GeneratedRegex(@"(?<!\p{L})(?:affiche|montre|mets|[ée]cris|donne|propose)(?:-(?:le|la|l['’])|\s+(?:le|la)(?=\s*(?:$|[.,;:!?…]|(?:moi|nous|au|sur|stp|svp|s['’]il)(?!\p{L}))))(?:[- ](?:moi|nous))?(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex VerbeApresLeNombre();
 
         /// <summary>Le nombre qu'il demande d'afficher, en écriture canonique (« 23 »), ou null.</summary>
