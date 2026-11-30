@@ -78,8 +78,11 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"\[(?<tag>(?!NOM\])[A-Z][A-Z_]{2,})\].*?\[/\k<tag>\]", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
         private static partial Regex Blocs();
 
-        // v2 (Omar, 🔴) : une dictée est en jeu dans le message du professeur (bloc caché, ou dictée annoncée dans le texte).
-        [GeneratedRegex(@"\[DICTEE\]|(?<!\p{L})(?:dict[ée]e?s?|dicte|dictons|dictado|dicto)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        // v2 (Omar, 🔴) : une dictée se joue dans le message du professeur : bloc caché [DICTEE], ou phrase dictée dans le
+        // texte (« Écris la phrase que je te dicte : … », « Dictado : escribe lo que oyes »). Le simple mot « dictée » (« tu
+        // veux une dictée de mots ? », « on laisse la dictée de côté ») ne suffit pas ; la correction en cours est vue par
+        // DicteeOuverte dans le builder.
+        [GeneratedRegex(@"\[DICTEE\]|(?<!\p{L})(?:je\s+te\s+dicte|dicte[- ]moi|dictons|dictado\s*:|te\s+dicto|dicto)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Dictee();
 
         // Ce qui referme une dictée ouverte par [DICTEE] (copie corrigée, abandon, fin de séance, tableau effacé).
