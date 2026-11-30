@@ -238,6 +238,7 @@ namespace SchoolWebApp.Api.Services.Voix
                 dansLaBalise = demande is not null;
             }
             demande ??= ATonTour(fin);
+            demande ??= ParStructure(fin);
             if (demande is null || UnChoix().IsMatch(fin[(demande.Index + demande.Length)..])) return null;
 
             // #114 : « en espagnol » se cherche dans la PHRASE de la demande, pas dans tout le message (« répète-le après
@@ -287,6 +288,89 @@ namespace SchoolWebApp.Api.Services.Voix
             var phrase = PhraseQuiIntroduit(fin, m.Index);
             return EcouteAvant().IsMatch(phrase) && !ConsigneDeProduction().IsMatch(phrase) ? m : null;
         }
+
+        /// <summary>
+        /// #114 KO lot 15 (4e réouverture, 5e) — CAUSE PROFONDE : les formes ci-dessus reconnaissent des FORMULES (une liste
+        /// fermée de mots entre l'ordre et la balise : « after me » oui, « after moi » non ; un ordre après le modèle qui
+        /// FINIT la phrase : « Repite. » oui, « Repite, por favor. » non). Ici, la STRUCTURE : un modèle [ES]…[/ES] (mot ou
+        /// courte phrase) et, dans la phrase qui l'introduit OU dans la phrase qui le suit, un VERBE DE RÉPÉTITION (FR / ES /
+        /// EN, conjugué ou non) qui ouvre cette phrase, suivi d'au plus <see cref="LienMots"/> mots quelconques, sans
+        /// consigne de transformation ou de production (<see cref="AutreChoseQueRedire"/> : traduire, écrire, conjuguer,
+        /// mettre au pluriel, utiliser dans une phrase, répondre…). Les balises autour de l'ordre ne comptent pas.
+        /// </summary>
+        private static Match? ParStructure(string fin)
+        {
+            var blocs = BlocEspagnol().Matches(fin);
+            for (var i = blocs.Count - 1; i >= 0 && i >= blocs.Count - 4; i -= 1)
+            {
+                var bloc = blocs[i];
+                var modele = bloc.Groups["texte"].Value;
+                // Le bloc qui porte l'ordre (« [ES]Repite, por favor.[/ES] ») n'est pas le modèle.
+                if (Propre(modele) is null || OrdreQuiOuvre().IsMatch(Balise().Replace(modele, " ").Trim())) continue;
+
+                // Avant : la phrase qui introduit le modèle, de la dernière fin de phrase jusqu'à la balise.
+                var debut = bloc.Index > 0 ? fin.LastIndexOfAny(FinsDePhrase, bloc.Index - 1) + 1 : 0;
+                if (OrdreValable(fin[debut..bloc.Index], avant: true)) return bloc;
+
+                // Après : la phrase suivante (balises et blancs sautés), jusqu'à sa ponctuation finale comprise.
+                var suite = fin[(bloc.Index + bloc.Length)..];
+                var saut = SautApresModele().Match(suite).Length;
+                var finPhrase = suite.IndexOfAny(FinsDePhrase, saut);
+                var phrase = suite[saut..(finPhrase < 0 ? suite.Length : finPhrase + 1)];
+                // Un ordre APRÈS ne désigne le bloc d'avant que si ce bloc est ANNONCÉ comme un modèle (« Vamos a escuchar
+                // otra frase. », « Écoute : », « Voici la phrase : ») : sinon c'est la parole du professeur (« [ES]Muy bien.[/ES]
+                // [ES]Repítelo.[/ES] », « [ES]Gracias, Adam.[/ES] Répète-le » : grille d'Ismail, lot 14).
+                if (OrdreValable(phrase, avant: false) && ModeleAnnonce().IsMatch(PhraseQuiIntroduit(fin, bloc.Index))) return bloc;
+            }
+            return null;
+        }
+
+        /// <summary>L'ordre ouvre la phrase, puis au plus <see cref="LienMots"/> mots sans transformation ni question.</summary>
+        private static bool OrdreValable(string morceau, bool avant)
+        {
+            var texte = Balise().Replace(morceau, " ").Trim();
+            var m = OrdreQuiOuvre().Match(texte);
+            if (!m.Success) return false;
+
+            var lien = texte[(m.Index + m.Length)..];
+            // Avant le modèle, la phrase s'arrête à la balise : le lien finit par « : » ou rien. Après, par « ! . … » ou rien.
+            if (lien.Contains('?') || lien.Contains('¿')) return false;
+            // « Repite la palabra correcta: soy o estoy » (Ismail N9) : un choix entre deux mots n'est pas un modèle.
+            if (AutreChoseQueRedire().IsMatch(texte) || ChoixDansLaCible().IsMatch(lien)) return false;
+            var mots = Mot().Matches(lien).Count;
+            return mots <= LienMots && (avant || !lien.Contains(':'));
+        }
+
+        /// <summary>Le lien entre l'ordre et le modèle : « after moi », « bien fort », « por favor », « en voz alta »…</summary>
+        private const int LienMots = 5;
+
+        /// <summary>Le modèle est annoncé : écoute (<see cref="EcouteAvant"/>) ou « la phrase / le mot / voici / la répétition ».</summary>
+        [GeneratedRegex(@"[ée]cout|\bescuch|apr[èe]s\s+moi|\bpronon|\broul[ée]|\ble\s+son\b|\b(?:frase|palabra|phrase|mot|voici|r[ée]p[ée]tition|repetici[oó]n)\b|\baqu[ií]\s+(?:tienes|va)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex ModeleAnnonce();
+
+        [GeneratedRegex(@"\[ES\](?<texte>[^\[]*?)\[/ES\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+        private static partial Regex BlocEspagnol();
+
+        /// <summary>Blancs, ponctuation et balises entre le modèle et la phrase qui le suit.</summary>
+        [GeneratedRegex(@"^(?:[\s.,:;!…]|\[/?ES\])*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex SautApresModele();
+
+        /// <summary>
+        /// Un verbe de répétition qui OUVRE la phrase (amorce courte permise : « Allez, », « Vale, », « D'accord Adam, »,
+        /// « ¡ »). Il ne peut donc pas être conjugué à une autre personne (« tu répètes », « je te dis »).
+        /// </summary>
+        [GeneratedRegex(@"^\s*¡?\s*(?:[^,.!?:;\n\[]{1,25},\s*¡?\s*)?(?:r[ée]p[èée]t(?:e|es|ez|er|ons)|redis|redites|redire|prononce(?:s|z|r)?|rep[ií]t(?:e|a|an|amos)(?:lo|la|mela|melo)?|repetid|repetir|pron[uú]nci(?:a|ad)(?:lo|la)?|repeat|pronounce|say\s+after)(?!\p{L})(?:\s*-\s*(?:le|la|les|moi|nous|lo|la|it)(?!\p{L}))*",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex OrdreQuiOuvre();
+
+        /// <summary>Une consigne qui demande AUTRE CHOSE que redire le modèle tel quel.</summary>
+        [GeneratedRegex(@"trad[uú]|[ée]cri|escrib|consigne|correct|bonne\s+(?:forme|r[ée]ponse)|instruc|enunciado|haciendo|faisant|una\s+frase|une\s+phrase|conjug|plur|singul|f[ée]minin|femenin|mascul|contrair|contrari|phrase\s+avec|dans\s+une\s+phrase|en\s+una\s+frase|utilis|\b[uú]s[aá]|respon|r[ée]pond|contest|pregunt|question|invent|compl[ée]t|transform|rempla|chang|cambi|n[ée]gati|pass[ée]\b|pasado|futur|pret[ée]rit|imparfait|imperfect|en\s+fran[çc]ais|en\s+franc[ée]s|signif|veut\s+dire|\bsens\b|y\s+luego|et\s+ensuite|\bpuis\b|devine|adivin|\bmets\b|mettre|\bpon(?:la|lo)?\b|sans\s+regarder|de\s+m[ée]moire",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex AutreChoseQueRedire();
+
+        [GeneratedRegex(@"\p{L}+")]
+        private static partial Regex Mot();
 
         /// <summary>
         /// La cible du DERNIER message du professeur, avec celui d'avant pour juger un « réessaie » seul (#114 v2).

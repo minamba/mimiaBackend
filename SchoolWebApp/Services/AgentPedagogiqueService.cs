@@ -243,6 +243,10 @@ namespace SchoolWebApp.Api.Services
                 ? MicroSansReprocheGarde.Depuis(conversation.AgentSlug, messageEleve, accueil != TypeAccueil.Aucun)
                 : null;
 
+            // #119 (lot 15) : « Répète after moi » — pas d'anglais dans la consigne française d'un cours de langue autre que
+            // l'anglais. Garanti par le code, en sortie. Voir ConsigneSansAnglaisGarde.
+            var sansAnglais = ConsigneSansAnglaisGarde.Depuis(conversation.AgentSlug);
+
             // KO retest #77 lot 10 : « plus proche de … » vérifié par le code (voir ProcheDe), en maths seulement. Contexte :
             // le message de l'élève et le dernier message du prof (bornes « entre / avant-après », nombre placé).
             var dernierDuProf = historique.LastOrDefault(m => m.Role == "assistant")?.Contenu ?? "";
@@ -286,6 +290,7 @@ namespace SchoolWebApp.Api.Services
                     if (proche is not null) redresse = proche.Passer(redresse);
                     if (garde is not null) redresse = garde.Passer(redresse);
                     if (procheGarde is not null) redresse = procheGarde.Passer(redresse);
+                    if (sansAnglais is not null) redresse = sansAnglais.Passer(redresse);
                     if (redresse.Length == 0) continue;
                     texte.Append(redresse);
                     yield return new FragmentReponse(redresse);
@@ -325,6 +330,13 @@ namespace SchoolWebApp.Api.Services
                 finDuTableau = procheGarde.Passer(finDuTableau) + procheGarde.Terminer();
                 _logger.LogInformation("Proximite fausse de l'eleve : {Action} (conversation {ConversationId}).",
                     procheGarde.ModeleApprouvait ? "approbation remplacee par le code" : "reponse remplacee par le code", conversation.Id);
+            }
+            if (sansAnglais is not null)
+            {
+                finDuTableau = sansAnglais.Passer(finDuTableau) + sansAnglais.Terminer();
+                if (sansAnglais.Remplacements > 0)
+                    _logger.LogInformation("Anglais dans la consigne remplace par le code ({Nombre}) (conversation {ConversationId}).",
+                        sansAnglais.Remplacements, conversation.Id);
             }
             if (proche is { Corrigees: > 0 })
             {
