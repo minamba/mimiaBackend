@@ -123,6 +123,7 @@ namespace SchoolWebApp.Tests
         [InlineData("Il reste deux mots à corriger : \"frances\" et \"anos\".")]
         [InlineData("Comment tu l'écrirais avec l'accent ?")]
         [InlineData("Mira la palabra \"anos\", le falta algo en una letra.")]
+        [InlineData("Regarde \"español\" sur le tableau : il lui manque quelque chose.")]
         public void Garde_retire_les_variantes_de_reproche(string reproche)
         {
             var s = Filtrer(GardeMicro(), "¡Perfecto! " + reproche + " ¿Y tu hermano?", 3);

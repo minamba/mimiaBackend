@@ -162,8 +162,13 @@ namespace SchoolWebApp.Api.Services
             if (MotDAccent().IsMatch(phrase)) return true;
             // « Il reste juste "frances" à corriger » : un mot cité dont la seule faute est l'accent ou le ñ.
             foreach (Match m in Regex.Matches(phrase, @"[«""“]\s*(?<m>\p{L}+)\s*[»""”]"))
-                if (LangueEtrangereAuTour.FautesEspagnol(m.Groups["m"].Value)
+            {
+                var mot = m.Groups["m"].Value;
+                if (LangueEtrangereAuTour.FautesEspagnol(mot)
                     .Any(f => SansAccents(f.Juste.Trim('¿', '?', ' ')) == SansAccents(f.Tape))) return true;
+                // Corpus : « Regarde "español" sur le tableau : il lui manque quelque chose » (forme accentuée montrée).
+                if (mot.IndexOfAny(['á', 'é', 'í', 'ó', 'ú', 'ñ', 'Á', 'É', 'Í', 'Ó', 'Ú', 'Ñ']) >= 0 && FauteFranche().IsMatch(phrase)) return true;
+            }
             return false;
         }
 
