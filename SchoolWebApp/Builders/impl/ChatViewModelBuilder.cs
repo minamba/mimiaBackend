@@ -2988,7 +2988,28 @@ namespace SchoolWebApp.Api.Builders.impl
 
         public IAsyncEnumerable<string> StreamAnnonceAsync(
             int conversationId, TypeAccueil annonce, CancellationToken ct) =>
-            StreamTourAsync(conversationId, contenu: null, accueil: true, ct, annonce);
+            annonce == TypeAccueil.FinSeanceSilencieuse
+                ? StreamSansTexteAsync(conversationId, ct)
+                : StreamTourAsync(conversationId, contenu: null, accueil: true, ct, annonce);
+
+        /// <summary>
+        /// #120 — FIN SILENCIEUSE : le bilan et l'au revoir sont déjà dits (dernier
+        /// message du professeur, lu par l'écran). Le tour est mené jusqu'au bout pour
+        /// ses effets (message persisté sans texte libre, [RAPPORT]/[FICHE] enregistrés),
+        /// mais RIEN n'est renvoyé à l'élève : ni affiché, ni dit — garanti ici par le
+        /// code, quoi que le modèle écrive.
+        /// </summary>
+        private async IAsyncEnumerable<string> StreamSansTexteAsync(
+            int conversationId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            await foreach (var _ in StreamTourAsync(
+                conversationId, contenu: null, accueil: true, ct, TypeAccueil.FinSeanceSilencieuse))
+            {
+                // Rien ne part vers l'écran.
+            }
+
+            yield break;
+        }
 
         /// <summary>
         /// Fait conclure une séance quittée avant l'heure — voir
@@ -3604,6 +3625,9 @@ namespace SchoolWebApp.Api.Builders.impl
             {
                 TypeAccueil.FinProche => "[Le minuteur indique qu'il reste cinq minutes de séance.]",
                 TypeAccueil.FinSeance => "[Le temps de la séance est écoulé.]",
+                TypeAccueil.FinSeanceSilencieuse =>
+                    "[Le temps de la séance est écoulé. Ton bilan et ton au revoir sont déjà dits, "
+                    + "juste au-dessus : n'écris aucune phrase, dépose seulement les blocs de fin.]",
                 // LA RELANCE PARLE DANS LA CONTINUITÉ — Camara, le 11/11/2026 : « ce qu'on a vu hier », quelques
                 // minutes après. Le temps écoulé voyage dans le tour : voir PromptsPedagogiques.SeuilRelance.
                 TypeAccueil.NouvelleSeance => PromptsPedagogiques.DeclencheurNouvelleSeance,
@@ -3877,6 +3901,7 @@ namespace SchoolWebApp.Api.Builders.impl
             // séance suit son cours. La ranger ici ferait dire au revoir deux
             // minutes avant la fin, au milieu du contrôle.
             var conclusion = typeAccueil is TypeAccueil.FinSeance
+                or TypeAccueil.FinSeanceSilencieuse
                 or TypeAccueil.FinImminente
                 or TypeAccueil.ClotureProche
                 or TypeAccueil.ClotureForcee
@@ -5727,9 +5752,16 @@ namespace SchoolWebApp.Api.Builders.impl
                 // Les blocs restent, entiers : ce sont eux qu on relit pour
                 // archiver. Seul le texte libre part, puisqu il ne s adresse
                 // a personne.
-                if (annonce == TypeAccueil.DepartAnticipe)
+                // #120 : même règle pour la fin silencieuse — la conclusion est déjà dite au-dessus.
+                if (annonce is TypeAccueil.DepartAnticipe or TypeAccueil.FinSeanceSilencieuse)
                 {
                     contenuPersiste = SansTexteLibre(contenuPersiste);
+
+                    // Fin silencieuse sans aucun bloc : pas une phrase ne reste (elle s'afficherait au retour).
+                    if (annonce == TypeAccueil.FinSeanceSilencieuse && !BlocsArchive().IsMatch(contenuPersiste))
+                    {
+                        contenuPersiste = "[FIN_SEANCE]";
+                    }
                 }
 
                 // LE TABLEAU DE CORRECTION D'UNE EXPRESSION ÉCRITE NE SE RÉÉCRIT

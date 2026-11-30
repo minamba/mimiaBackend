@@ -4082,6 +4082,7 @@ namespace SchoolWebApp.Api.Services.Prompts
             TypeAccueil.FinProche => FinProche,
             // LES MOMENTS OÙ S'ÉCRIVENT LE COMPTE RENDU ET LES REMARQUES : la consigne de ton les accompagne (13/11/2026).
             TypeAccueil.FinSeance => FinSeance + "\n\n" + TonDesTracesEcrites,
+            TypeAccueil.FinSeanceSilencieuse => FinSeanceSilencieuse + "\n\n" + TonDesTracesEcrites,
             TypeAccueil.NouvelleSeance => NouvelleSeance,
             TypeAccueil.FinImminente => FinImminente + "\n\n" + TonDesTracesEcrites,
             TypeAccueil.ClotureProche => ClotureProche,
@@ -4362,6 +4363,31 @@ namespace SchoolWebApp.Api.Services.Prompts
         /// Fin du temps. Une séance qui s'arrête net donne l'impression d'une
         /// porte qui claque ; il faut une vraie clôture, courte.
         /// </summary>
+        /// <summary>
+        /// #120 (Adam, espagnol 3e/5e, 30/11/2026) : le bilan ET l'au revoir sont
+        /// déjà dans ton dernier message ; l'annonce « fin » faisait tout redire
+        /// (« Le temps est écoulé, Adam ! Tu as bien consolidé… ¡Hasta pronto! »).
+        /// Ici, le code n'envoie RIEN à l'élève : seuls les blocs comptent.
+        /// </summary>
+        private const string FinSeanceSilencieuse = """
+            # La séance est terminée — ta conclusion est DÉJÀ dite
+
+            Le temps prévu est écoulé. Ton dernier message, juste au-dessus,
+            contient déjà le bilan et l'au revoir : l'élève les a entendus.
+
+            N'écris AUCUNE phrase pour lui : ni bilan, ni salutation, ni
+            question. Personne ne lira ce tour, et aucun texte ne lui sera
+            montré.
+
+            Écris seulement les blocs de fin, dans cet ordre : un [FICHE] par
+            notion travaillée aujourd'hui, puis [RAPPORT], puis [FIN_SEANCE].
+
+            SI C'EST UNE SÉANCE DE PRÉPARATION — le mode de la séance te le
+            dit —, son verdict en fait partie, avant [FIN_SEANCE] :
+            [CONTROLE_PRET] pour un contrôle, [EXAMEN_PRET] pour une épreuve.
+            En cours normal, ni l'un ni l'autre. Pas de [JEU] ici.
+            """;
+
         private const string FinSeance = """
             # La séance est terminée
 

@@ -89,5 +89,13 @@ namespace SchoolWebApp.Api.Services
         /// autre chose.
         /// </summary>
         RetourDicteeInterrompue = 11,
+
+        /// <summary>
+        /// #120 — Le temps est écoulé, mais le professeur a DÉJÀ fait son
+        /// bilan et dit au revoir dans son dernier message (l'écran l'a lu).
+        /// Ce tour ne sert qu'à déposer les traces ([FICHE], [RAPPORT],
+        /// [FIN_SEANCE]) : aucun texte n'est renvoyé à l'élève ni persisté.
+        /// </summary>
+        FinSeanceSilencieuse = 13,
     }
 }

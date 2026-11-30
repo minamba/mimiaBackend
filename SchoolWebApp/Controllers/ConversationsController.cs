@@ -258,6 +258,8 @@ namespace SchoolWebApp.Api.Controllers
             var annonce = type switch
             {
                 "fin" => TypeAccueil.FinSeance,
+                // #120 : la conclusion est déjà dite — seulement les traces, aucun texte.
+                "fin-silencieuse" => TypeAccueil.FinSeanceSilencieuse,
                 "nouvelle-seance" => TypeAccueil.NouvelleSeance,
                 "fin-imminente" => TypeAccueil.FinImminente,
                 "cloture-proche" => TypeAccueil.ClotureProche,
