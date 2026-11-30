@@ -29,6 +29,12 @@ namespace SchoolWebApp.Tests
         [InlineData("chaud", "Quel est le contraire de « chaud » ?")]
         [InlineData("rapide", "Quel est le contraire de « rapide » ?")]
         [InlineData("yaourt", "Quel est le contraire de « yaourt » ?")]
+        // Ismail v2 (lot 14) : 🟠 « haïr » aspiré ; 🟡 « hier » muet (mot exact, « hiérarchie » reste aspiré) ; 🟡 « œuf » (œ = voyelle).
+        [InlineData("haïr", "Quel est le contraire de « haïr » ?")]
+        [InlineData("haine", "Quel est le contraire de « haine » ?")]
+        [InlineData("hier", "Quel est le contraire d'« hier » ?")]
+        [InlineData("hiérarchie", "Quel est le contraire de « hiérarchie » ?")]
+        [InlineData("œuf", "Quel est le contraire d'« œuf » ?")]
         public void Question_contraires_elision(string mot, string attendu) =>
             Assert.Equal(attendu, OuiSansReponseGarde.Question(mot, contraires: true));
 
