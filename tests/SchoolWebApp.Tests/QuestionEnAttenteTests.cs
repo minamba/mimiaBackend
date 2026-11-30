@@ -84,5 +84,63 @@ namespace SchoolWebApp.Tests
         {
             Assert.Null(QuestionEnAttente.Concerne(eleve, prof));
         }
+
+        // v2 (Omar, 🟠) : la question qui EST sa réponse, même après « attends » / « au fait » ou avec un mot interrogatif.
+        [Theory]
+        [InlineData("Attends, c'est 56 ?", ProfMaths)]
+        [InlineData("Au fait, c'est 56 ?", ProfMaths)]
+        [InlineData("Attends, est-ce que c'est 56 ?", ProfMaths)]
+        [InlineData("Attends... c'est 12 ?", "Combien font 3 × 4 ?")]
+        [InlineData("Attends, c'est verde ?", ProfD6)]
+        [InlineData("Attends, c'est le chat le sujet ?", "Quel est le sujet du verbe dans cette phrase ?")]
+        [InlineData("Est-ce que c'est 56 ? Pourquoi 7 fois 8 ça fait 56 ?", ProfMaths)]
+        [InlineData("c'est 12 ? comment on sait que c'est 12 ?", "Combien font 3 × 4 ?")]
+        [InlineData("Pourquoi c'est verde et pas verda ?", ProfD6)]
+        [InlineData("Comment on écrit verde, avec un b ou un v ?", ProfD6)]
+        [InlineData("Le sujet c'est le chat ? Pourquoi c'est pas la souris ?", "Quel est le sujet du verbe dans cette phrase ?")]
+        [InlineData("Comment ça s'écrit 12 en lettres, douze ?", "Écris le nombre 12 en lettres.")]
+        [InlineData("Attends, j'ai une question : c'est pas plutôt 54 ?", ProfMaths)]
+        public void V2_question_qui_est_la_reponse_aucun_fait(string eleve, string prof)
+        {
+            Assert.Null(QuestionEnAttente.Concerne(eleve, prof));
+        }
+
+        // v2 (Omar, 🔴) : dictée — le texte caché ne doit jamais devenir la question citée, et aucun fait pendant une dictée.
+        [Theory]
+        [InlineData("Attends, comment ça s'écrit trésor ?", "C'est parti pour la dictée !\n\n[DICTEE]\nLe garçon trouve un trésor.\n[/DICTEE]")]
+        [InlineData("Attends, comment on écrit chat ?", "Dictée ! Tu l'écris sur ton cahier ?\n\n[DICTEE]\nOù est mon chat ?\n[/DICTEE]")]
+        [InlineData("Attends, pourquoi il y a un s ?", "Écoute bien.\n\n[DICTEE]\nLes enfants jouent. Explique-moi pourquoi tu ris.\n[/DICTEE]")]
+        [InlineData("Attends, pourquoi on dit el agua alors que c'est féminin ?", "Écoute bien.\n\n[DICTEE]\nOù est mon chat ?\n[/DICTEE]")]
+        [InlineData("Attends, pourquoi on dit el agua alors que c'est féminin ?", "Écris la phrase que je te dicte : Le chat dort sur le lit.")]
+        [InlineData("Attends, pourquoi on dit el agua alors que c'est féminin ?", "Dictado : escribe lo que oyes.")]
+        public void V2_dictee_aucun_fait(string eleve, string prof)
+        {
+            Assert.Null(QuestionEnAttente.Concerne(eleve, prof));
+        }
+
+        [Theory]
+        [InlineData("Écoute bien.\n\n[DICTEE]\nLes enfants jouent. Explique-moi pourquoi tu ris.\n[/DICTEE]")]
+        [InlineData("Dictée ! Tu l'écris sur ton cahier ?\n\n[DICTEE]\nOù est mon chat ?\n[/DICTEE]")]
+        [InlineData("C'est parti !\n\n[DICTEE]\nLe garçon trouve un trésor.\n[/DICTEE]")]
+        [InlineData("Écoute.\n[A_ECOUTER]Raconte-moi ta journée ?[/A_ECOUTER]")]
+        public void V2_le_texte_cache_n_est_jamais_cite(string prof)
+        {
+            var attente = QuestionEnAttente.Attente(prof);
+            var cache = prof[(prof.IndexOf(']') + 1)..prof.LastIndexOf('[')].Trim();
+            Assert.True(attente is null || !attente.Contains(cache.Split('\n')[0].Trim()), attente);
+            if (attente is not null)
+                Assert.DoesNotContain(cache.Split('\n')[0].Trim(), QuestionEnAttente.Fait(attente));
+        }
+
+        [Fact]
+        public void V2_dictee_ouverte_jusqu_a_la_correction()
+        {
+            var dictee = "On fait une dictée.\n[DICTEE]\nLe chat dort.\n[/DICTEE]";
+            Assert.True(QuestionEnAttente.DicteeOuverte(new[] { ProfD6, dictee }));
+            Assert.True(QuestionEnAttente.DicteeOuverte(new[] { dictee, "Mot suivant, prends ton temps." }));
+            Assert.False(QuestionEnAttente.DicteeOuverte(new[] { dictee, "[DICTEE_CORRIGEE]\n0 faute\n[/DICTEE_CORRIGEE]\nBravo ! " + ProfMaths }));
+            Assert.False(QuestionEnAttente.DicteeOuverte(new[] { dictee, "[TABLEAU_EFFACE]\n" + ProfMaths }));
+            Assert.False(QuestionEnAttente.DicteeOuverte(new[] { ProfD6, ProfMaths }));
+        }
     }
 }

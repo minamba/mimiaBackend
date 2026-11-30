@@ -73,8 +73,36 @@ namespace SchoolWebApp.Api.Services
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Consigne();
 
-        [GeneratedRegex(@"\[(?<tag>ARDOISE|FIGURE|FICHE|RAPPORT|JEU|EVALUATION)\].*?\[/\k<tag>\]", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+        // v2 (Omar, 🔴) : TOUT bloc balisé est retiré (tableau, fiche, et surtout le texte caché : [DICTEE], [A_ECOUTER],
+        // compréhension orale…), sauf les balises de langue et de nom ([ES]verde[/ES], [NOM]…[/NOM]) dont le texte s'affiche.
+        [GeneratedRegex(@"\[(?<tag>(?!NOM\])[A-Z][A-Z_]{2,})\].*?\[/\k<tag>\]", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
         private static partial Regex Blocs();
+
+        // v2 (Omar, 🔴) : une dictée est en jeu dans le message du professeur (bloc caché, ou dictée annoncée dans le texte).
+        [GeneratedRegex(@"\[DICTEE\]|(?<!\p{L})(?:dict[ée]e?s?|dicte|dictons|dictado|dicto)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex Dictee();
+
+        // Ce qui referme une dictée ouverte par [DICTEE] (copie corrigée, abandon, fin de séance, tableau effacé).
+        [GeneratedRegex(@"\[DICTEE_CORRIGEE\]|\[FIN_SEANCE\]|\[TABLEAU_EFFACE\]", RegexOptions.IgnoreCase)]
+        private static partial Regex FinDeDictee();
+
+        // v2 (Omar, 🟠) : SA QUESTION EST UNE PROPOSITION DE RÉPONSE. Une phrase interrogative sans mot interrogatif qui
+        // finit par « c'est / est-ce que c'est / ça fait / c'est pas plutôt + valeur courte » (« Attends, c'est 56 ? »,
+        // « Le sujet c'est le chat ? », « Au fait, c'est verde ? »).
+        [GeneratedRegex(
+            @"(?<!\p{L})(?:est[- ]ce\s+que\s+)?(?:c['’]est|ça\s+fait|ça\s+donne|ce\s+serait)\s+(?:pas\s+)?(?:plut[ôo]t\s+)?(?:[^\s?]+\s+){0,3}[^\s?]+\s*$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex Proposition();
+
+        // … ou un choix entre deux formes (« c'est verde et pas verda », « avec un b ou un v »), ou l'écriture d'un mot
+        // (« comment on écrit verde », « ça s'écrit… », « ça prend un s ») : il cherche à répondre, ce n'est pas un aparté.
+        [GeneratedRegex(
+            @"(?<!\p{L})(?:c['’]est\s+[^\s?]+\s+et\s+pas|avec\s+(?:un|une|deux)\s+\S+\s+ou|on\s+[ée]crit|s['’][ée]crit|[ée]crit[- ]on|ça\s+prend|il\s+y\s+a\s+(?:un|une|deux)\s+\p{L}\s)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex ChoixOuOrthographe();
+
+        [GeneratedRegex(@"\d+")]
+        private static partial Regex Nombre();
 
         [GeneratedRegex(@"\[[^\]]*\]")]
         private static partial Regex Crochets();
@@ -104,6 +132,10 @@ namespace SchoolWebApp.Api.Services
             var annonce = Annonceur().IsMatch(dit);
             if (!annonce && !(mots >= MotsMinSansAnnonceur && Interrogatif().IsMatch(dit))) return null;
             if (DemandeDAide().IsMatch(dit)) return null;
+            // v2 (Omar, 🔴) : jamais pendant une dictée (son texte est caché, la question citée pourrait le dévoiler).
+            if (Dictee().IsMatch(dernierDuProfesseur)) return null;
+            // v2 (Omar, 🟠) : sa question propose une réponse, même après « attends » / « au fait ».
+            if (ProposeUneReponse(dit, dernierDuProfesseur)) return null;
 
             // Une réponse puis une question : il a répondu. Sauf si sa « réponse » n'est que l'annonce (« Antes, una pregunta: »).
             if (ReponseCourte.ReponseAvantQuestion(messageEleve, dernierDuProfesseur) is { } reponse
@@ -113,6 +145,44 @@ namespace SchoolWebApp.Api.Services
             var attente = Attente(dernierDuProfesseur);
             if (attente is null || AppelleUneQuestion().IsMatch(attente)) return null;
             return attente;
+        }
+
+        /// <summary>
+        /// v2 (Omar, 🟠) : sa question EST une réponse proposée à la question en attente — une phrase sans mot interrogatif
+        /// qui finit par « c'est X ? » (annonceur retiré), un choix entre deux formes, l'écriture d'un mot, ou un nombre
+        /// absent de la question du professeur (« Est-ce que c'est 56 ? », « c'est 12 ? comment on sait… »).
+        /// </summary>
+        public static bool ProposeUneReponse(string dit, string dernierDuProfesseur)
+        {
+            if (ChoixOuOrthographe().IsMatch(dit)) return true;
+            foreach (var morceau in dit.Split('?'))
+            {
+                var phrase = Annonceur().Replace(morceau, " ").Trim(' ', ',', '.', ':', '…', ';');
+                if (phrase.Length > 0 && !Interrogatif().IsMatch(phrase) && Proposition().IsMatch(phrase)) return true;
+            }
+            var chiffresDuProf = Nombre().Matches(dernierDuProfesseur).Select(m => m.Value).ToHashSet();
+            return Nombre().Matches(dit).Any(m => !chiffresDuProf.Contains(m.Value));
+        }
+
+        /// <summary>
+        /// v2 (Omar, 🔴) : une dictée est ouverte — le dernier [DICTEE] du professeur n'a pas encore été refermé (copie
+        /// corrigée, abandon, fin de séance, tableau effacé), ou sa correction est en cours. Aucun fait pendant ce temps.
+        /// </summary>
+        public static bool DicteeOuverte(IEnumerable<string?> messagesProfesseur)
+        {
+            var messages = messagesProfesseur.ToList();
+            if (LecteurDictee.CorrectionOuverte(messages)) return true;
+            for (var i = messages.Count - 1; i >= 0; i--)
+            {
+                var m = messages[i];
+                if (string.IsNullOrEmpty(m)) continue;
+                var ouvre = m.LastIndexOf("[DICTEE]", StringComparison.OrdinalIgnoreCase);
+                var ferme = Math.Max(FinDeDictee().Matches(m).LastOrDefault()?.Index ?? -1,
+                    m.LastIndexOf(LecteurDictee.Abandon, StringComparison.Ordinal));
+                if (ferme > ouvre) return false;
+                if (ouvre >= 0) return true;
+            }
+            return false;
         }
 
         /// <summary>
