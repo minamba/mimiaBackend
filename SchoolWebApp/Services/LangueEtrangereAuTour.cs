@@ -359,19 +359,11 @@ namespace SchoolWebApp.Api.Services
             // #95 KO lot 11 : un mot réécrit juste dans une réponse D'AVANT (depuis ce tableau) est corrigé, même si le
             // professeur l'a laissé au tableau. « Me llamo Adam. Hablo un poco español. » puis « y francés » seul : le
             // professeur répétait « trois mots qui attendent » (le code ne regardait que le dernier message).
-            var reponses = (reponsesDepuisLeTableau ?? []).Append(message).Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => Dit(r!)).ToList();
+            var reponses = (reponsesDepuisLeTableau ?? []).Append(message).ToList();
             foreach (var (tape, justes, _) in CroixDuTableau(tableau))
             {
-                if (reste.Contains(tape)) continue;
                 // Corrigé = dans la DERNIÈRE réponse qui en parle, la forme juste connue du code y est et la forme fausse n'y est plus.
-                var corrige = false;
-                foreach (var dit in reponses)
-                {
-                    bool Contient(string s) => s.Length > 0 && Regex.IsMatch(dit, $@"(?<!\p{{L}}){Regex.Escape(s.TrimStart('¿').TrimEnd('?').Trim())}(?!\p{{L}})", RegexOptions.IgnoreCase);
-                    if (justes.Count > 0 && justes.All(Contient) && !Contient(tape)) corrige = true;
-                    else if (Contient(tape)) corrige = false;
-                }
-                if (!corrige) reste.Add(tape);
+                if (!reste.Contains(tape) && (justes.Count == 0 || EncoreACorriger(tape, justes, reponses))) reste.Add(tape);
             }
             return reste;
         }
@@ -406,6 +398,45 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
+        /// #95 KO lot 11 (accueil « On repart sur "llamo", "español" et "francés" ? », repris du rapport) : les mots ✗ de TOUS
+        /// les tableaux du fil que l'élève n'a jamais réécrits justes depuis (sa réponse du tour comprise), même si le
+        /// tableau a changé entre-temps (« ¿Dónde estais? » puis « Mi madre está cansada »). Dernière apparition de chaque mot.
+        /// </summary>
+        public static IReadOnlyList<(string Tape, IReadOnlyList<string> Justes, string Indice)> MotsEnAttente(
+            IEnumerable<(string Role, string? Contenu)> historique, string? reponse)
+        {
+            var liste = historique.ToList();
+            var derniers = new Dictionary<string, (int Rang, IReadOnlyList<string> Justes, string Indice)>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < liste.Count; i++)
+            {
+                if (liste[i].Role != "assistant" || DernierTableau(liste[i].Contenu) is not { } tableau) continue;
+                // PREMIÈRE apparition : le professeur redessinait les mêmes ✗ APRÈS la correction (fil du lot 11, 08:54).
+                foreach (var (tape, justes, indice) in CroixDuTableau(tableau)) derniers.TryAdd(tape, (i, justes, indice));
+            }
+            var attente = new List<(string, IReadOnlyList<string>, string)>();
+            foreach (var (tape, (rang, justes, indice)) in derniers)
+            {
+                // Les formes justes viennent de la phrase du tableau d'origine (contexte de « esta »).
+                var depuis = liste.Skip(rang + 1).Where(m => m.Role == "user").Select(m => m.Contenu);
+                if (justes.Count > 0 && EncoreACorriger(tape, justes, depuis.Append(reponse))) attente.Add((tape, justes, indice));
+            }
+            return attente;
+        }
+
+        private static bool EncoreACorriger(string tape, IReadOnlyList<string> justes, IEnumerable<string?> reponses)
+        {
+            var corrige = false;
+            foreach (var r in reponses.Where(r => !string.IsNullOrWhiteSpace(r)))
+            {
+                var dit = Dit(r!);
+                bool Contient(string s) => s.Length > 0 && Regex.IsMatch(dit, $@"(?<!\p{{L}}){Regex.Escape(s.TrimStart('¿').TrimEnd('?').Trim())}(?!\p{{L}})", RegexOptions.IgnoreCase);
+                if (justes.All(Contient) && !Contient(tape)) corrige = true;
+                else if (Contient(tape)) corrige = false;
+            }
+            return !corrige;
+        }
+
+        /// <summary>
         /// #95 KO lot 11 : le message du professeur qui porte le tableau AFFICHÉ (le dernier [ARDOISE] des
         /// <paramref name="profondeur"/> derniers messages du professeur) et les réponses de l'élève écrites depuis. Un
         /// message du professeur sans [ARDOISE] ne change pas le tableau à l'écran : avant, le tour suivant perdait toute la
@@ -420,8 +451,16 @@ namespace SchoolWebApp.Api.Services
             {
                 if (liste[i].Role != "assistant" || string.IsNullOrWhiteSpace(liste[i].Contenu)) continue;
                 vus++;
-                if (DernierTableau(liste[i].Contenu) is null) continue;
-                return (liste[i].Contenu, liste.Skip(i + 1).Where(m => m.Role == "user").Select(m => m.Contenu).ToList());
+                if (DernierTableau(liste[i].Contenu) is not { } tableau) continue;
+                // Les réponses comptent depuis la PREMIÈRE apparition d'un de ses mots ✗ : le professeur redessinait les trois
+                // ✗ juste après « Me llamo Adam. Hablo un poco español. » (fil du lot 11, 08:54) ; compter depuis ce tableau
+                // redonnait « llamo » et « español » à corriger.
+                var croix = CroixDuTableau(tableau).Select(c => c.Tape).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var debut = i;
+                for (var k = i - 1; k >= 0; k--)
+                    if (liste[k].Role == "assistant" && CroixDuTableau(DernierTableau(liste[k].Contenu)).Any(c => croix.Contains(c.Tape)))
+                        debut = k;
+                return (liste[i].Contenu, liste.Skip(debut + 1).Where(m => m.Role == "user").Select(m => m.Contenu).ToList());
             }
             return (null, []);
         }
@@ -596,7 +635,8 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         public static string? Fait(string? agentSlug, string? niveau, string? message, string? dernierDuProfesseur,
             IEnumerable<string?>? historiqueEleve, bool ditAuMicro, bool accueil = false,
-            string? porteurDuTableau = null, IEnumerable<string?>? reponsesDepuisLeTableau = null)
+            string? porteurDuTableau = null, IEnumerable<string?>? reponsesDepuisLeTableau = null,
+            IEnumerable<(string Role, string? Contenu)>? fil = null)
         {
             // #95 KO lot 11 : le tableau À L'ÉCRAN (dernier [ARDOISE] récent) porte la correction en cours, même si le
             // dernier message du professeur n'en a pas.
@@ -768,7 +808,9 @@ namespace SchoolWebApp.Api.Services
                     + "forme qu'il devait encore trouver ou corriger, même si le compte rendu de la dernière séance la "
                     + "contient : redonne la consigne en français (« tu te souviens comment on dit ton âge ? »).");
                 // #95 KO lot 9 : « On repart sur "¿Dónde estáis?" ? Tu veux bien me réécrire ce mot corrigé ? ».
-                var reste = MotsEncoreACorriger(tableauProf, null, reponsesDepuisLeTableau);
+                // #95 KO lot 11 : avec le fil, tous les mots ✗ jamais réécrits justes (pas seulement ceux du dernier tableau).
+                var reste = fil is null ? MotsEncoreACorriger(tableauProf, null, reponsesDepuisLeTableau)
+                    : MotsEnAttente(fil, null).Select(m => m.Tape).ToList();
                 if (reste.Count > 0)
                     sb.Append($" Il lui restait à corriger : {string.Join(", ", reste.Select(t => $"« {t} »"))}. Pour y revenir, "
                         + "cite-les EXACTEMENT comme ci-dessus (tels qu'il les a écrits) et demande-lui ce qui manque ; "

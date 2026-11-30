@@ -20,7 +20,7 @@ namespace SchoolWebApp.Api.Services
     /// remplacée par la forme tapée (le tableau montre sa phrase telle qu'il l'a écrite). Cours d'espagnol tapé
     /// seulement : une réponse venue du micro se juge au son (Min's), la garde ne s'active pas.
     /// </summary>
-    public sealed partial class FormeJusteGarde
+    public sealed class FormeJusteGarde
     {
         private readonly IReadOnlyList<(string Tape, string Juste, string Indice)> _gardes;
         private readonly StringBuilder _attente = new();
@@ -50,14 +50,8 @@ namespace SchoolWebApp.Api.Services
         internal static FormeJusteGarde? Pour(IEnumerable<(string Role, string? Contenu)> historique, string? reponse)
         {
             var gardes = new List<(string, string, string)>();
-            var (porteur, depuis) = LangueEtrangereAuTour.TableauAffiche(historique);
-            if (porteur is not null)
-            {
-                var reste = LangueEtrangereAuTour.MotsEncoreACorriger(porteur, reponse, depuis);
-                foreach (var (tape, justes, indice) in LangueEtrangereAuTour.CroixDuTableau(LangueEtrangereAuTour.DernierTableau(porteur)))
-                    if (reste.Contains(tape))
-                        foreach (var j in justes) Ajouter(gardes, tape, j, indice);
-            }
+            foreach (var (tape, justes, indice) in LangueEtrangereAuTour.MotsEnAttente(historique, reponse))
+                foreach (var j in justes) Ajouter(gardes, tape, j, indice);
             foreach (var f in LangueEtrangereAuTour.FautesEspagnol(reponse))
                 if (!f.Pourquoi.StartsWith("il manque le ¿"))
                     Ajouter(gardes, f.Tape, f.Juste, LangueEtrangereAuTour.IndiceSansReponse(f));
@@ -97,9 +91,24 @@ namespace SchoolWebApp.Api.Services
             return reste.Length == 0 ? string.Empty : Rendre(reste);
         }
 
+        /// <summary>Blocs gardés entiers : le tableau (forme tapée remise), la fiche et le rapport (techniques, jamais touchés).</summary>
+        private static readonly string[] Blocs = ["ARDOISE", "FICHE", "RAPPORT"];
+
+        /// <summary>Le prochain bloc ouvert à partir de <paramref name="depuis"/> : (indice, nom) ou (-1, null).</summary>
+        private static (int Indice, string? Nom) ProchainBloc(string texte, int depuis)
+        {
+            var meilleur = (-1, (string?)null);
+            foreach (var nom in Blocs)
+            {
+                var o = texte.IndexOf($"[{nom}]", depuis, StringComparison.OrdinalIgnoreCase);
+                if (o >= 0 && (meilleur.Item1 < 0 || o < meilleur.Item1)) meilleur = (o, nom);
+            }
+            return meilleur;
+        }
+
         /// <summary>
-        /// Jusqu'où le texte peut partir : à la fin d'un [ARDOISE] fermé, juste avant un [ARDOISE] encore ouvert, ou à la
-        /// dernière fin de phrase hors tableau. Jamais au milieu d'un tableau.
+        /// Jusqu'où le texte peut partir : à la fin d'un bloc fermé, juste avant un bloc encore ouvert, ou à la dernière fin
+        /// de phrase hors bloc. Jamais au milieu d'un bloc.
         /// </summary>
         internal static int PointSur(string texte)
         {
@@ -107,14 +116,14 @@ namespace SchoolWebApp.Api.Services
             var i = 0;
             while (i <= texte.Length)
             {
-                var o = texte.IndexOf("[ARDOISE]", i, StringComparison.OrdinalIgnoreCase);
+                var (o, nom) = ProchainBloc(texte, i);
                 var zoneFin = o < 0 ? texte.Length : o;
                 foreach (var f in Fins(texte[i..zoneFin])) sur = Math.Max(sur, i + f);
                 if (o < 0) break;
                 sur = Math.Max(sur, o);
-                var c = texte.IndexOf("[/ARDOISE]", o, StringComparison.OrdinalIgnoreCase);
+                var c = texte.IndexOf($"[/{nom}]", o, StringComparison.OrdinalIgnoreCase);
                 if (c < 0) break;
-                i = c + "[/ARDOISE]".Length;
+                i = c + nom!.Length + 3;
                 sur = Math.Max(sur, i);
             }
             return sur;
@@ -124,16 +133,17 @@ namespace SchoolWebApp.Api.Services
         {
             var sortie = new StringBuilder();
             var i = 0;
-            foreach (Match a in Ardoise().Matches(morceau))
+            while (i < morceau.Length)
             {
-                sortie.Append(RendreTexte(morceau[i..a.Index]));
-                sortie.Append(Substituer(a.Value));
-                i = a.Index + a.Length;
+                var (o, nom) = ProchainBloc(morceau, i);
+                if (o < 0) { sortie.Append(RendreTexte(morceau[i..])); break; }
+                sortie.Append(RendreTexte(morceau[i..o]));
+                var c = morceau.IndexOf($"[/{nom}]", o, StringComparison.OrdinalIgnoreCase);
+                var fin = c < 0 ? morceau.Length : c + nom!.Length + 3;
+                var bloc = morceau[o..fin];
+                sortie.Append(nom == "ARDOISE" ? Substituer(bloc) : bloc);
+                i = fin;
             }
-            var reste = morceau[i..];
-            var ouvert = reste.IndexOf("[ARDOISE]", StringComparison.OrdinalIgnoreCase);
-            if (ouvert >= 0) sortie.Append(RendreTexte(reste[..ouvert])).Append(Substituer(reste[ouvert..]));
-            else sortie.Append(RendreTexte(reste));
             return sortie.ToString();
         }
 
@@ -205,7 +215,5 @@ namespace SchoolWebApp.Api.Services
             }
         }
 
-        [GeneratedRegex(@"\[ARDOISE\].*?\[/ARDOISE\]", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
-        private static partial Regex Ardoise();
     }
 }
