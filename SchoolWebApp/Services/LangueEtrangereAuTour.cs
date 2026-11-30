@@ -255,6 +255,18 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
+        /// Audit espagnol 2 (D10) : les pronoms réfléchis faux d'un texte (« Yo se ducho ») : personne (yo / tú), pronom
+        /// tapé, verbe qui suit. Même détecteur que <see cref="FautesEspagnol"/> (B3).
+        /// </summary>
+        internal static IReadOnlyList<(string Personne, string Pronom, string Verbe)> PronomsReflechisFaux(string? texte)
+        {
+            if (string.IsNullOrWhiteSpace(texte)) return [];
+            return PronomReflechi().Matches(Dit(texte))
+                .Select(m => (m.Groups["yo"].Success ? "yo" : "tú", m.Groups["p"].Value, Regex.Match(m.Value, @"\p{L}+$").Value))
+                .ToList();
+        }
+
+        /// <summary>
         /// #95 KO lot 7 : l'indice d'une faute SANS la forme juste. L'ancien fait donnait « forme juste : llamo » au
         /// professeur, qui la recopiait au tableau juste au-dessus de « il manque quelque chose à ces mots ».
         /// </summary>

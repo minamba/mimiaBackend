@@ -27,6 +27,14 @@ namespace SchoolWebApp.Api.Services
         private readonly HashSet<string> _indicesDonnes = new(StringComparer.OrdinalIgnoreCase);
         private readonly IReadOnlyList<string> _textesEleve;
         private string? _reponse;
+        // Audit espagnol 2 (D12) : accueil « retour » (pas de réponse de l'élève à ce tour).
+        private bool _accueil;
+        // Audit espagnol 2 (D10) : formes gardées SANS exiger EnCorrection (« yo me », « me ducho » : jamais utiles tant que
+        // le ✗ du pronom attend), leur remplacement dans une question / balise / au tableau (« yo __ »), et le ✗ de pronom
+        // en attente (pour reconnaître la série « tú te…, él se… »).
+        private readonly HashSet<string> _toujours = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _remplacement = new(StringComparer.OrdinalIgnoreCase);
+        private (string Tape, string Indice)? _pronom;
 
         /// <summary>Nombre de phrases ou de mots remplacés par le code dans ce flux.</summary>
         public int Remplacements { get; private set; }
@@ -52,11 +60,11 @@ namespace SchoolWebApp.Api.Services
             if (Prompts.PromptsPedagogiques.LangueDe(agentSlug) != "es") return null;
             if (!string.IsNullOrEmpty(messageEnvoye) && messageEnvoye.Contains("[DIT AU MICRO", StringComparison.OrdinalIgnoreCase)) return null;
             var reponse = accueil ? null : ReponseDeLEleve(messageEnvoye);
-            return Pour(historique?.Select(m => (m.Role ?? string.Empty, (string?)m.Contenu)) ?? [], reponse);
+            return Pour(historique?.Select(m => (m.Role ?? string.Empty, (string?)m.Contenu)) ?? [], reponse, accueil);
         }
 
         /// <summary>Le cœur testable : fil d'avant (rôle, contenu) + réponse tapée du tour (null à l'accueil).</summary>
-        internal static FormeJusteGarde? Pour(IEnumerable<(string Role, string? Contenu)> historique, string? reponse)
+        internal static FormeJusteGarde? Pour(IEnumerable<(string Role, string? Contenu)> historique, string? reponse, bool accueil = false)
         {
             var gardes = new List<(string, string, string)>();
             var fil = historique.ToList();
@@ -75,8 +83,77 @@ namespace SchoolWebApp.Api.Services
                 .Append(reponse ?? string.Empty).Where(t => t.Length > 0).ToList();
             // Audit 1105 (B1) : même sans mot gardé au départ, la garde suit le flux : un ✗ posé par le professeur DANS ce
             // message (« ✗ « es » ») garde la forme juste pour la suite du message (« ¿Tu madre está cansada…? »).
-            return new FormeJusteGarde(gardes, textes) { _reponse = reponse };
+            var garde = new FormeJusteGarde(gardes, textes) { _reponse = reponse, _accueil = accueil };
+            // Audit espagnol 2 (D10) : ✗ de pronom réfléchi au tableau affiché, puis tapé à ce tour.
+            var (porteur, depuis) = LangueEtrangereAuTour.TableauAffiche(fil);
+            var pronomsLiberes = garde.GarderLesPronoms(LangueEtrangereAuTour.DernierTableau(porteur), depuis.Append(reponse).ToList());
+            foreach (var (personne, pronom, verbe) in LangueEtrangereAuTour.PronomsReflechisFaux(reponse))
+                if (!pronomsLiberes.Contains($"{pronom} {verbe}"))
+                    garde.GarderPronom(personne, pronom, verbe, $"ce pronom ne va pas avec « {personne} »");
+            return garde;
         }
+
+        /// <summary>
+        /// Audit espagnol 2 (D10, « como "yo me llamo", "tú te llamas"… ») : un ✗ de pronom réfléchi (« Yo se ducho », ✗ « se »)
+        /// n'a pas de forme juste d'un seul mot (« me » est un mot de tous les jours) : on garde « yo me » et « me ducho ». Même
+        /// règle que les autres mots : corrigé par l'élève (« me ducho » dans sa dernière réponse qui en parle) ou deux essais
+        /// ratés (hors accueil) → libéré. Renvoie les fautes libérées (« se ducho »).
+        /// </summary>
+        private HashSet<string> GarderLesPronoms(string? tableau, IReadOnlyList<string?> reponses)
+        {
+            var liberes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(tableau)) return liberes;
+            var croix = LangueEtrangereAuTour.CroixDuTableau(tableau);
+            var phrases = string.Join("\n", tableau.Split('\n').Where(l => !l.Contains('✗')));
+            const RegexOptions o = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+            foreach (var (personne, pronom, verbe) in LangueEtrangereAuTour.PronomsReflechisFaux(phrases))
+            {
+                var c = croix.FirstOrDefault(x => string.Equals(x.Tape, pronom, StringComparison.OrdinalIgnoreCase));
+                if (c.Tape is null) continue;
+                var juste = new Regex($@"(?<!\p{{L}}){(personne == "yo" ? "me" : "te")}\s+{Regex.Escape(verbe)}(?!\p{{L}})", o);
+                var faux = new Regex($@"(?<!\p{{L}}){Regex.Escape(pronom)}\s+{Regex.Escape(verbe)}(?!\p{{L}})", o);
+                var corrige = false;
+                var rates = 0;
+                foreach (var r in reponses.Where(r => !string.IsNullOrWhiteSpace(r)))
+                {
+                    if (juste.IsMatch(r!) && !faux.IsMatch(r!)) corrige = true;
+                    else if (faux.IsMatch(r!)) { corrige = false; rates++; }
+                }
+                if (corrige || (_reponse is not null && rates >= EssaisAvantLaReponse)) { liberes.Add($"{pronom} {verbe}"); continue; }
+                GarderPronom(personne, pronom, verbe, c.Indice);
+            }
+            return liberes;
+        }
+
+        private void GarderPronom(string personne, string pronom, string verbe, string indice)
+        {
+            var reflechi = personne == "yo" ? "me" : "te";
+            // « tu te » sans accent n'est pas gardé : c'est aussi du français (« tu te souviens ? »).
+            foreach (var (juste, blanc) in new[] { ($"{personne} {reflechi}", $"{personne} __"), ($"{reflechi} {verbe}", $"__ {verbe}") })
+            {
+                Ajouter(_gardes, pronom, juste, indice);
+                _toujours.Add(juste);
+                _remplacement[juste] = blanc;
+            }
+            _pronom ??= (pronom, string.IsNullOrWhiteSpace(indice) ? "ce pronom ne va pas avec cette personne" : indice);
+        }
+
+        /// <summary>Audit espagnol 2 (D10) : la série des pronoms réfléchis (« tú te llamas, él se llama ») donne la réponse.</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:yo\s+me|tú\s+te|(?:él|ella|usted)\s+se|nosotr[oa]s\s+nos|vosotr[oa]s\s+os|(?:ellos|ellas|ustedes)\s+se)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex SeriePronoms();
+
+        /// <summary>
+        /// Audit espagnol 2 (D12) : à l'accueil, une forme juste en attente sort dans une phrase de l'élève REFORMULÉE (« tu
+        /// padre que comió en casa ») que <see cref="EnCorrection"/> ne reconnaît pas. À l'accueil, toute forme juste en
+        /// attente est donc remise telle qu'il l'avait écrite, SAUF ces mots de tous les jours d'un cours d'espagnol (« ¿Cómo
+        /// está tu familia? », « seguimos con el español »), qui restent jugés par EnCorrection.
+        /// </summary>
+        private static readonly HashSet<string> MotsCourants = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "está", "estás", "están", "estáis", "español", "española", "francés", "inglés", "alemán", "España", "también",
+            "después", "además", "todavía", "jamás", "aquí", "allí", "ahí", "mañana", "días", "año", "años", "fácil", "difícil",
+            "último", "próximo", "lección", "sábado", "miércoles", "llama", "llamas",
+        };
 
         /// <summary>
         /// Audit 1105 (B1) : ser à la place d'estar, la faute la plus courante que le code ne voit pas seul (« Mi madre es
@@ -103,6 +180,7 @@ namespace SchoolWebApp.Api.Services
                     if (_reponse is null || !MotEntier(j).IsMatch(_reponse) || MotEntier(tape).IsMatch(_reponse))
                         Ajouter(_gardes, tape, j, indice);
             }
+            GarderLesPronoms(contenu, [_reponse]);
         }
 
         private static void Ajouter(List<(string, string, string)> gardes, string tape, string juste, string indice)
@@ -217,8 +295,20 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         private string RendrePhrase(string phrase)
         {
-            var trouves = _gardes.Where(g => Present(phrase, g.Juste) && EnCorrection(phrase, g.Tape, g.Juste, _textesEleve)).ToList();
+            var trouves = new List<(string Tape, string Juste, string Indice)>();
+            var accueilSeul = 0;
+            foreach (var g in _gardes.Where(g => Present(phrase, g.Juste)))
+            {
+                if (_toujours.Contains(g.Juste) || EnCorrection(phrase, g.Tape, g.Juste, _textesEleve)) trouves.Add(g);
+                // Audit espagnol 2 (D12) : à l'accueil, la forme juste d'un mot en attente sort même reformulée.
+                else if (_accueil && !MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
+            }
+            // Audit espagnol 2 (D10) : la série des pronoms (« tú te duchas, él se ducha ») tant qu'un ✗ de pronom attend.
+            if (_pronom is { } p && SeriePronoms().Matches(phrase).Count >= 2 && !trouves.Any(t => t.Tape == p.Tape))
+                trouves.Add((p.Tape, string.Empty, p.Indice));
             if (trouves.Count == 0) return phrase;
+            // À l'accueil, une phrase qui ne CORRIGE rien (récit de la dernière fois) garde son sens : forme tapée remise.
+            if (accueilSeul == trouves.Count) return Substituer(phrase, trouves);
             // Une balise ([ES]…, [VOIX]…) dans la phrase : on n'y coupe rien, on remet la forme tapée.
             if (phrase.Contains('[') || phrase.Contains(']')) return Substituer(phrase, trouves);
             // Une question du professeur reste une question : forme tapée remise, jamais d'indice à sa place.
@@ -243,10 +333,12 @@ namespace SchoolWebApp.Api.Services
         {
             foreach (var (tape, juste, _) in gardes ?? _gardes)
             {
+                if (string.IsNullOrEmpty(juste)) continue;
+                var mis = _remplacement.TryGetValue(juste, out var blanc) ? blanc : tape;
                 texte = MotEntier(juste).Replace(texte, m =>
                 {
                     Remplacements++;
-                    return char.IsUpper(m.Value[0]) ? char.ToUpper(tape[0]) + tape[1..] : char.ToLower(tape[0]) + tape[1..];
+                    return char.IsUpper(m.Value[0]) ? char.ToUpper(mis[0]) + mis[1..] : char.ToLower(mis[0]) + mis[1..];
                 });
             }
             return texte;
@@ -305,7 +397,7 @@ namespace SchoolWebApp.Api.Services
             Regex.Replace(Regex.Replace(s.ToLowerInvariant(), @"[^\p{L}\p{N}]+", " "), @"\s+", " ").Trim();
 
         private static Regex MotEntier(string mot) =>
-            new($@"(?<!\p{{L}}){Regex.Escape(mot)}(?!\p{{L}})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            new($@"(?<!\p{{L}}){Regex.Escape(mot).Replace(@"\ ", @"\s+")}(?!\p{{L}})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>Fins de phrase (indice juste après), hors guillemets « ».</summary>
         private static IEnumerable<int> Fins(string texte)

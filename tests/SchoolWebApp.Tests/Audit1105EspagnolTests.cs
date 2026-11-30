@@ -254,7 +254,10 @@ namespace SchoolWebApp.Tests
         public void B3_pronom_jamais_garde_en_sortie_ni_suivi()
         {
             var garde = FormeJusteGarde.Pour(Fil(), B3Eleve)!;
-            Assert.Empty(garde.MotsGardes);
+            // Audit espagnol 2 (D10) : « me » SEUL n'est jamais gardé (mot de tous les jours) ; seuls « yo me » et « me + son
+            // verbe » le sont désormais (voir Audit2EspagnolD12D10Tests).
+            const string s = "¿Me entiendes? Te explico: es un verbo reflexivo.";
+            Assert.Equal(s, garde.Passer(s) + garde.Terminer());
             Assert.Empty(LangueEtrangereAuTour.CroixDuTableau("Yo se levanto a las siete.\n✗ « se » : ce pronom ne va pas avec cette personne")
                 .SelectMany(c => c.Justes));
         }
