@@ -430,6 +430,19 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
+        /// #95 KO lot 11 v2 : « Déjà corrigés par lui, ne les redemande plus : « yamo », « espanol ». » — les mots ✗ des tableaux
+        /// du fil qui ne sont plus en attente (cités tels qu'il les avait écrits, jamais leur forme juste). Vide sinon.
+        /// </summary>
+        internal static string DejaCorriges(IReadOnlyList<(string Role, string? Contenu)> fil, IReadOnlyList<string> enAttente)
+        {
+            var faits = fil.Where(m => m.Role == "assistant").SelectMany(m => CroixDuTableau(DernierTableau(m.Contenu)))
+                .Where(c => c.Justes.Count > 0).Select(c => c.Tape).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(t => !enAttente.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList();
+            return faits.Count == 0 ? string.Empty
+                : $" Déjà corrigés par lui, ne les redemande plus : {string.Join(", ", faits.Select(t => $"« {t} »"))}.";
+        }
+
+        /// <summary>
         /// Nombre de réponses où l'élève réécrit le mot encore faux : la forme tapée, ou une variante qui n'a que les accents de
         /// différents sans être une forme juste (« estàis », « estais » pour « estáis »).
         /// </summary>
@@ -802,14 +815,9 @@ namespace SchoolWebApp.Api.Services
                     var liste = fil.ToList();
                     var autres = MotsEnAttente(liste, message).Select(m => m.Tape)
                         .Where(t => !reste.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList();
-                    var faits = liste.Where(m => m.Role == "assistant").SelectMany(m => CroixDuTableau(DernierTableau(m.Contenu)))
-                        .Where(c => c.Justes.Count > 0).Select(c => c.Tape).Distinct(StringComparer.OrdinalIgnoreCase)
-                        .Where(t => !reste.Contains(t, StringComparer.OrdinalIgnoreCase) && !autres.Contains(t, StringComparer.OrdinalIgnoreCase))
-                        .ToList();
                     if (autres.Count > 0)
                         sb.Append($" Des tableaux d'avant, encore à corriger : {string.Join(", ", autres.Select(t => $"« {t} »"))}.");
-                    if (faits.Count > 0)
-                        sb.Append($" Déjà corrigés par lui, ne les redemande plus : {string.Join(", ", faits.Select(t => $"« {t} »"))}.");
+                    sb.Append(DejaCorriges(liste, reste.Concat(autres).ToList()));
                 }
                 sb.Append(']');
 
@@ -855,6 +863,9 @@ namespace SchoolWebApp.Api.Services
                     sb.Append($" Il lui restait à corriger : {string.Join(", ", reste.Select(t => $"« {t} »"))}. Pour y revenir, "
                         + "cite-les EXACTEMENT comme ci-dessus (tels qu'il les a écrits) et demande-lui ce qui manque ; "
                         + "jamais leur forme corrigée, ni dans ta question.");
+                // v2 (banc, accueil 10:02) : le [RAPPORT] de la séance d'avant disait encore « Corriger yamo, espanol, frances »
+                // alors qu'il avait corrigé yamo et espanol : le professeur les redemandait.
+                if (fil is not null) sb.Append(DejaCorriges(fil.ToList(), reste));
                 sb.Append(']');
             }
 

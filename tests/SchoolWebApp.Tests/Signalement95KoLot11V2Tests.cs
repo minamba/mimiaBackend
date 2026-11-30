@@ -98,6 +98,11 @@ namespace SchoolWebApp.Tests
             Assert.Contains("Encore à corriger par lui : « esta »", fait);
             Assert.Contains("Des tableaux d'avant, encore à corriger : « frances ».", fait);
             Assert.Contains("Déjà corrigés par lui, ne les redemande plus : « yamo », « espanol ».", fait);
+
+            // Accueil (banc, cas B) : le [RAPPORT] d'avant disait encore « Corriger yamo, espanol, frances ».
+            var accueil = LangueEtrangereAuTour.Fait("agent-espagnol", "5E", null, ProfEsta, null, false, true, null, null, fil)!;
+            Assert.Contains("Il lui restait à corriger : « frances », « esta »", accueil);
+            Assert.Contains("Déjà corrigés par lui, ne les redemande plus : « yamo », « espanol ».", accueil);
         }
 
         // ------------------------------------------------ correction : jamais de phrase vide, jamais de question retirée

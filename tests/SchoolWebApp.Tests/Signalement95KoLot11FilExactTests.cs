@@ -180,8 +180,9 @@ a_revoir: Corriger "yamo", "espanol", "frances" ; accent de "estáis"
         {
             var fil = Messages();
             var fait = LangueEtrangereAuTour.Fait(Agent, "5E", null, fil[^2].Contenu, null, false, true, null, null, fil)!;
-            Assert.Contains("Il lui restait à corriger : « frances », « estais »", fait);
-            Assert.DoesNotContain("« yamo »", fait);
+            Assert.Contains("Il lui restait à corriger : « frances », « estais ».", fait);
+            // v2 : « yamo » n'est plus demandé ; il est cité comme déjà corrigé (le [RAPPORT] disait encore le contraire).
+            Assert.Contains("Déjà corrigés par lui, ne les redemande plus : « esta », « yamo », « espanol ».", fait);
         }
 
         [Fact]
