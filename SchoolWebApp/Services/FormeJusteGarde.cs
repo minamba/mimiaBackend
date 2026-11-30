@@ -43,7 +43,7 @@ namespace SchoolWebApp.Api.Services
             if (Prompts.PromptsPedagogiques.LangueDe(agentSlug) != "es") return null;
             if (!string.IsNullOrEmpty(messageEnvoye) && messageEnvoye.Contains("[DIT AU MICRO", StringComparison.OrdinalIgnoreCase)) return null;
             var reponse = accueil ? null : ReponseDeLEleve(messageEnvoye);
-            return Pour(historique?.Select(m => (m.Role, (string?)m.Contenu)) ?? [], reponse);
+            return Pour(historique?.Select(m => (m.Role ?? string.Empty, (string?)m.Contenu)) ?? [], reponse);
         }
 
         /// <summary>Le cœur testable : fil d'avant (rôle, contenu) + réponse tapée du tour (null à l'accueil).</summary>

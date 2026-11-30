@@ -630,7 +630,8 @@ namespace SchoolWebApp.Api.Services
                         sb.Append(". Ne valide PAS ce qu'il a écrit tant qu'elles y sont, même si le sens est bon. Dis ce qui "
                             + "est juste, puis NOMME chaque mot fautif sans jamais écrire sa forme juste : ni dans ton texte, "
                             + "ni à l'ardoise, ni dans la voix, ni glissée dans ta question, même si ce mot a déjà été "
-                            + "corrigé plus tôt (dis seulement que c'est le même mot que tout à l'heure). Ton bloc "
+                            + "corrigé plus tôt (dis seulement que c'est le même mot que tout à l'heure, sans le réécrire juste : jamais "
+                            + "« c'est le même mot que « … » » avec un mot accentué ou corrigé). Ton bloc "
                             + "[ARDOISE] de ce message contient EXACTEMENT ces lignes (aucune phrase corrigée, aucune "
                             + "phrase qu'il n'a pas encore écrite) :\n---\n");
                         sb.Append(TableauDesFautes(message, fautes));
