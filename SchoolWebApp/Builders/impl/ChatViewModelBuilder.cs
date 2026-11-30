@@ -873,8 +873,9 @@ namespace SchoolWebApp.Api.Builders.impl
                         + "c'était une erreur de ta part. Reprends au n°1, sauf si l'historique montre "
                         + "que l'élève en a déjà corrigé — alors au premier numéro qui reste.]"
                         // CE QU'IL A DÉJÀ CORRIGÉ, MÊME À UNE SÉANCE PRÉCÉDENTE — signalement #107 : voir EcartsDictee.DejaCorriges.
-                        + (EcartsDictee.FaitDejaCorriges(enAttente.TexteDicte, enAttente.Copie,
-                            await _dictees.MessagesEleveDepuisAsync(eleveId, matiereId,
+                        // #112 : seulement ses réponses au professeur sur CET écart, jusqu'à la dictée suivante.
+                        + (EcartsDictee.FaitDejaCorrigesDansLeFil(enAttente.TexteDicte, enAttente.Copie,
+                            await _dictees.FilDepuisAsync(eleveId, matiereId,
                                 await _dictees.DateDeLaCopieAsync(enAttente.ConversationId, eleveId, enAttente.DateCreation, ct), ct)) is { } dejaCorriges
                             ? "\n" + dejaCorriges
                             : string.Empty);
@@ -2396,10 +2397,12 @@ namespace SchoolWebApp.Api.Builders.impl
                     // Erreur n°1 … « ru » » une 3e fois). Le message de ce tour se juge à part (Reecriture) : retiré ici.
                     // #107 v2 : à partir de la COPIE (l'archivage en attente arrive au départ, après les corrections).
                     var depuis = await _dictees.DateDeLaCopieAsync(dictee.ConversationId, eleveId, dictee.DateCreation);
-                    var messages = (await _dictees.MessagesEleveDepuisAsync(eleveId, dictee.MatiereId, depuis)).ToList();
-                    if (messages.Count > 0 && messages[^1] == message) messages.RemoveAt(messages.Count - 1);
+                    // #112 : le fil complet (professeur et élève) — une réécriture ne compte que si elle répond au
+                    // professeur sur cet écart (EcartsDictee.DejaCorrigesDansLeFil).
+                    var fil = (await _dictees.FilDepuisAsync(eleveId, dictee.MatiereId, depuis)).ToList();
+                    if (fil.Count > 0 && fil[^1].Role != "assistant" && fil[^1].Contenu == message) fil.RemoveAt(fil.Count - 1);
 
-                    var dejaCorriges = EcartsDictee.FaitDejaCorriges(dictee.TexteDicte, dictee.Copie, messages);
+                    var dejaCorriges = EcartsDictee.FaitDejaCorrigesDansLeFil(dictee.TexteDicte, dictee.Copie, fil);
                     return dejaCorriges is null ? faits : (faits is null ? dejaCorriges : faits + "\n\n" + dejaCorriges);
                 }
 

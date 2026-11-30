@@ -958,6 +958,24 @@ namespace SchoolWebApp.Dal.Repositories
             return messages;
         }
 
+        public async Task<IReadOnlyList<(string? Role, string? Contenu)>> FilDepuisAsync(
+            int eleveId, int matiereId, DateTime depuis, CancellationToken ct = default)
+        {
+            var messages = await _context.Messages
+                .AsNoTracking()
+                .Where(m => m.Conversation!.EleveId == eleveId
+                    && m.Conversation.MatiereId == matiereId
+                    && m.DateCreation >= depuis
+                    && m.Contenu != null)
+                .OrderByDescending(m => m.Id)
+                .Take(400)
+                .Select(m => new { m.Role, m.Contenu })
+                .ToListAsync(ct);
+
+            messages.Reverse();
+            return messages.Select(m => ((string?)m.Role, (string?)m.Contenu)).ToList();
+        }
+
         public async Task<DateTime> DateDeLaCopieAsync(
             int conversationId, int eleveId, DateTime repli, CancellationToken ct = default)
         {

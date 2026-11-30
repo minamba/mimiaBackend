@@ -146,6 +146,13 @@ namespace SchoolWebApp.Domain.Repositories
             int eleveId, int matiereId, DateTime depuis, CancellationToken ct = default);
 
         /// <summary>
+        /// #112 : le fil de cette matière depuis <paramref name="depuis"/> (UTC), professeur ET élève, toutes séances
+        /// confondues, du plus ancien au plus récent (rôle, contenu). Lecture seule, borné aux 400 plus récents.
+        /// </summary>
+        Task<IReadOnlyList<(string? Role, string? Contenu)>> FilDepuisAsync(
+            int eleveId, int matiereId, DateTime depuis, CancellationToken ct = default);
+
+        /// <summary>
         /// #107 v2 : la date de la copie au clavier de cette dictée (dernière copie de l'élève dans la conversation
         /// rendue au plus tard à <paramref name="repli"/>), sinon <paramref name="repli"/>. Lecture seule.
         /// </summary>

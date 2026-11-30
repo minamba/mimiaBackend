@@ -360,40 +360,115 @@ namespace SchoolWebApp.Api.Services
             if (ecarts is null || messagesEleve is null) return [];
 
             var messages = messagesEleve
-                .Where(m => !string.IsNullOrWhiteSpace(m)
-                    && !m!.Contains("[DICT", StringComparison.OrdinalIgnoreCase)
-                    && !m.Contains('?')
-                    && !DebutInterrogatif().IsMatch(m))
-                .Select(m => (Texte: m!, Cles: Mots(m).Select(x => x.Cle).ToList()))
-                .Where(m => !m.Cles.Contains("pas") && !m.Cles.Contains("jamais") && !m.Cles.Contains("sais"))
+                .Select(MessageCandidat)
+                .OfType<(string Texte, List<string> Cles)>()
                 .ToList();
 
-            static bool Contient(List<string> mots, List<string> suite)
-            {
-                if (suite.Count == 0 || suite.Count > mots.Count) return false;
-                for (var i = 0; i + suite.Count <= mots.Count; i++)
-                    if (mots.Skip(i).Take(suite.Count).SequenceEqual(suite)) return true;
-                return false;
-            }
-
             return ecarts
-                .Where(e => e.Dicte.Length > 0)
-                .Where(e =>
-                {
-                    var juste = Mots(e.Dicte).Select(x => x.Cle).ToList();
-                    var fautif = Mots(e.Copie).Select(x => x.Cle).ToList();
-                    return messages.Any(m =>
-                        (m.Cles.Count <= Math.Max(3, juste.Count + 2) || ParleDeCorrection().IsMatch(m.Texte))
-                        && Contient(m.Cles, juste)
-                        && !Contient(m.Cles, fautif));
-                })
+                .Where(e => e.Dicte.Length > 0 && messages.Any(m => Reecrit(e, m)))
                 .ToList();
         }
 
-        /// <summary>Le fait de <see cref="DejaCorriges"/>, ou null s'il n'a rien corrigé depuis sa copie.</summary>
-        public static string? FaitDejaCorriges(string? dicte, string? copie, IEnumerable<string?>? messagesEleve)
+        /// <summary>
+        /// UNE RÉÉCRITURE COMPTE SI ELLE RÉPOND AU PROFESSEUR SUR CET ÉCART — signalement #112 (Adam, CE1, 30/11/2026) :
+        /// dictée 7 « sac. pot. rue. nez. chat. » en attente, « chat » (n°3) jamais réécrit ; la reprise suivante a dit
+        /// « « sac », « pot », « rue », « nez » et « chat » sont tous justes maintenant ». <see cref="DejaCorriges"/>
+        /// prenait N'IMPORTE QUEL message court contenant « chat », de toutes les séances de la matière depuis la copie :
+        /// une ligne d'une AUTRE dictée tapée au clavier, une réponse d'un autre exercice…
+        ///
+        /// Ici, sur le fil complet (professeur et élève, du plus ancien au plus récent) : un message de l'élève ne compte
+        /// pour l'écart n°k que si le DERNIER message du professeur avant lui parlait de cet écart (il cite la forme
+        /// fautive de la copie, ou « n°k » / « erreur k »), en plus des règles de <see cref="DejaCorriges"/>. Le fil
+        /// s'arrête à la première nouvelle dictée (copie au clavier rendue après la nôtre, ou texte [DICTEE] dicté) ; les
+        /// lignes tapées PENDANT une dictée au clavier ne comptent jamais.
+        /// </summary>
+        public static IReadOnlyList<EcartDictee> DejaCorrigesDansLeFil(
+            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil)
         {
-            var corriges = DejaCorriges(dicte, copie, messagesEleve);
+            var ecarts = Calculer(dicte, copie);
+            if (ecarts is null || fil is null) return [];
+
+            var corriges = new HashSet<int>();
+            string? dernierProf = null;
+            var premier = true;
+
+            foreach (var (role, contenu) in fil)
+            {
+                var texte = contenu ?? string.Empty;
+                var estPremier = premier;
+                premier = false;
+
+                if (string.Equals(role, "assistant", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (texte.Contains("[DICTEE]", StringComparison.OrdinalIgnoreCase)) break; // une nouvelle dictée commence
+                    dernierProf = texte;
+                    continue;
+                }
+
+                if (texte.Contains("[DICTÉE AU CLAVIER", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (estPremier) continue; // NOTRE copie : le fil part d'elle (DateDeLaCopie)
+                    break;                    // la copie d'une autre dictée : la suite parle d'elle
+                }
+
+                if (dernierProf is null || MessageCandidat(texte) is not { } m) continue;
+
+                var prof = Mots(dernierProf).Select(x => x.Cle).ToList();
+                foreach (var e in ecarts.Where(e => e.Dicte.Length > 0 && !corriges.Contains(e.Numero)))
+                {
+                    var fautif = Mots(e.Copie).Select(x => x.Cle).ToList();
+                    var parleDeLEcart = Contient(prof, fautif)
+                        || Regex.IsMatch(dernierProf, $@"(n°|n\s*°|numéro|numero|erreur)\s*{e.Numero}(?!\d)", RegexOptions.IgnoreCase);
+                    if (parleDeLEcart && Reecrit(e, m)) corriges.Add(e.Numero);
+                }
+            }
+
+            return ecarts.Where(e => corriges.Contains(e.Numero)).ToList();
+        }
+
+        /// <summary>Le message, découpé, s'il peut être une réécriture : ni copie, ni ligne de dictée, ni question, ni négation.</summary>
+        private static (string Texte, List<string> Cles)? MessageCandidat(string? m)
+        {
+            if (string.IsNullOrWhiteSpace(m)
+                || m.Contains("[DICT", StringComparison.OrdinalIgnoreCase)
+                || m.Contains("DICTÉE AU CLAVIER", StringComparison.OrdinalIgnoreCase)
+                || m.Contains('?')
+                || DebutInterrogatif().IsMatch(m)) return null;
+
+            var cles = Mots(m).Select(x => x.Cle).ToList();
+            if (cles.Contains("pas") || cles.Contains("jamais") || cles.Contains("sais")) return null;
+            return (m, cles);
+        }
+
+        /// <summary>Le message réécrit juste le mot de l'écart : court (ou parle de correction), mot juste présent, forme fautive absente.</summary>
+        private static bool Reecrit(EcartDictee e, (string Texte, List<string> Cles) m)
+        {
+            var juste = Mots(e.Dicte).Select(x => x.Cle).ToList();
+            var fautif = Mots(e.Copie).Select(x => x.Cle).ToList();
+            return (m.Cles.Count <= Math.Max(3, juste.Count + 2) || ParleDeCorrection().IsMatch(m.Texte))
+                && Contient(m.Cles, juste)
+                && !Contient(m.Cles, fautif);
+        }
+
+        private static bool Contient(List<string> mots, List<string> suite)
+        {
+            if (suite.Count == 0 || suite.Count > mots.Count) return false;
+            for (var i = 0; i + suite.Count <= mots.Count; i++)
+                if (mots.Skip(i).Take(suite.Count).SequenceEqual(suite)) return true;
+            return false;
+        }
+
+        /// <summary>Le fait de <see cref="DejaCorriges"/>, ou null s'il n'a rien corrigé depuis sa copie.</summary>
+        public static string? FaitDejaCorriges(string? dicte, string? copie, IEnumerable<string?>? messagesEleve) =>
+            FaitDesCorriges(dicte, copie, DejaCorriges(dicte, copie, messagesEleve));
+
+        /// <summary>Le fait de <see cref="DejaCorrigesDansLeFil"/> (#112), ou null.</summary>
+        public static string? FaitDejaCorrigesDansLeFil(
+            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil) =>
+            FaitDesCorriges(dicte, copie, DejaCorrigesDansLeFil(dicte, copie, fil));
+
+        private static string? FaitDesCorriges(string? dicte, string? copie, IReadOnlyList<EcartDictee> corriges)
+        {
             if (corriges.Count == 0) return null;
 
             var restants = (Calculer(dicte, copie) ?? [])
