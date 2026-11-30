@@ -45,7 +45,7 @@ namespace SchoolWebApp.Tests
             var fait = LangueEtrangereAuTour.Fait(Agent, "3E", msg, ProfApresEsCansada, null, ditAuMicro: false)!;
             Assert.Contains("✗ « cansado »", fait);
             Assert.DoesNotContain("rien d'autre", fait);
-            Assert.Contains("Si tu lui signales une AUTRE faute", fait);
+            Assert.Contains("Pour chaque AUTRE faute, ajoute sa ligne", fait);   // audit 1105 : formulation « relis toute la phrase »
         }
 
         [Fact]

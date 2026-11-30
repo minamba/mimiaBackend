@@ -160,7 +160,7 @@ namespace SchoolWebApp.Tests
         {
             var fil = Fil(("user", "¿Dónde estais?"), ("assistant", ProfEstais), ("user", "¿Dónde estais?"), ("assistant", ProfEstais),
                 ("user", "Donde estais"), ("assistant", ProfEstais));
-            Assert.Null(FormeJusteGarde.Pour(fil, "je n'y arrive pas, dime la respuesta"));
+            Assert.Empty(FormeJusteGarde.Pour(fil, "je n'y arrive pas, dime la respuesta")!.MotsGardes);
         }
 
         [Fact]
@@ -186,8 +186,8 @@ namespace SchoolWebApp.Tests
         public void Tout_corrige_104_forme_juste_et_regle_passent()
         {
             var fil = Fil(("user", "Mi madre esta cansada."), ("assistant", ProfEsta));
-            Assert.Null(FormeJusteGarde.Pour(fil, "Mi madre está cansada."));
-            Assert.Null(FormeJusteGarde.Depuis("agent-espagnol", null, "Mi madre está cansada.", false));
+            Assert.Empty(FormeJusteGarde.Pour(fil, "Mi madre está cansada.")!.MotsGardes);
+            Assert.Empty(FormeJusteGarde.Depuis("agent-espagnol", null, "Mi madre está cansada.", false)!.MotsGardes);
             var (porteur, depuis) = LangueEtrangereAuTour.TableauAffiche(fil);
             var fait = LangueEtrangereAuTour.Fait("agent-espagnol", "5E", "Mi madre está cansada.", ProfEsta, null, false, false, porteur, depuis)!;
             Assert.Contains(LangueEtrangereAuTour.ToutCorrige, fait);

@@ -169,6 +169,14 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public void B1_croix_redessinee_sur_un_mot_qu_il_vient_de_corriger_pas_gardee()
+        {
+            var garde = FormeJusteGarde.Pour(Fil(), "Mi madre está cansada.")!;
+            const string sortie = "[ARDOISE]\nMi madre esta cansada.\n✗ « esta » : il manque un accent écrit\n[/ARDOISE]\n¡Perfecto! « Mi madre está cansada » : c'est juste.";
+            Assert.Equal(sortie, Filtrer(garde, sortie, 6));
+        }
+
+        [Fact]
         public void B1_regle_apres_bonne_reponse_interdit_la_forme_juste_dans_la_question()
         {
             var f = LangueEtrangereAuTour.Fait(Es, "TROISIEME", B1Eleve, "¿Qué quieres trabajar hoy?", [], ditAuMicro: false)!;

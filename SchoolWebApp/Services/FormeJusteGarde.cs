@@ -26,6 +26,7 @@ namespace SchoolWebApp.Api.Services
         private readonly StringBuilder _attente = new();
         private readonly HashSet<string> _indicesDonnes = new(StringComparer.OrdinalIgnoreCase);
         private readonly IReadOnlyList<string> _textesEleve;
+        private string? _reponse;
 
         /// <summary>Nombre de phrases ou de mots remplacés par le code dans ce flux.</summary>
         public int Remplacements { get; private set; }
@@ -74,7 +75,7 @@ namespace SchoolWebApp.Api.Services
                 .Append(reponse ?? string.Empty).Where(t => t.Length > 0).ToList();
             // Audit 1105 (B1) : même sans mot gardé au départ, la garde suit le flux : un ✗ posé par le professeur DANS ce
             // message (« ✗ « es » ») garde la forme juste pour la suite du message (« ¿Tu madre está cansada…? »).
-            return new FormeJusteGarde(gardes, textes);
+            return new FormeJusteGarde(gardes, textes) { _reponse = reponse };
         }
 
         /// <summary>
@@ -97,7 +98,10 @@ namespace SchoolWebApp.Api.Services
             {
                 var formes = justes.Count > 0 ? justes
                     : SerVersEstar.TryGetValue(tape, out var estar) ? [estar] : (IReadOnlyList<string>)[];
-                foreach (var j in formes) Ajouter(_gardes, tape, j, indice);
+                // Un ✗ redessiné sur un mot qu'il vient de réécrire juste n'est pas gardé : le professeur peut valider.
+                foreach (var j in formes)
+                    if (_reponse is null || !MotEntier(j).IsMatch(_reponse) || MotEntier(tape).IsMatch(_reponse))
+                        Ajouter(_gardes, tape, j, indice);
             }
         }
 

@@ -154,7 +154,7 @@ namespace SchoolWebApp.Tests
             var fil = Fil(("user", "Mi madre esta cansada."), ("assistant",
                 "[ARDOISE]\nMi madre esta cansada.\n✗ « esta » : il manque un accent écrit\n[/ARDOISE]\n¿Otra vez?"));
             var garde = FormeJusteGarde.Pour(fil, "Mi madre está cansada.");
-            Assert.Null(garde);
+            Assert.Empty(garde!.MotsGardes);   // audit 1105 : la garde existe (✗ du même message), rien de gardé au départ
         }
 
         [Fact]
