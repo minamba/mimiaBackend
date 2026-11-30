@@ -54,5 +54,23 @@ namespace SchoolWebApp.Tests
 
             Assert.Equal(1, BilanRepository.CompterSeances(rapports, Jour.AddHours(1).AddSeconds(90)));
         }
+
+        /// <summary>
+        /// Contrôle d'Ismail : le bilan groupe les comptes rendus par ConversationId puis fait
+        /// ToDictionary ; une clé null le ferait planter pour tout le lot (mail du lundi compris).
+        /// Un compte rendu sans conversation est impossible : ConversationId est un int (entité)
+        /// et la colonne est NOT NULL avec clé étrangère obligatoire (migration AjoutFichesEtRapports).
+        /// Si quelqu'un le rend nullable un jour, ce test casse : ajouter alors
+        /// « && r.ConversationId != null » au filtre des rapports dans BilanRepository.
+        /// </summary>
+        [Fact]
+        public void Un_compte_rendu_a_toujours_une_conversation_donc_le_bilan_ne_plante_pas()
+        {
+            var type = typeof(SchoolWebApp.Dal.Entities.RapportSeance)
+                .GetProperty(nameof(SchoolWebApp.Dal.Entities.RapportSeance.ConversationId))!
+                .PropertyType;
+
+            Assert.Equal(typeof(int), type);
+        }
     }
 }
