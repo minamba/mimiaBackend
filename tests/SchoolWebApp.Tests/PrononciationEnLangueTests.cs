@@ -81,11 +81,74 @@ namespace SchoolWebApp.Tests
         [InlineData("D'accord, on fait de la prononciation !\n\n[COMPREHENSION_SUPPRIMEE]dernier[/COMPREHENSION_SUPPRIMEE]\n\nÉcoute bien ce mot et répète-le après moi : [ES]perro[/ES]\n\nAttention, en espagnol le \"rr\" se roule bien fort, c'est très différent du \"r\" français.", "perro")]
         [InlineData("¡Muy bien, Adam! \"Perro\" — le rr bien roulé, c'est exactement ça.\n\n[ARDOISE]\nperro\n[/ARDOISE]\n\nOn essaie un autre mot avec le même son ? Écoute et répète : [ES]carro[/ES]", "carro")]
         [InlineData("Pas encore tout à fait, Adam, mais tu y es presque. Réessaie en m'écoutant bien : [ES]carro[/ES]", "carro")]
-        [InlineData("Pas encore, Adam : tu répètes \"perro\", mais on travaille un autre mot maintenant.\n\n[ARDOISE]\ncarro\n[/ARDOISE]\n\nÉcoute bien la première lettre, elle n'est pas pareille que dans \"perro\" : [ES]carro[/ES]\n\nTu peux réessayer ?", "carro")]
         [InlineData("D'accord, Adam, on continue la prononciation !\n\n[ARDOISE]\npero\n[/ARDOISE]\n\nÉcoute bien, un seul \"r\" cette fois, c'est plus doux : [ES]pero[/ES]\n\nTu peux répéter ?", "pero")]
-        [InlineData("Pas encore, Adam : \"perro\" a le rr qui roule fort, mais \"pero\" n'a qu'un seul r, bien plus doux et rapide.\n\n[ARDOISE]\npero\n[/ARDOISE]\n\nEssaie de dire juste \"pe\" puis \"ro\" très vite à la suite, sans rouler la langue : [ES]pero[/ES]\n\nTu peux réessayer ?", "pero")]
         [InlineData("¡Muy bien! [ES]Pedro olvidó su mochila, es correcto.[/ES] También se levantó temprano, desayunó rápido y fue a la escuela en bicicleta — la idea principal la captaste bien.\n\n[ES]Vale, vamos a practicar la pronunciación. Repite: perro.[/ES]\n\nAdelante, dilo al micrófono cuando estés listo.", "perro")]
         public void Messages_bruts_de_Lucia_114(string parole, string attendu) =>
+            Assert.Equal(attendu, PrononciationEnLangue.CibleADire(parole, "es"));
+
+        // #114 v2 (Omar) : « Tu peux réessayer ? » seul compte parce que le message d'AVANT était une demande (12500 → 12502, 12504 → 12506).
+        private const string Message12500 = "Pas encore tout à fait, Adam, mais tu y es presque. Réessaie en m'écoutant bien : [ES]carro[/ES]";
+        private const string Message12504 = "D'accord, Adam, on continue la prononciation !\n\n[ARDOISE]\npero\n[/ARDOISE]\n\nÉcoute bien, un seul \"r\" cette fois, c'est plus doux : [ES]pero[/ES]\n\nTu peux répéter ?";
+
+        [Theory]
+        [InlineData("Pas encore, Adam : tu répètes \"perro\", mais on travaille un autre mot maintenant.\n\n[ARDOISE]\ncarro\n[/ARDOISE]\n\nÉcoute bien la première lettre, elle n'est pas pareille que dans \"perro\" : [ES]carro[/ES]\n\nTu peux réessayer ?", "carro", Message12500)]
+        [InlineData("Pas encore, Adam : \"perro\" a le rr qui roule fort, mais \"pero\" n'a qu'un seul r, bien plus doux et rapide.\n\n[ARDOISE]\npero\n[/ARDOISE]\n\nEssaie de dire juste \"pe\" puis \"ro\" très vite à la suite, sans rouler la langue : [ES]pero[/ES]\n\nTu peux réessayer ?", "pero", Message12504)]
+        [InlineData("Presque ! [ES]carro[/ES]. Réessaie !", "carro", "Écoute et répète : [ES]carro[/ES]")]
+        public void Reessaie_apres_une_demande_114_v2(string parole, string attendu, string avant)
+        {
+            Assert.Equal(attendu, PrononciationEnLangue.CibleADire(parole, "es", avant));
+            Assert.Equal(attendu, PrononciationEnLangue.CibleDuFil([avant, parole], "es"));
+        }
+
+        // 🟠 1 d'Omar (v2) : « réessaie » après la CORRECTION d'un exercice, sans demande de prononciation avant.
+        [Theory]
+        [InlineData("Non, ce n'est pas [ES]soy[/ES]. Réessaie !")]
+        [InlineData("Pas tout à fait : tu as écrit [ES]yo hablas[/ES]. Réessaie !")]
+        [InlineData("Ce n'est pas le bon temps : [ES]voy[/ES]. À toi de réessayer !")]
+        [InlineData("Presque ! Attention à l'accord : [ES]la ciudad es muy bonito[/ES]. Tu peux réessayer ?")]
+        [InlineData("Réessaie : [ES]ayer yo (ir) al cine[/ES]")]
+        [InlineData("Réessaie : [ES]Yo fui al cine y tú[/ES]")]
+        public void Reessaie_sur_une_correction_114_v2(string parole)
+        {
+            Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
+            Assert.Null(PrononciationEnLangue.CibleADire(parole, "es", "Conjugue le verbe [ES]ser[/ES] avec yo."));
+        }
+
+        // Même après une vraie demande, une correction marquée ou une parenthèse reste une correction.
+        [Theory]
+        [InlineData("Non, ce n'est pas [ES]soy[/ES]. Réessaie !")]
+        [InlineData("Pas tout à fait : tu as écrit [ES]yo hablas[/ES]. Réessaie !")]
+        [InlineData("Réessaie : [ES]ayer yo (ir) al cine[/ES]")]
+        public void Correction_apres_une_demande_114_v2(string parole) =>
+            Assert.Null(PrononciationEnLangue.CibleADire(parole, "es", "Écoute et répète : [ES]carro[/ES]"));
+
+        // 🟠 2 d'Omar (v2) : un ordre DANS la balise suivi d'un choix ou d'une consigne.
+        [Theory]
+        [InlineData("[ES]Di: sí o no.[/ES]")]
+        [InlineData("[ES]Lee la frase y di: verdadero o falso.[/ES]")]
+        [InlineData("[ES]Responde con una palabra. Di: grande o pequeño.[/ES]")]
+        [InlineData("[ES]Di: el contrario de grande.[/ES]")]
+        [InlineData("[ES]Repite: el pretérito de ir.[/ES]")]
+        [InlineData("[ES]Pronuncia: la palabra que significa chien.[/ES]")]
+        public void Choix_ou_consigne_dans_la_balise_114_v2(string parole) =>
+            Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
+
+        // 🟠 3 d'Omar (v2) : une demande de sens ou de traduction dans la phrase SUIVANTE.
+        [Theory]
+        [InlineData("Écoute et répète : [ES]perro[/ES]. Tu sais ce que ça veut dire ?")]
+        [InlineData("Répète : [ES]el perro[/ES]. Et maintenant, dis-le en français !")]
+        [InlineData("Répète : [ES]el perro[/ES]\nTraduis maintenant ce mot.")]
+        [InlineData("Répète : [ES]el perro[/ES]. Comment dit-on « le chat » ?")]
+        public void Traduction_dans_la_suite_du_message_114_v2(string parole) =>
+            Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
+
+        // Ce qui doit rester détecté (Omar v2) + 🟡 #1 : « Peux-tu répéter ? » sans « le ».
+        [Theory]
+        [InlineData("Écoute bien ce mot et répète-le après moi : [ES]perro[/ES]\nAttention, en espagnol le rr se roule", "perro")]
+        [InlineData("[ES]carro[/ES] Peux-tu répéter ?", "carro")]
+        [InlineData("[ES]Ahora di: perro.[/ES]", "perro")]
+        [InlineData("[ES]Di: hola.[/ES]", "hola")]
+        public void Toujours_detecte_114_v2(string parole, string attendu) =>
             Assert.Equal(attendu, PrononciationEnLangue.CibleADire(parole, "es"));
 
         // #114 : « en espagnol » / « veut dire quoi ? » DANS la phrase de la demande bloquent toujours.

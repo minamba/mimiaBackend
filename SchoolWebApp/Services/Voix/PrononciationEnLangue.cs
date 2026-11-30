@@ -74,10 +74,13 @@ namespace SchoolWebApp.Api.Services.Voix
         /// #114 (Adam, 30/11) : « Réessaie en m'écoutant bien : [ES]carro[/ES] » est une demande de redire (« réessaie »
         /// seul, jamais « essaie »). Un ordre conjugué à une autre personne n'est pas un ordre (« tu prononces bien
         /// [ES]el perro[/ES] », « je te dis : [ES]hola[/ES] » : 🟡 #1 d'Omar sur la v2).
+        /// #114 v2 (Omar) : « réessaie » SEUL (sans « en m'écoutant / après moi ») est capturé à part (<c>reessai</c>) : il
+        /// ne compte que si le message d'avant était déjà une demande de prononciation (voir <see cref="CibleADire"/>).
+        /// « Peux-tu répéter ? » : le « -tu » collé par un trait d'union n'est pas une autre personne (🟡 #1 d'Omar).
         /// </remarks>
         private const string Ordre =
-            @"(?<!\b(?:tu|je|te|il|elle)\s+)"
-            + @"(?:r[ée]p[èée]te(?:s|z|r)?|repete|redis|redire|prononce(?:s|z|r)?|dis(?=\s*(?::|\[ES\]))|r[ée]essa(?:ie|ye)r?"
+            @"(?<!(?<!-)\b(?:tu|je|te|il|elle)\s+)"
+            + @"(?:r[ée]p[èée]te(?:s|z|r)?|repete|redis|redire|prononce(?:s|z|r)?|dis(?=\s*(?::|\[ES\]))|(?<reessai>r[ée]essa(?:ie|ye)r?)"
             + @"|rep[ií]te(?:lo|la)?|repetid|pronuncia(?:lo|la)?|repeat|pronounce)";
 
         /// <summary>Ce qui peut séparer l'ordre de la balise : « -le », « après moi », « bien », « ce mot », « : »…</summary>
@@ -102,7 +105,7 @@ namespace SchoolWebApp.Api.Services.Voix
         /// #114 : l'ordre et le mot dans LA MÊME balise, l'ordre suivi de « : » (« [ES]Vale, vamos a practicar. Repite:
         /// perro.[/ES] »). Le mot va du « : » à la fin de la balise.
         /// </summary>
-        [GeneratedRegex(@"\[ES\][^\[]*?\b(?:rep[ií]te(?:lo|la)?|repetid|pronuncia(?:lo|la)?|di)(?:\s+(?:conmigo|despu[ée]s\s+de\s+m[ií]))?\s*:\s*(?<texte>[^\[:]+?)\s*\[/ES\]",
+        [GeneratedRegex(@"\[ES\][^\[]*?\b(?:rep[ií]te(?:lo|la)?|repetid|pronuncia(?:lo|la)?|(?<=(?:\[ES\]|[.!¡]|\b(?:ahora|vale|bien|bueno|venga|vamos))[\s,]*)di)(?:\s+(?:conmigo|despu[ée]s\s+de\s+m[ií]))?\s*:\s*(?<texte>[^\[:]+?)\s*\[/ES\]",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
         private static partial Regex OrdreDansLaBalise();
 
@@ -110,12 +113,36 @@ namespace SchoolWebApp.Api.Services.Voix
         [GeneratedRegex(@"^\s*(?:,\s*)?(?:ou|o|or)\s+\[ES\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex UnChoix();
 
+        /// <summary>#114 v2 (Omar) : « [ES]Di: sí o no.[/ES] », « verdadero o falso » : un choix écrit DANS la cible.</summary>
+        [GeneratedRegex(@"\S\s+(?:o|ou|or|u)\s+\S", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex ChoixDansLaCible();
+
+        /// <summary>#114 v2 (Omar) : « [ES]Repite: el pretérito de ir.[/ES] » : une consigne d'exercice, pas un mot à dire (dans la balise seulement).</summary>
+        [GeneratedRegex(@"\b(?:contrario|pret[ée]rito|presente|futuro|palabra|significa|frase|conjug\w*|plural|singular|femenino|masculino)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex Consigne();
+
+        /// <summary>« Réessaie » qui suit une écoute (« en m'écoutant », « après moi ») : toujours une demande de redire.</summary>
+        [GeneratedRegex(@"[ée]coutant|apr[èe]s\s+moi|conmigo|after\s+me", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex ApresUneEcoute();
+
+        /// <summary>#114 v2 (Omar) : « Non, ce n'est pas [ES]soy[/ES]. Réessaie ! » : la correction d'un exercice, pas une prononciation.</summary>
+        [GeneratedRegex(@"\b(?:ce\s+n.est\s+pas|tu\s+as\s+(?:[ée]crit|dit|mis|conjugu[ée])|attention\s+[àa]|pas\s+le\s+bon)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex Correction();
+
         /// <summary>Une question ou un trou à remplir n'est pas un mot à répéter.</summary>
         [GeneratedRegex(@"[¿?]|_{2,}|…|\.\.\.")]
         private static partial Regex QuestionOuTrou();
 
-        /// <summary>« Dis-le en espagnol », « comment on dit… », « ça veut dire quoi ? » : une traduction ou un sens, pas une prononciation.</summary>
-        [GeneratedRegex(@"\ben\s+(?:espagnol|anglais|allemand|italien|français|francais)\b|\bcomment\s+(?:on\s+dit|dit[- ]on|tu\s+dis|se\s+dit)\b|\bveut\s+dire\s*(?:quoi)?\s*\?|\bsignifie\b[^.!]*\?|\btradu\w*|\bqu.as-tu\s+entendu\b|\bqu.est-ce\s+que\s+tu\s+(?:as\s+)?entend",
+        /// <summary>« Répète en espagnol : … » : cherché dans la PHRASE de la demande seulement (« Attention, en espagnol le rr se roule » APRÈS la demande ne bloque pas : essai 1 de #114).</summary>
+        [GeneratedRegex(@"\ben\s+(?:espagnol|anglais|allemand|italien)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex EnLangueEtrangere();
+
+        /// <summary>
+        /// « Dis-le en français », « comment on dit… », « ça veut dire quoi ? », « traduis » : une traduction ou un sens, pas une
+        /// prononciation. #114 v2 (Omar) : cherché du début de la phrase de la demande jusqu'à la FIN du message (« Répète :
+        /// [ES]el perro[/ES]. Et maintenant, dis-le en français ! »).
+        /// </summary>
+        [GeneratedRegex(@"\ben\s+(?:français|francais)\b|\bcomment\s+(?:on\s+dit|dit[- ]on|tu\s+dis|se\s+dit)\b|\bveut\s+dire\s*(?:quoi)?\s*\?|\bsignifie\b[^.!]*\?|\btradu\w*|\bqu.as-tu\s+entendu\b|\bqu.est-ce\s+que\s+tu\s+(?:as\s+)?entend",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex PasUnePrononciation();
 
@@ -136,24 +163,53 @@ namespace SchoolWebApp.Api.Services.Voix
         /// [ES]el coche[/ES] ») ou collée juste avant lui en fin de phrase (« [ES]el coche[/ES]. Répète ! »). Ni guillemets, ni
         /// tableau, ni balise ailleurs dans le message. Une question (« ¿…? ») ou un trou (« ___ ») n'est jamais une cible.
         /// </summary>
-        public static string? CibleADire(string? parole, string langue)
+        /// <param name="paroleAvant">
+        /// Le message du professeur d'AVANT (#114 v2, Omar) : « réessaie » seul ne compte que s'il était déjà une demande de
+        /// prononciation ; sinon c'est la correction d'un exercice (« Non, ce n'est pas [ES]soy[/ES]. Réessaie ! »).
+        /// </param>
+        public static string? CibleADire(string? parole, string langue, string? paroleAvant = null)
         {
             if (string.IsNullOrWhiteSpace(parole) || LangueDuCours(langue) is null) return null;
 
             var fin = parole[Math.Max(0, parole.Length - ParoleMax)..];
 
-            var demande = OrdrePuisBalise().Matches(fin).LastOrDefault()
-                ?? BalisePuisOrdre().Matches(fin).LastOrDefault()
-                ?? OrdreDansLaBalise().Matches(fin).LastOrDefault();
+            var dansLaBalise = false;
+            var demande = OrdrePuisBalise().Matches(fin).LastOrDefault() ?? BalisePuisOrdre().Matches(fin).LastOrDefault();
+            if (demande is null)
+            {
+                demande = OrdreDansLaBalise().Matches(fin).LastOrDefault();
+                dansLaBalise = demande is not null;
+            }
             if (demande is null || UnChoix().IsMatch(fin[(demande.Index + demande.Length)..])) return null;
 
-            // #114 : la traduction ou la question de sens se cherche dans la PHRASE de la demande, pas dans tout le message
-            // (« répète-le après moi : [ES]perro[/ES] ↵ Attention, en espagnol le rr se roule » était refusé).
-            if (PasUnePrononciation().IsMatch(Balise().Replace(PhraseDe(fin, demande.Index, demande.Length), " "))) return null;
+            // #114 : « en espagnol » se cherche dans la PHRASE de la demande, pas dans tout le message (« répète-le après
+            // moi : [ES]perro[/ES] ↵ Attention, en espagnol le rr se roule » était refusé).
+            if (EnLangueEtrangere().IsMatch(Balise().Replace(PhraseDe(fin, demande.Index, demande.Length), " "))) return null;
 
-            var cible = demande.Groups["texte"].Value;
-            return QuestionOuTrou().IsMatch(cible) ? null : Propre(cible);
+            // #114 v2 (Omar) : les autres motifs (« veut dire », « en français », « traduis »…) de la phrase jusqu'à la fin.
+            var debutPhrase = demande.Index > 0 ? fin.LastIndexOfAny(FinsDePhrase, demande.Index - 1) + 1 : 0;
+            if (PasUnePrononciation().IsMatch(Balise().Replace(fin[debutPhrase..], " "))) return null;
+
+            var texte = demande.Groups["texte"];
+            var cible = texte.Value;
+            if (QuestionOuTrou().IsMatch(cible) || cible.Contains('(') || ChoixDansLaCible().IsMatch(Balise().Replace(cible, " "))) return null;
+            if (dansLaBalise && Consigne().IsMatch(cible)) return null;
+
+            // #114 v2 (Omar) : « réessaie » seul suit forcément une demande de prononciation, jamais une correction.
+            if (demande.Groups["reessai"].Success && !ApresUneEcoute().IsMatch(demande.Value.Remove(texte.Index - demande.Index, texte.Length))
+                && (CibleADire(paroleAvant, langue) is null || Correction().IsMatch(fin[debutPhrase..demande.Index])))
+                return null;
+
+            return Propre(cible);
         }
+
+        /// <summary>
+        /// La cible du DERNIER message du professeur, avec celui d'avant pour juger un « réessaie » seul (#114 v2).
+        /// <paramref name="parolesDuProfesseur"/> : ses messages dans l'ordre du fil, clôtures déjà retirées.
+        /// </summary>
+        public static string? CibleDuFil(IReadOnlyList<string?> parolesDuProfesseur, string langue) =>
+            parolesDuProfesseur.Count == 0 ? null
+                : CibleADire(parolesDuProfesseur[^1], langue, parolesDuProfesseur.Count > 1 ? parolesDuProfesseur[^2] : null);
 
         /// <summary>
         /// La phrase (ou les phrases) qui contient la demande : du dernier « . ! ? » ou saut de ligne avant elle jusqu'au

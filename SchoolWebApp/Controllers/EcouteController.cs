@@ -404,7 +404,13 @@ namespace SchoolWebApp.Api.Controllers
             var reglages = HttpContext.RequestServices.GetRequiredService<SchoolWebApp.Domain.Repositories.IReglageRepository>();
             if (!await reglages.EstActifAsync(PrononciationEnLangue.Reglage, PrononciationEnLangue.ActifParDefaut, ct)) return null;
 
-            return PrononciationEnLangue.CibleADire(await _chatBuilder.DerniereParoleDuProfesseurAsync(conversationId), langue);
+            // #114 v2 (Omar) : les DEUX derniers messages du professeur (mêmes règles que DerniereParoleDuProfesseurAsync :
+            // 8 derniers messages, clôtures retirées) ; celui d'avant sert à juger un « réessaie » seul.
+            var conversations = HttpContext.RequestServices.GetRequiredService<SchoolWebApp.Domain.Services.IConversationService>();
+            var paroles = (await conversations.GetMessagesAsync(conversationId, 8))
+                .Where(m => m.Role == "assistant" && !RegleVerificationSon.EstUneCloture(m.Contenu))
+                .Select(m => (string?)m.Contenu).ToList();
+            return PrononciationEnLangue.CibleDuFil(paroles, langue);
         }
 
         /// <summary>
