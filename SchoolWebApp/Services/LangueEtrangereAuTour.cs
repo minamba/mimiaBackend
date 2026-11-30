@@ -1009,9 +1009,11 @@ namespace SchoolWebApp.Api.Services
                     // (« Es la misma palabra que antes, "está" », puis « réécris "Mi madre está cansada" avec l'accent »).
                     sb.Append(string.Join(", ", perdus.Select(f => $"« {f.Tape} »")));
                     sb.Append(" sans ses accents, son ñ ou son ¿ : ce n'est PAS une faute de l'élève. N'en parle pas, ne "
-                        + "réécris pas ces mots avec leurs accents, ne lui demande pas de les réécrire (ni maintenant ni "
+                        + "réécris pas ces mots avec leurs accents, ne lui demande pas de les réécrire "
+                        // #111 v2 (🟡 d'Omar) : « ni plus tard » contredisait « à reprendre plus tard à l'écrit » d'un mot en attente.
+                        + (enAttente.Count > 0 ? "maintenant" : "(ni maintenant ni plus tard)")
                         // Audit 1105 (A7) : « fais-le TAPER » (fait du micro) l'emportait : « tape-moi la phrase avec l'accent ».
-                        + "plus tard) : juge le SON. Même si tu lui avais demandé de réécrire sa phrase, ne lui demande pas "
+                        + " : juge le SON. Même si tu lui avais demandé de réécrire sa phrase, ne lui demande pas "
                         + "de la taper pour ces mots : le son suffit.");
                     if (enAttente.Count > 0)
                         sb.Append($" {string.Join(", ", enAttente.Select(t => $"« {t} »"))} attendai{(enAttente.Count > 1 ? "en" : "")}t déjà "

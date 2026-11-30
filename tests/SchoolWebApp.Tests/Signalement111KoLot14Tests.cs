@@ -57,6 +57,8 @@ namespace SchoolWebApp.Tests
             // Avant : « frances » (en attente) retiré de la liste « transcription » sans fait 5 pour le reprendre.
             Assert.Contains("« frances »", f);
             Assert.Contains("attendait déjà une correction ÉCRITE", f);
+            // v2 (🟡 d'Omar) : plus de « ni plus tard » contradictoire avec « à reprendre plus tard à l'écrit ».
+            Assert.DoesNotContain("ni plus tard", f);
             Assert.DoesNotContain(LangueEtrangereAuTour.RepereRedits, f);
             Assert.DoesNotContain("francés", f);
         }
@@ -161,6 +163,93 @@ namespace SchoolWebApp.Tests
             Assert.Null(MicroSansReprocheGarde.Depuis(Es, Micro + "\n\n[DIT AU MICRO]", accueil: true));
             Assert.Null(MicroSansReprocheGarde.Depuis("agent-anglais", Micro + "\n\n[DIT AU MICRO]", accueil: false));
         }
+
+        // ------------------------------------------------ v2 (verdict d'Omar, 30/11) : blocs [ES] multi-phrases, graphie seule
+
+        // Messages n° 10, 49, 63, 64, 70 du corpus messages-prof-balises.json (format réel du flux) + sondes d'Omar.
+        private const string N10 = "[ES]Vas mejorando, Adam, pero todavía hay dos cositas que corregir.[/ES]\n\n[ARDOISE]\nMi madre esta cansado hoy.\n[/ARDOISE]\n\n[ES]Primero, falta un acento en \"esta\" para decir \"elle est\". Segundo, piensa: \"madre\" ¿es masculino o femenino? Y el adjetivo debe concordar con eso.[/ES]";
+        private const string N49 = "[ES]Hola Adam, vamos a trabajar ser y estar otra vez. Mira tu frase.[/ES]\n\n[ARDOISE]\nMi madre esta cansada hoy.\n[/ARDOISE]\n\n[ES]Está bien elegido \"cansada\" con estar, porque es un estado temporal. Pero falta algo en \"esta\" para que signifique \"elle est\". ¿Qué le falta?[/ES]";
+        private const string N63 = "[ES]Hola Adam, vamos a trabajar ser y estar otra vez.[/ES]\n\n[ARDOISE]\nMi madre esta cansada hoy.\n✗ « esta » : il manque un accent écrit\n[/ARDOISE]\n\n[ES]Has elegido bien \"estar\", porque es un estado temporal. Pero mira \"esta\": le falta algo para decir \"elle est\". ¿Qué le falta?[/ES]";
+        private const string N64 = "[ES]Adam, antes de seguir, mira bien tu frase.[/ES]\n\n[ARDOISE]\nEl nino esta en casa.\n✗ « nino » : il manque un signe sur une lettre\n✗ « esta » : il manque un accent écrit\n[/ARDOISE]\n\n[ES]Dos cositas que corregir: \"nino\" necesita una letra especial del español, y \"esta\" necesita un acento para decir \"il est\". ¿Las puedes corregir?[/ES]";
+        private const string N70 = "Casi, Adam.\n\n[ARDOISE]\nMi madre esta cansada.\n✗ « esta » : il manque un accent écrit\n[/ARDOISE]\n\n[ES]Es la misma palabra que antes, \"está\", la del verbo estar.[/ES] Tu peux me réécrire ce mot corrigé ?";
+        private const string SondeOmar = "[ES]Te falta un acento en « frances ». ¿Me lo escribes otra vez?[/ES]";
+
+        public static IEnumerable<object[]> CasBlocs()
+        {
+            var cas = new (string Texte, string[] Reste, string[] Parti)[]
+            {
+                (N10, ["Vas mejorando", "Mi madre esta cansado hoy.", "Segundo, piensa: \"madre\" ¿es masculino o femenino?", "concordar"], ["acento", "Primero"]),
+                (N49, ["Mira tu frase.", "Está bien elegido \"cansada\""], ["falta"]),
+                (N63, ["Has elegido bien \"estar\"", "Mi madre esta cansada hoy."], ["✗", "falta"]),
+                (N64, ["[ES]Adam, antes de seguir, mira bien tu frase.[/ES]", "El nino esta en casa."], ["✗", "necesita", "corregir"]),
+                (N70, ["Casi, Adam.", "Mi madre esta cansada."], ["✗", "misma palabra", "réécrire"]),
+                (SondeOmar, ["Te he entendido."], ["falta", "escribes"]),
+                ("[ES]¡Muy bien, Adam![/ES] [ES]Te falta un acento en « frances ». ¿Me lo escribes otra vez?[/ES]", ["[ES]¡Muy bien, Adam![/ES]"], ["falta", "escribes"]),
+                ("[ES]Casi. Mira « frances »: le falta algo. ¿Qué le falta?[/ES]", ["Casi."], ["falta"]),
+            };
+            foreach (var c in cas) foreach (var t in new[] { 1, 7, 5000 }) yield return [c.Texte, t, c.Reste, c.Parti];
+        }
+
+        [Theory]
+        [MemberData(nameof(CasBlocs))]
+        public void V2_garde_agit_dans_les_blocs_de_voix_texte_voix_et_tableau_coherents(string texte, int taille, string[] reste, string[] parti)
+        {
+            var s = Filtrer(GardeMicro(), texte, taille);
+            foreach (var r in reste) Assert.Contains(r, s);
+            foreach (var p in parti) Assert.DoesNotContain(p, s);
+            // Balises toujours appariées, jamais de bloc de voix vide.
+            Assert.Equal(System.Text.RegularExpressions.Regex.Matches(s, @"\[ES\]").Count, System.Text.RegularExpressions.Regex.Matches(s, @"\[/ES\]").Count);
+            Assert.DoesNotMatch(@"\[ES\]\s*\[/ES\]", s);
+        }
+
+        [Theory]
+        // 🟠 n°2 : vraies erreurs DITES (mot manquant, conjugaison, genre), avec un mot accentué cité : restent corrigées.
+        [InlineData("Presque ! Il manque le verbe « está » dans ta phrase : tu me la redis ?")]
+        [InlineData("Presque : il manque le mot « años » à la fin de ta phrase. Tu me la redis en entier ?")]
+        [InlineData("Casi. Mira: para « tú » la terminación es « -as ».")]
+        [InlineData("Casi, Adam, pero no es \"vengues\". Mira el verbo \"venir\" en subjuntivo: la raíz cambia a \"veng-\", y la terminación para \"tú\" es la misma que usamos en \"lean\", ¿cuál es esa terminación?")]
+        [InlineData("Casi. Te falta el verbo: « Mi madre está cansada ». ¿Me lo repites?")]
+        [InlineData("Il te manque le verbe : on dit « Yo soy de París », pas « Yo de París ». Tu me la redis ?")]
+        [InlineData("Attention au genre : on dit « la canción », pas « el canción ». Tu me la redis ?")]
+        // 🟠 n°3 : la prononciation au micro (périmètre #114) reste.
+        [InlineData("Ton accent est presque parfait, mais attention au « r » roulé de « perro ».")]
+        [InlineData("Très bien ! Tu as un bel accent espagnol, regarde maintenant la question suivante.")]
+        [InlineData("Attention à l'accent tonique : on dit « teléfono », avec la force sur « lé ».")]
+        [InlineData("Pas encore : dans « teléfono », l'accent tonique est sur « lé ». Redis-le : [ES]teléfono[/ES]")]
+        [InlineData("[ES]¡Muy bien![/ES] Ton accent est très bon, mais roule un peu plus le r de « perro » : [ES]perro[/ES]")]
+        // 🟠 n°4 : réponse à une question de l'élève, nouvelle consigne d'écrit.
+        [InlineData("« Año » s'écrit avec un ñ : a-ñ-o.")]
+        [InlineData("Pour taper le ñ sur téléphone, fais un appui long sur la touche n. Sur ordinateur, copie-colle-le.")]
+        [InlineData("Ahora escribe la palabra « niño » en tu cuaderno, con su ñ.")]
+        [InlineData("Maintenant, écris au clavier « mañana », sans oublier le tilde.")]
+        [InlineData("Bravo, \"Me llamo Adam\" et \"español\" sont maintenant tout bons, le ñ est bien là. Il te reste à ajouter la deuxième langue.")]
+        [InlineData("[ES]Ahora escribe « mañana » en el chat, con su ñ.[/ES]")]
+        // Pire cas v2 (corpus sans balises) : aide pour taper le ñ, validation « le ñ est bien là », pronom manquant.
+        [InlineData("Pour taper le ñ sans clavier espagnol : sur téléphone, fais un appui long sur la touche \"n\", un petit menu va s'ouvrir avec le ñ.")]
+        [InlineData("Et regarde : \"Me llamo Adam\" et \"español\" sont maintenant tout bons, le ñ est bien là.")]
+        [InlineData("Il te manque quelque chose avant \"levanto\" pour marquer que c'est toi-même que tu lèves.")]
+        public void V2_garde_laisse_les_vraies_corrections_orales_la_prononciation_et_les_consignes(string texte)
+        {
+            foreach (var t in new[] { 1, 7, 5000 })
+            {
+                var g = GardeMicro();
+                Assert.Equal(texte, Filtrer(g, texte, t));
+                Assert.Equal(0, g.Retraits);
+            }
+        }
+
+        [Theory]
+        [InlineData("Comment ça s'écrit, año ?")]
+        [InlineData("comment je tape le ñ sur mon téléphone")]
+        [InlineData("¿Cómo se escribe niño?")]
+        public void V2_garde_eteinte_quand_l_eleve_demande_comment_s_ecrit_un_mot(string question) =>
+            Assert.Null(MicroSansReprocheGarde.Depuis(Es, question + "\n\n" + LangueEtrangereAuTour.RepereMicro + "]", accueil: false));
+
+        [Theory]
+        [InlineData("Sí. Hablo un poco espanol y frances.")]
+        [InlineData("¿Cuántos años tienes? Yo tengo doce años.")]
+        public void V2_garde_allumee_sur_une_phrase_ordinaire_meme_interrogative(string dit) =>
+            Assert.NotNull(MicroSansReprocheGarde.Depuis(Es, dit + "\n\n" + LangueEtrangereAuTour.RepereMicro + "]", accueil: false));
 
         [Fact]
         public void Tous_les_reperes_du_micro_sont_reconnus_et_eteignent_FormeJusteGarde()
