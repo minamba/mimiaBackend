@@ -300,7 +300,7 @@ namespace SchoolWebApp.Api.Services
             return MotDeLiaison().IsMatch(Normaliser(phrase)) ? null : phrase;
         }
 
-        [GeneratedRegex(@"^(?:c est parti|voila|voici|d accord|ok|okay|allez|bon|bien|tres bien|super|parfait|bravo|on y va|a toi|vas y|go|merci|continue|on continue|ecoute|regarde|attention|suivant|je t ecoute|a toi de jouer)$")]
+        [GeneratedRegex(@"^(?:c est parti|voila|voici|d accord|ok|okay|allez|bon|bien|tres bien|super|parfait|bravo|on y va|a toi|vas y|go|merci|continue|on continue|ecoute|regarde|(?:ecoute|ecoutez|regarde|regardez) bien|attention|suivant|je t ecoute|a toi de jouer)$")]
         private static partial Regex MotDeLiaison();
 
         /// <summary>Une question fermée en « est-ce que / est-ce qu' » (normalisée : « est ce qu… »).</summary>

@@ -104,6 +104,8 @@ namespace SchoolWebApp.Tests
         [InlineData("[ARDOISE]\nQuel est le contraire de joyeux ?\n[/ARDOISE]\n\nJoyeux.")]
         // Un « = ? » DIT (hors tableau) reste une question.
         [InlineData("On calcule. Et 7 + 3 = ?")]
+        // Corpus : « Écoute bien. » annonce, ce n'est pas un mot donné.
+        [InlineData("¡Claro que sí, Test! Super, on va commencer doucement. En espagnol, pour se présenter, on utilise d'abord le verbe \"s'appeler\". Écoute bien.")]
         public void Lot10_72_contre_cas_pas_de_fait_nomme(string professeur)
         {
             var fait = CalculAuTableau.FaitSansReponse(new[] { professeur }, "oui");

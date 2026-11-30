@@ -156,6 +156,23 @@ namespace SchoolWebApp.Tests.CorpusRejeu
                 m => CalculAuTableau.FaitApresUneAttente(new[] { "Tu es prêt à continuer ?" }, m.Texte) is null ? "∅" : "FAIT");
         }
 
+        // ------------------------------------------------------------------ #72 / #77 lot 10 (garanties de sortie)
+
+        [Fact]
+        public void Garanties72Et77_instantane()
+        {
+            // Le mot nommé quand l'élève répond « oui » à ce message du prof (le garde OuiSansReponseGarde n'agit que là).
+            Ecrire("CalculAuTableau.MotDonneDuFait.oui-au-prof", Profs.Value,
+                m => CalculAuTableau.MotDonneDuFait(CalculAuTableau.FaitApresUneAttente(new[] { m.Texte }, "oui"))?.Mot);
+            // Pire cas : le filtre de proximité allumé sur TOUS les messages du prof (en prod : maths seulement).
+            Ecrire("ProcheDe.Corriger.prof", Profs.Value, m =>
+            {
+                var f = new ProcheDe.Filtre("");
+                return Reecrit(m.Texte, f.Passer(m.Texte) + f.Terminer());
+            });
+            Ecrire("ProcheDe.Fait.eleve", Eleves.Value, m => ProcheDe.Fait(m.Texte));
+        }
+
         // ------------------------------------------------------------------ LectureDesNombres
 
         [Fact]

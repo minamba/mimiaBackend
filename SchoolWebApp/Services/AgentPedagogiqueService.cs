@@ -236,10 +236,12 @@ namespace SchoolWebApp.Api.Services
                 : null;
 
             // KO retest #72 lot 10 : « oui » au mot donné n'est jamais validé, garanti par le code (voir OuiSansReponseGarde).
-            // Seulement quand le fait nommé est parti dans les consignes de ce tour.
+            // Seulement quand le fait nommé est parti dans les consignes de ce tour ET que le jeu des contraires est en cours
+            // (corpus : ailleurs, le « mot donné » peut être un mot à répéter au micro ; là, le fait seul reste).
             var garde = CalculAuTableau.MotDonneDuFait(messageEleve) is { } motDonne
-                ? new OuiSansReponseGarde(motDonne.Cite, motDonne.Mot, OuiSansReponseGarde.JeuDesContraires(
-                    historique.Where(m => m.Role == "assistant").TakeLast(3).Select(m => (string?)m.Contenu)))
+                && OuiSansReponseGarde.JeuDesContraires(
+                    historique.Where(m => m.Role == "assistant").TakeLast(3).Select(m => (string?)m.Contenu))
+                ? new OuiSansReponseGarde(motDonne.Cite, motDonne.Mot, contraires: true)
                 : null;
 
             await foreach (var evenement in _client.Messages.CreateStreaming(parameters, cancellationToken: ct))
