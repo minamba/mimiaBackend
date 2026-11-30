@@ -121,7 +121,17 @@ namespace SchoolWebApp.Api.Services
         public static string Rappel(
             Eleve eleve, bool dicteeEnVue, IEnumerable<DomainMessage> historique, string messageEleve)
         {
-            if (!dicteeEnVue || !AuChoix(eleve)) return string.Empty;
+            if (!dicteeEnVue) return string.Empty;
+
+            // Il remet la dictée à plus tard (« On verra la dictée après. Écris-moi une phrase… ») : aucune
+            // consigne de dictée ce tour-ci, mais un fait qui dit de ne pas en lancer (#108). Le choix cliqué sur la
+            // carte (fait de l'écran) l'emporte : c'est une réponse à la question, pas un refus.
+            if (RemetLaDictee(messageEleve)
+                && !messageEleve.Contains(FaitMots, StringComparison.Ordinal)
+                && !messageEleve.Contains(FaitPhrases, StringComparison.Ordinal))
+                return PasDeDicteeMaintenant;
+
+            if (!AuChoix(eleve)) return string.Empty;
 
             // Le choix fait DEPUIS la dernière dictée du professeur : s'il existe,
             // le prochain message est la dictée ; sinon, c'est la question.
@@ -163,7 +173,11 @@ namespace SchoolWebApp.Api.Services
             return "\n\n[DICTÉE — MOTS OU PHRASES : toute NOUVELLE dictée commence par la question « Tu "
                 + "veux une dictée de mots ou une dictée de phrases ? » avec " + Balise + ", dans un "
                 + "message SANS bloc de dictée et sans aucun mot de la dictée. Elle part au message "
-                + "suivant, selon son choix." + enCours + "]";
+                + "suivant, selon son choix." + enCours
+                // #108 cas 2 : « Après, les mots contraires » est devenu « une dictée de mots contraires ». Une
+                // nouvelle dictée ne part que s'il en demande une ; un autre exercice demandé n'en est pas une.
+                + " Seulement s'il DEMANDE une dictée : un autre exercice demandé (recopier une phrase du tableau, "
+                + "mots contraires à l'oral, questions…) n'est PAS une dictée, fais-le tel quel.]";
         }
 
         private static string? LireChoix(string? contenu)
@@ -180,10 +194,15 @@ namespace SchoolWebApp.Api.Services
             // dans un « mot » dit en passant.
             // « Dicte-moi 3 mots », « une dictée de 5 mots » : un nombre de mots demandé, c'est une dictée de mots
             // (retour d'Omar sur #58). Hors des faits entre crochets, et seulement s'il parle de dicter.
-            var sansFaits = FaitsEntreCrochets().Replace(contenu, " ");
-            var mots = DicteeDeMots().IsMatch(contenu)
+            // SES MOTS À LUI, PAS LES FAITS DU CODE — signalement #108 (Adam, CE1, 30/11/2026) : « On verra la dictée
+            // après. Écris-moi une petite phrase au tableau » recevait la liste de ses dictées archivées (titres comme
+            // « Dictée de mots »), et ce titre se lisait comme son choix → « DICTÉE DE MOTS CHOISIE : ton message est la
+            // dictée » → dictée lancée. Les faits entre crochets sont retirés, y compris ceux qui contiennent d'autres
+            // crochets ([DICTEE_AU_TABLEAU] dans la liste). Les faits de l'écran (FaitMots / FaitPhrases) sont lus plus haut.
+            var sansFaits = SansFaits(contenu);
+            var mots = DicteeDeMots().IsMatch(sansFaits)
                 || (DemandeDeDicter().IsMatch(sansFaits) && NombreDeMots().IsMatch(sansFaits));
-            var phrases = DicteeDePhrases().IsMatch(contenu);
+            var phrases = DicteeDePhrases().IsMatch(sansFaits);
             if (mots != phrases) return mots ? "MOTS" : "PHRASES";
 
             return null;
@@ -210,6 +229,49 @@ namespace SchoolWebApp.Api.Services
             @"(?<![\w-])(?<n>\d{1,2}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt)\s+(?:(?:petits|nouveaux|autres|vrais)\s+)?mots\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
         private static partial System.Text.RegularExpressions.Regex NombreDeMots();
+
+        /// <summary>
+        /// Le texte sans aucun fait entre crochets, crochets imbriqués compris : « [Ses dictées archivées … écris
+        /// [DICTEE_AU_TABLEAU]n°[/DICTEE_AU_TABLEAU] : … « Dictée de mots » …] » disparaît en entier (la regex simple
+        /// s'arrêtait au premier « ] » et laissait les titres). Un crochet fermant orphelin est gardé tel quel.
+        /// </summary>
+        internal static string SansFaits(string? contenu)
+        {
+            if (string.IsNullOrEmpty(contenu)) return string.Empty;
+            var sb = new System.Text.StringBuilder(contenu.Length);
+            var profondeur = 0;
+            foreach (var c in contenu)
+            {
+                if (c == '[') { profondeur++; continue; }
+                if (c == ']' && profondeur > 0)
+                {
+                    if (--profondeur == 0) sb.Append(' ');
+                    continue;
+                }
+                if (profondeur == 0) sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// « On verra la dictée après », « la dictée plus tard », « pas de dictée », « pas une dictée » : il remet la
+        /// dictée à plus tard ou n'en veut pas (signalement #108). Lu sur SES mots seulement (faits retirés).
+        /// </summary>
+        [System.Text.RegularExpressions.GeneratedRegex(
+            @"\b(?:pas|plus)\s+(?:de|d'|une|la|cette)\s*dict[ée]e"
+            + @"|dict[ée]e\s+(?:apr[èe]s|plus\s+tard|tout\s+[àa]\s+l'heure|demain|une\s+autre\s+fois)"
+            + @"|\bon\s+verra\s+(?:la|pour\s+la)\s+dict[ée]e",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+        private static partial System.Text.RegularExpressions.Regex DicteeRemise();
+
+        /// <summary>Il remet la dictée à plus tard ou la refuse, dans ses propres mots de ce tour.</summary>
+        internal static bool RemetLaDictee(string? messageEleve) =>
+            DicteeRemise().IsMatch(SansFaits(messageEleve));
+
+        private const string PasDeDicteeMaintenant =
+            "\n\n[PAS DE DICTÉE MAINTENANT : dans ce message, il remet la dictée à plus tard ou n'en veut pas. Ne "
+            + "lance AUCUNE dictée (ni bloc [DICTEE], ni question « cahier ou clavier », ni " + Balise + ") : fais "
+            + "l'exercice qu'il demande.]";
 
         /// <summary>Les faits écrits par l'écran ou le code (« [DICTÉE DE MOTS : … un. deux. trois. …] »).</summary>
         [System.Text.RegularExpressions.GeneratedRegex(@"\[[^\]]*\]")]
