@@ -103,6 +103,14 @@ namespace SchoolWebApp.Domain.Repositories
         Task<DicteeEleve?> ConstaterCorrectionAsync(
             int conversationId, int eleveId, CancellationToken ct = default);
 
+        /// <summary>
+        /// #117 : une dictée EN ATTENTE, reprise par son numéro, dont toutes les erreurs viennent d'être réécrites
+        /// justes — elle passe « corrigée », et sa remarque (« il reste à revoir… ») est remplacée. Rien si elle
+        /// n'est pas à cet élève ou plus en attente. Renvoie la dictée mise à jour, ou null.
+        /// </summary>
+        Task<DicteeEleve?> MarquerRepriseCorrigeeAsync(
+            int dicteeId, int eleveId, CancellationToken ct = default);
+
         /// <summary>Les dictées d'un élève dans une matière, la plus récente d'abord.</summary>
         /// <summary>
         /// Le texte VRAIMENT dicté pendant la dictée en cours, relu dans les

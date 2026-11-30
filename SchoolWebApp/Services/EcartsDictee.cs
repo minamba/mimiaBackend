@@ -433,6 +433,22 @@ namespace SchoolWebApp.Api.Services
             return ecarts.Where(e => corriges.Contains(e.Numero)).ToList();
         }
 
+        /// <summary>
+        /// #117 (Adam, CE1, 30/11/2026) : TOUTES les erreurs numérotées de la dictée sont réécrites justes dans le fil —
+        /// même lecture que le rappel d'accueil (<see cref="DejaCorrigesDansLeFil"/>), donc la dictée ne doit plus être
+        /// reprise. Faux sans écart numéroté, ou si un écart n'est pas réécrit (un mot en trop, sans mot dicté, ne se
+        /// réécrit pas : il ne compte pas).
+        /// </summary>
+        public static bool ToutCorrigeDansLeFil(
+            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil)
+        {
+            var aReecrire = Calculer(dicte, copie)?.Where(e => e.Dicte.Length > 0).Select(e => e.Numero).ToList();
+            if (aReecrire is null || aReecrire.Count == 0 || fil is null) return false;
+
+            var corriges = DejaCorrigesDansLeFil(dicte, copie, fil).Select(e => e.Numero).ToHashSet();
+            return aReecrire.All(corriges.Contains);
+        }
+
         private static bool CiteLeNumero(string prof, int numero) =>
             Regex.IsMatch(prof, $@"(n°|n\s*°|numéro|numero|erreur)\s*{numero}(?!\d)", RegexOptions.IgnoreCase);
 
