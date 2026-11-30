@@ -29,7 +29,8 @@ namespace SchoolWebApp.Api.Services
             + "accords, majuscule en début de phrase, point final —, pas seulement la faute que tu venais de pointer. "
             + "Dis d'abord ce qu'il a bien corrigé. S'il reste une faute, tu lui montres OÙ chercher (le mot, ou le genre "
             + "de faute) et il corrige lui-même : une faute à la fois. N'écris JAMAIS la version corrigée de son texte, ni "
-            + "dans ta phrase ni au tableau. « C'est tout juste » seulement s'il ne reste plus AUCUNE faute.]";
+            + "dans ta phrase ni au tableau. « C'est tout juste » seulement s'il ne reste plus AUCUNE faute. "
+            + RelireAvantDeParler + "]";
 
         /// <summary>Moins de mots, c'est une réponse, pas un texte : <see cref="ReponseCourte"/> s'en occupe.</summary>
         private const int MotsMin = 6;
@@ -86,7 +87,20 @@ namespace SchoolWebApp.Api.Services
             + "ENTIER, mot par mot — orthographe, accents, accords, majuscule en début de phrase, point final. N'écris JAMAIS "
             + "la version corrigée de son texte, ni dans ta phrase ni au tableau. S'il reste une faute, tu lui montres OÙ "
             + "chercher (le mot, ou le genre de faute) et il corrige lui-même : une faute à la fois. Ni « bien écrit » ni "
-            + "« plus de faute » tant qu'il en reste une.]";
+            + "« plus de faute » tant qu'il en reste une. " + RelireAvantDeParler + "]";
+
+        /// <summary>
+        /// #89 KO lot 7 (Adam, 30/11/2026, CE1) : avec les rappels, Adrien ne relevait encore que la majuscule et le point,
+        /// puis recopiait le texte propre avec « tout est juste ». Il voyait les fautes (sa version les corrigeait) mais ne
+        /// les listait jamais. Il les écrit d'abord dans un bloc que le code retire (<see cref="RelectureCachee"/>).
+        /// ~60 jetons de plus en sortie, sur ces tours seulement.
+        /// </summary>
+        public const string RelireAvantDeParler =
+            "AVANT de lui parler, commence ta réponse par " + RelectureCachee.Ouverture + " … " + RelectureCachee.Fermeture
+            + " (l'enfant ne le verra pas) : chaque faute qui reste dans son texte, une par ligne, au mot près (« mot écrit "
+            + "→ ce qui ne va pas » : orthographe, accents, terminaison des verbes, accords, majuscule de CHAQUE phrase, "
+            + "point final), ou « aucune ». S'il y a au moins une ligne : ni « tout est juste » ni « bien écrit », et tu ne "
+            + "lui montres que la première.";
 
         /// <summary>Combien de ses messages (celui du tour compris) on remonte pour retrouver sa demande.</summary>
         public const int MessagesDeLaDemande = 4;
@@ -140,6 +154,74 @@ namespace SchoolWebApp.Api.Services
         public static bool TexteACorriger(string? messageEleve, IReadOnlyList<string?> precedentsDeLEleve,
             bool exercicesTypeEnJeu, bool copieDejaJugee)
             => !exercicesTypeEnJeu && !copieDejaJugee && TexteACorriger(messageEleve, precedentsDeLEleve);
+
+        // ------------------------------------------------------------------ #89 KO lot 7 : le MOT réécrit seul
+
+        /// <summary>
+        /// #89 KO au retest du lot 7 : « aprés il va dormire dans son panié » → « comment on écrit « dormir » ? » → l'élève
+        /// répond « dormir » (juste) → « Ah, « dormir » se dit avec un « ir » à la fin… pas un « e » ! Tu peux me réécrire
+        /// ta phrase avec « dormir » bien écrit ? ». Le mot réécrit seul (moins de 6 mots) ne recevait que le rappel de
+        /// réponse courte, et « aprés », « panié » n'étaient jamais repris.
+        /// </summary>
+        public const string RappelMotRecorrige =
+            "[IL RÉÉCRIT UN MOT DE SON TEXTE : compare-le lettre par lettre à la bonne orthographe. S'il est juste, dis-lui "
+            + "clairement que c'est juste — ne lui reproche pas une faute qu'il vient de corriger ; sinon, montre-lui la "
+            + "lettre à revoir. Puis reviens à son texte, sans en écrire la version corrigée. " + RelireAvantDeParler + "]";
+
+        /// <summary>Jusqu'où on remonte (ses messages d'avant) pour retrouver sa demande quand il réécrit un mot.</summary>
+        public const int MessagesDeLaDemandePourUnMot = 6;
+
+        private static readonly HashSet<string> PasUnMotDuTexte = new(StringComparer.Ordinal)
+        {
+            "oui", "non", "ok", "okay", "merci", "accord", "sais", "pas", "je", "bon", "voila", "fini", "termine",
+        };
+
+        /// <summary>
+        /// Il a demandé qu'on l'aide à corriger ce qu'il écrit (dans ses <see cref="MessagesDeLaDemandePourUnMot"/> messages
+        /// d'avant), son dernier message était un texte (6 mots ou plus), et il répond par moins de 6 mots, sans « ? », dont
+        /// un mot ressemble à un mot de ce texte (2 lettres d'écart au plus, accents ignorés) : « dormir » pour « dormire ».
+        /// « oui », « d'accord », « je sais pas » ne comptent pas.
+        /// </summary>
+        public static bool MotRecorrige(string? messageEleve, IReadOnlyList<string?> precedentsDeLEleve)
+        {
+            if (string.IsNullOrWhiteSpace(messageEleve) || precedentsDeLEleve.Count == 0) return false;
+            var dit = FaitEntreCrochets().Replace(messageEleve, " ").Trim();
+            if (dit.Length == 0 || dit.Contains('?')) return false;
+            var mots = Mot().Matches(dit).Select(m => SansAccent(m.Value.ToLowerInvariant())).ToList();
+            if (mots.Count == 0 || mots.Count >= MotsMin) return false;
+
+            var texte = Mots(precedentsDeLEleve[^1], refuserQuestion: false);
+            if (texte is null) return false;
+            if (!precedentsDeLEleve.TakeLast(MessagesDeLaDemandePourUnMot).Any(DemandeLaCorrection)) return false;
+
+            return mots.Any(m => m.Length >= 3 && !PasUnMotDuTexte.Contains(m)
+                && texte.Any(t => t.Length >= 3 && Ecart(m, t) <= 2));
+        }
+
+        /// <summary>Même cession que <see cref="Concerne(string?, string?, bool, bool)"/> (#90, #88).</summary>
+        public static bool MotRecorrige(string? messageEleve, IReadOnlyList<string?> precedentsDeLEleve,
+            bool exercicesTypeEnJeu, bool copieDejaJugee)
+            => !exercicesTypeEnJeu && !copieDejaJugee && MotRecorrige(messageEleve, precedentsDeLEleve);
+
+        private static int Ecart(string a, string b)
+        {
+            if (Math.Abs(a.Length - b.Length) > 2) return 3;
+            var d = new int[b.Length + 1];
+            for (var j = 0; j <= b.Length; j++) d[j] = j;
+            for (var i = 1; i <= a.Length; i++)
+            {
+                var diag = d[0];
+                d[0] = i;
+                for (var j = 1; j <= b.Length; j++)
+                {
+                    var haut = d[j];
+                    d[j] = Math.Min(Math.Min(d[j] + 1, d[j - 1] + 1), diag + (a[i - 1] == b[j - 1] ? 0 : 1));
+                    diag = haut;
+                }
+            }
+
+            return d[b.Length];
+        }
 
         private static List<string>? Mots(string? message, bool refuserQuestion)
         {

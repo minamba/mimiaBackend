@@ -41,6 +41,8 @@ namespace SchoolWebApp.Api.Services
 
         public static string Retirer(string? texte, out int retires)
         {
+            // #89 KO lot 7 : le bloc [RELECTURE]…[/RELECTURE] part aussi, aux mêmes quatre passages — voir RelectureCachee.
+            texte = RelectureCachee.Retirer(texte);
             // #106 : les balises [TYPE_…] inventées partent aussi, aux mêmes quatre passages — voir BalisesInventees.
             texte = BalisesInventees.Retirer(texte);
 
@@ -163,6 +165,7 @@ namespace SchoolWebApp.Api.Services
         {
             private readonly StringBuilder _retenu = new();
             private readonly BalisesInventees.Filtre _balises = new();
+            private readonly RelectureCachee.Filtre _relecture = new();
             private string _blancsAvant = string.Empty;
             private string _blancs = string.Empty;
             private int _profondeur;
@@ -173,7 +176,8 @@ namespace SchoolWebApp.Api.Services
             public int Retires { get; private set; }
 
             // #106 : d'abord les balises [TYPE_…] inventées — voir BalisesInventees.
-            public string Passer(string? fragment) => PasserSansBalises(_balises.Passer(fragment));
+            // #89 KO lot 7 : avant elles, le bloc de relecture — voir RelectureCachee.
+            public string Passer(string? fragment) => PasserSansBalises(_balises.Passer(_relecture.Passer(fragment)));
 
             private string PasserSansBalises(string? fragment)
             {
@@ -212,7 +216,8 @@ namespace SchoolWebApp.Api.Services
             public string Terminer()
             {
                 // Ce que le filtre des balises retenait encore passe d'abord par celui des apartés.
-                var sortie = new StringBuilder(PasserSansBalises(_balises.Terminer()));
+                var sortie = new StringBuilder(PasserSansBalises(_balises.Passer(_relecture.Terminer())));
+                sortie.Append(PasserSansBalises(_balises.Terminer()));
 
                 if (_profondeur > 0)
                 {

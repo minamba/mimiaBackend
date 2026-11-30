@@ -4497,6 +4497,17 @@ namespace SchoolWebApp.Api.Builders.impl
             {
                 declencheur += "\n\n" + NouvelleVersionDuTexte.RappelTexteACorriger;
             }
+            // #89 KO lot 7 : il RÉÉCRIT UN MOT de son texte à corriger (« dormir » pour « dormire ») — voir
+            // NouvelleVersionDuTexte.MotRecorrige. Mêmes exclusions et même cession ; court-circuite ReponseCourte.
+            else if (!controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres
+                && !change && !correctionDictee.Ouverte
+                && NouvelleVersionDuTexte.MotRecorrige(contenu,
+                    historique.Where(m => m.Role == "user").TakeLast(NouvelleVersionDuTexte.MessagesDeLaDemandePourUnMot)
+                        .Select(m => (string?)m.Contenu).ToList(),
+                    exercicesTypeEnJeu, copieDejaJugee: longueurApresCopie is not null))
+            {
+                declencheur += "\n\n" + NouvelleVersionDuTexte.RappelMotRecorrige;
+            }
             else if (!controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres && !change
                 && !ReponseChiffree.Contient(contenu))
             {
