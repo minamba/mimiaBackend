@@ -1,0 +1,192 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SchoolWebApp.Api.Services
+{
+    /// <summary>
+    /// #118 (audit espagnol 2, D8) : GARANTIE PAR LE CODE, quel que soit le modèle. Quand le message TAPÉ de l'élève contient
+    /// des fautes sûres (<see cref="LangueEtrangereAuTour.FautesTapees"/>), aucune phrase de la réponse ne s'OUVRE sur un
+    /// compliment global (« ¡Muy bien! », « Muy bien contado, … », « ¡Bien! », « Bravo », « Perfecto », « Très bien »…).
+    /// Retest d'Adam (lot 15) : 2 ✗ au tableau, puis « [ES]Muy bien contado, me gusta tu fin de semana. Pero hay dos
+    /// palabras… » : le fait « pas de Oui » (<see cref="LangueEtrangereAuTour.PasDeOuiSurUneFaute"/>) était parti, le modèle
+    /// a validé quand même.
+    /// <para>
+    /// Décision du coordinateur : seule l'OUVERTURE est retirée ; le compliment ciblé sur le sens qui suit reste
+    /// (« Muy bien contado, me gusta tu fin de semana. » → « Me gusta tu fin de semana. »). Une exclamation qui n'est qu'un
+    /// compliment (« ¡Muy bien, Léa! ») part entière ; un bloc de voix vidé ([ES][/ES]) est retiré. [ARDOISE], [FICHE],
+    /// [RAPPORT] et [DICTEE] sont intacts. « Muy bien » au milieu d'une phrase, dans une question (« ¿Muy bien? ») ou suivi
+    /// d'autre chose qu'une ponctuation (« Bien que… », « Muy bien que preguntes ») n'est pas touché.
+    /// </para>
+    /// Activée seulement hors accueil, pour un message tapé (pas au micro) où le code voit des fautes d'espagnol.
+    /// </summary>
+    public sealed partial class OuvertureSansComplimentGarde
+    {
+        private readonly StringBuilder _attente = new();
+        private string _report = string.Empty;
+        private string? _blocOuvert;
+
+        private OuvertureSansComplimentGarde() { }
+
+        /// <summary>Ouvertures retirées par le code dans ce flux.</summary>
+        public int Retraits { get; private set; }
+
+        /// <summary>La garde du tour, ou null : accueil, message venu du micro, ou aucune faute tapée vue par le code.</summary>
+        public static OuvertureSansComplimentGarde? Depuis(string? agentSlug, string? messageEnvoye, bool accueil)
+        {
+            if (accueil || string.IsNullOrWhiteSpace(messageEnvoye)) return null;
+            // Seul le texte TAPÉ compte, pas les faits ajoutés par le code (« \n\n[ÉCRIT DE L'ÉLÈVE…] »).
+            var tape = messageEnvoye;
+            var repere = tape.IndexOf("\n\n[", StringComparison.Ordinal);
+            if (repere >= 0) tape = tape[..repere];
+            return LangueEtrangereAuTour.FautesTapees(agentSlug, tape, LangueEtrangereAuTour.MessageVenuDuMicro(messageEnvoye))
+                ? new OuvertureSansComplimentGarde() : null;
+        }
+
+        public string Passer(string? fragment)
+        {
+            if (string.IsNullOrEmpty(fragment)) return string.Empty;
+            _attente.Append(fragment);
+            var texte = _attente.ToString();
+            // Retenue jusqu'à une fin de phrase (ou un bloc fermé) : une ouverture se juge sur le début de phrase entier.
+            var sur = FormeJusteGarde.PointSur(texte);
+            if (sur <= 0) return string.Empty;
+            _attente.Remove(0, sur);
+            return Rendre(texte[..sur], false);
+        }
+
+        public string Terminer()
+        {
+            var reste = _attente.ToString();
+            _attente.Clear();
+            return Rendre(reste, true);
+        }
+
+        private static readonly string[] Blocs = ["ARDOISE", "FICHE", "RAPPORT", "DICTEE"];
+
+        private string Rendre(string morceau, bool dernier)
+        {
+            // Le bloc de voix retenu au morceau d'avant (déjà rendu) se recolle DEVANT la sortie, pas devant le texte à juger.
+            var sortie = new StringBuilder(_report);
+            _report = string.Empty;
+            var i = 0;
+            while (i < morceau.Length)
+            {
+                if (_blocOuvert is not null)
+                {
+                    var c = morceau.IndexOf($"[/{_blocOuvert}]", i, StringComparison.OrdinalIgnoreCase);
+                    var fin = c < 0 ? morceau.Length : c + _blocOuvert.Length + 3;
+                    sortie.Append(morceau, i, fin - i);
+                    if (c >= 0) _blocOuvert = null;
+                    i = fin;
+                    continue;
+                }
+                var (o, nom) = ProchainBloc(morceau, i);
+                if (o < 0) { sortie.Append(Neutraliser(morceau[i..])); break; }
+                sortie.Append(Neutraliser(morceau[i..o]));
+                if (_espaceAvantLaSuite == true) sortie.Append(' ');
+                _espaceAvantLaSuite = null;
+                _dernier = ']';
+                sortie.Append(morceau, o, nom!.Length + 2);
+                _blocOuvert = nom;
+                i = o + nom.Length + 2;
+            }
+            var rendu = BlocDeVoixVide().Replace(sortie.ToString(), "");
+            // Un bloc de voix ouvert dont tout le texte vient d'être retiré : on attend la suite (sinon « [ES] » orphelin).
+            if (!dernier && Retraits > 0 && BaliseOuverteEnFin().Match(rendu) is { Success: true } m)
+            {
+                _report = rendu[m.Index..];
+                rendu = rendu[..m.Index];
+            }
+            return rendu;
+        }
+
+        private static (int Indice, string? Nom) ProchainBloc(string texte, int depuis)
+        {
+            var meilleur = (-1, (string?)null);
+            foreach (var nom in Blocs)
+            {
+                var o = texte.IndexOf($"[{nom}]", depuis, StringComparison.OrdinalIgnoreCase);
+                if (o >= 0 && (meilleur.Item1 < 0 || o < meilleur.Item1)) meilleur = (o, nom);
+            }
+            return meilleur;
+        }
+
+        /// <summary>Retire les ouvertures de compliment d'un texte hors blocs (plusieurs à la suite : « ¡Muy bien! ¡Bravo! »).</summary>
+        internal string Neutraliser(string texte)
+        {
+            if (texte.Length == 0) return texte;
+            for (var passe = 0; passe < 3; passe++)
+            {
+                var avant = texte;
+                texte = Ouverture().Replace(texte, m =>
+                {
+                    Retraits++;
+                    var finDePhrase = m.Groups["fin"].Value.Trim() is var f && (f.StartsWith('!') || f == ".");
+                    // Exclamation qui n'est qu'un compliment : elle part entière (marque \u0002, espaces réglés par Espaces).
+                    // Sinon, la suite de la phrase reste, avec son « ¡ » d'ouverture et une majuscule (voir Majuscule).
+                    return finDePhrase ? "\u0002" : m.Groups["ex"].Success ? "¡\u0001" : "\u0001";
+                });
+                texte = Majuscule(texte);
+                if (texte == avant) break;
+            }
+            return Espaces(texte);
+        }
+
+        // Espaces autour d'une exclamation retirée, d'un morceau du flux à l'autre : rien après une balise, une fin de ligne
+        // ou le début ; une seule espace entre deux phrases gardées.
+        private char _dernier = '\n';
+        private bool? _espaceAvantLaSuite;
+
+        private string Espaces(string texte)
+        {
+            if (_espaceAvantLaSuite is { } espace && texte.Length > 0)
+            {
+                texte = texte.TrimStart(' ', '\t');
+                if (texte.Length == 0) return texte;
+                if (espace && texte[0] is not '[' and not '\n' and not '\u0002') texte = " " + texte;
+                _espaceAvantLaSuite = null;
+            }
+            texte = RetraitEtEspaces().Replace(texte, m =>
+            {
+                var gauche = m.Index == 0 ? _dernier : texte[m.Index - 1];
+                var colle = gauche is ']' or '\n' or ' ' or '\t';
+                if (m.Index + m.Length == texte.Length) { _espaceAvantLaSuite = !colle; return ""; }
+                var droite = texte[m.Index + m.Length];
+                return colle || droite is '[' or '\n' ? "" : " ";
+            });
+            if (texte.Length > 0) _dernier = texte[^1];
+            return texte;
+        }
+
+        [GeneratedRegex("[ \t]*\u0002[ \t\u0002]*")]
+        private static partial Regex RetraitEtEspaces();
+
+        /// <summary>La première lettre après la marque \u0001 passe en majuscule ; la marque disparaît.</summary>
+        private static string Majuscule(string texte)
+        {
+            var k = texte.IndexOf('\u0001');
+            while (k >= 0)
+            {
+                texte = texte.Remove(k, 1);
+                var j = k;
+                while (j < texte.Length && char.IsWhiteSpace(texte[j])) j++;
+                if (j < texte.Length && char.IsLetter(texte[j]))
+                    texte = texte[..j] + char.ToUpperInvariant(texte[j]) + texte[(j + 1)..];
+                k = texte.IndexOf('\u0001');
+            }
+            return texte;
+        }
+
+        // Début de phrase : début du texte, après . ! ? … : une fin de ligne, une balise ou un guillemet fermant. Le compliment,
+        // un participe éventuel (« Muy bien contado »), un prénom éventuel (« ¡Muy bien, Léa! »), puis OBLIGATOIREMENT une
+        // ponctuation (! . , : —) : « Bien que… », « Muy bien que preguntes », « ¿Muy bien? » ne sont pas des ouvertures.
+        [GeneratedRegex(@"(?<=(?:^|[.!?…:\n\]»])[ \t]*)(?<ex>¡[ \t]*)?(?:muy\s+bien|bien\s+hecho|qu[eé]\s+bien|buen\s+trabajo|tr[eè]s\s+bien|bien\s+jou[eé]|bon\s+travail|bravo|bien|perfect[oa]|parfait|excelente|excellent|genial|g[eé]nial|estupend[oa]|fenomenal|fant[aá]stic[oa]|fantastique|super)(?:\s+(?:contado|dicho|escrito|hecho|pensado|visto|intentado|trabajado|redactado|explicado|jou[eé]|[eé]crit|racont[eé]))?(?:[ \t]*,[ \t]*(?-i:\p{Lu})[\p{L}-]*)?(?<fin>[ \t]*(?:!+|\.(?!\.)|,|:|—|–)[ \t]*)", RegexOptions.IgnoreCase)]
+        private static partial Regex Ouverture();
+
+        [GeneratedRegex(@"\[(?<t>[A-Za-z]{2}|VOIX|voix)\][ \t]*\[/\k<t>\][ \t]*")]
+        private static partial Regex BlocDeVoixVide();
+
+        [GeneratedRegex(@"\[(?:[A-Za-z]{2}|VOIX|voix)\][ \t]*$")]
+        private static partial Regex BaliseOuverteEnFin();
+    }
+}

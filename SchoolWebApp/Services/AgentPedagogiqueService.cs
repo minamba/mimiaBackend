@@ -231,6 +231,12 @@ namespace SchoolWebApp.Api.Services
             // déclarée fausse pour un mot facultatif (« on dit « hablo un poco de español » ») — voir AutrePhraseJusteGarde.
             var phraseJuste = AutrePhraseJusteGarde.Depuis(messageEleve);
 
+            // #118 (D8) : GARANTIE PAR LE CODE — fautes tapées vues par le code → aucune phrase ne s'ouvre sur un compliment
+            // global (« Muy bien contado, … », « ¡Bien! », « Bravo »). Voir OuvertureSansComplimentGarde.
+            var sansCompliment = tache == TypeTache.Dialogue
+                ? OuvertureSansComplimentGarde.Depuis(conversation.AgentSlug, messageEleve, accueil != TypeAccueil.Aucun)
+                : null;
+
             // #95 KO lot 11 (5e réouverture) : GARANTIE PAR LE CODE — aucune forme juste d'un mot ✗ que l'élève n'a pas encore
             // corrigé ne sort (texte, tableau, voix, accueil compris), quel que soit le modèle. Voir FormeJusteGarde.
             var formeJuste = tache == TypeTache.Dialogue
@@ -285,6 +291,7 @@ namespace SchoolWebApp.Api.Services
                 {
                     var redresse = droite.Passer(bloc.Text);
                     if (phraseJuste is not null) redresse = phraseJuste.Passer(redresse);
+                    if (sansCompliment is not null) redresse = sansCompliment.Passer(redresse);
                     if (formeJuste is not null) redresse = formeJuste.Passer(redresse);
                     if (microSansReproche is not null) redresse = microSansReproche.Passer(redresse);
                     if (proche is not null) redresse = proche.Passer(redresse);
@@ -308,6 +315,13 @@ namespace SchoolWebApp.Api.Services
                 if (phraseJuste.Corrigees > 0)
                     _logger.LogInformation("Faute inventee sur une phrase juste remplacee par le code ({Nombre}) (conversation {ConversationId}).",
                         phraseJuste.Corrigees, conversation.Id);
+            }
+            if (sansCompliment is not null)
+            {
+                finDuTableau = sansCompliment.Passer(finDuTableau) + sansCompliment.Terminer();
+                if (sansCompliment.Retraits > 0)
+                    _logger.LogInformation("Compliment d'ouverture sur une phrase fautive retire par le code ({Nombre}) (conversation {ConversationId}).",
+                        sansCompliment.Retraits, conversation.Id);
             }
             if (formeJuste is not null)
             {
