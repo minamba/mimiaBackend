@@ -53,8 +53,8 @@ namespace SchoolWebApp.Api.Services
             // sans leur accent (« medico » n'existe que comme verbe rare, « yo medico » : même choix que numero / ultimo).
             ["pelicula"] = "película", ["peliculas"] = "películas", ["medico"] = "médico", ["medicos"] = "médicos",
             ["sabados"] = "sábados", ["matematicas"] = "matemáticas", ["informatica"] = "informática",
-            ["lampara"] = "lámpara", ["boligrafo"] = "bolígrafo", ["simpatico"] = "simpático", ["simpatica"] = "simpática",
-            ["rapida"] = "rápida", ["examenes"] = "exámenes", ["jovenes"] = "jóvenes", ["musicas"] = "músicas",
+            // Pas « simpatico » : un mot vu ici n'est plus relu par l'accord (#104, « mi abuela es simpatico » → accord).
+            ["lampara"] = "lámpara", ["boligrafo"] = "bolígrafo", ["rapida"] = "rápida", ["examenes"] = "exámenes", ["jovenes"] = "jóvenes", ["musicas"] = "músicas",
             ["dias"] = "días", ["tio"] = "tío", ["tia"] = "tía",
             ["yamo"] = "llamo", ["yama"] = "llama", ["yamas"] = "llamas",
             // #94 : les autres personnes d'estar sans accent ne sont jamais des mots (≠ esta/estas, voir EstarSansAccent).

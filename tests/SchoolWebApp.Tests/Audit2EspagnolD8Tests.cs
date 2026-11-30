@@ -101,8 +101,6 @@ namespace SchoolWebApp.Tests
         [InlineData("informatica", "informática")]
         [InlineData("lampara", "lámpara")]
         [InlineData("boligrafo", "bolígrafo")]
-        [InlineData("simpatico", "simpático")]
-        [InlineData("simpatica", "simpática")]
         [InlineData("rapida", "rápida")]
         [InlineData("examenes", "exámenes")]
         [InlineData("jovenes", "jóvenes")]
@@ -139,7 +137,15 @@ namespace SchoolWebApp.Tests
         public void Aucun_faux_positif(string message) =>
             Assert.DoesNotContain(LangueEtrangereAuTour.FautesEspagnol(message),
                 f => new[] { "pelicula", "peliculas", "medico", "medicos", "sabados", "matematicas", "informatica", "lampara",
-                    "boligrafo", "simpatico", "simpatica", "rapida", "examenes", "jovenes", "musicas" }
+                    "boligrafo", "rapida", "examenes", "jovenes", "musicas" }
                     .Contains(f.Tape, StringComparer.OrdinalIgnoreCase));
+
+        [Fact]
+        public void Accord_104_inchange_simpatico_reste_une_faute_d_accord()
+        {
+            // « simpatico » n'est pas ajouté au lexique d'accents : il masquerait la faute d'accord de #104.
+            Assert.Contains(LangueEtrangereAuTour.FautesEspagnol("mi abuela es simpatico"),
+                f => f.Tape == "simpatico" && f.Pourquoi.StartsWith("accord"));
+        }
     }
 }
