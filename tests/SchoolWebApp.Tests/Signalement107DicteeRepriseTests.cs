@@ -1,3 +1,4 @@
+using SchoolWebApp.Dal.Repositories;
 using SchoolWebApp.Api.Services;
 
 namespace SchoolWebApp.Tests
@@ -40,6 +41,60 @@ namespace SchoolWebApp.Tests
             var fait = EcartsDictee.FaitDejaCorriges(Dicte, Copie, messages)!;
             Assert.Contains("n°1 (« rue »), n°2 (« nez »)", fait);
             Assert.Contains("Reprends au n°3", fait);
+        }
+
+        // ── #107 v2 (Ismail) : la CHRONOLOGIE exacte d'Adam (fil f88/f88b, 30/11/2026, heures UTC du fil). ──
+        private static readonly DateTime Jour = new(2026, 11, 30, 0, 0, 0, DateTimeKind.Utc);
+        private static DateTime A(int h, int m, int s = 0) => Jour.AddHours(h).AddMinutes(m).AddSeconds(s);
+
+        private static readonly (string? Role, string? Contenu, DateTime Date)[] FilAdam =
+        [
+            ("assistant", "[DICTEE]sac. pot. rue. nez. chat.[/DICTEE]", A(1, 5)),
+            ("user", "sac pot ru\nne cha\n[DICTÉE AU CLAVIER : copie rendue]", A(1, 8, 56)), // marqueur à la FIN (copie réelle)
+            ("assistant", "Erreur n°1 : tu as écrit « ru »…", A(1, 9, 30)),
+            ("user", "rue", A(1, 13, 4)),
+            ("assistant", "Bravo ! Erreur n°2 : « ne »…", A(1, 13, 40)),
+            ("user", "nez", A(1, 14, 43)),
+        ];
+        private static readonly DateTime ArchivageAuDepart = A(1, 15, 0); // DateCreation de la dictée en attente
+        private static readonly DateTime AccueilF88b = A(1, 17, 0);
+
+        /// <summary>Ce que renvoie <c>MessagesEleveDepuisAsync</c> : messages non-professeur avec DateCreation ≥ depuis.</summary>
+        private static string[] MessagesEleveDepuis(DateTime depuis) =>
+            FilAdam.Where(m => m.Role != "assistant" && m.Date >= depuis && m.Date <= AccueilF88b)
+                .Select(m => m.Contenu!).ToArray();
+
+        [Fact]
+        public void Chronologie_d_Adam_la_borne_est_la_copie_et_l_accueil_reprend_au_n3()
+        {
+            var depuis = DicteeRepository.DateDeLaCopie(FilAdam, ArchivageAuDepart);
+            Assert.Equal(A(1, 8, 56), depuis);
+
+            var fait = EcartsDictee.FaitDejaCorriges(Dicte, Copie, MessagesEleveDepuis(depuis))!;
+            Assert.Contains("n°1 (« rue »), n°2 (« nez »)", fait);
+            Assert.Contains("Reprends au n°3", fait);
+        }
+
+        [Fact]
+        public void Chronologie_d_Adam_contre_epreuve_l_ancienne_borne_date_de_creation_ratait_rue_et_nez()
+        {
+            Assert.Null(EcartsDictee.FaitDejaCorriges(Dicte, Copie, MessagesEleveDepuis(ArchivageAuDepart)));
+        }
+
+        [Fact]
+        public void Borne_sans_copie_au_clavier_repli_sur_la_date_de_creation()
+        {
+            var sansCopie = FilAdam.Where(m => !(m.Contenu ?? "").Contains("[DICTÉE AU CLAVIER")).ToArray();
+            Assert.Equal(ArchivageAuDepart, DicteeRepository.DateDeLaCopie(sansCopie, ArchivageAuDepart));
+        }
+
+        [Fact]
+        public void Borne_ignore_une_copie_posterieure_et_un_marqueur_ecrit_par_le_professeur()
+        {
+            var fil = FilAdam.Append(("user", "[DICTÉE AU CLAVIER] autre copie", A(1, 20)))
+                .Append(("assistant", "[DICTÉE AU CLAVIER] (cité par le prof)", A(1, 12)))
+                .ToArray();
+            Assert.Equal(A(1, 8, 56), DicteeRepository.DateDeLaCopie(fil, ArchivageAuDepart));
         }
 
         [Fact]

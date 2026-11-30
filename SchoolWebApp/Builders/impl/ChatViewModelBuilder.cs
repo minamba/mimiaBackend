@@ -865,7 +865,8 @@ namespace SchoolWebApp.Api.Builders.impl
                         + "que l'élève en a déjà corrigé — alors au premier numéro qui reste.]"
                         // CE QU'IL A DÉJÀ CORRIGÉ, MÊME À UNE SÉANCE PRÉCÉDENTE — signalement #107 : voir EcartsDictee.DejaCorriges.
                         + (EcartsDictee.FaitDejaCorriges(enAttente.TexteDicte, enAttente.Copie,
-                            await _dictees.MessagesEleveDepuisAsync(eleveId, matiereId, enAttente.DateCreation, ct)) is { } dejaCorriges
+                            await _dictees.MessagesEleveDepuisAsync(eleveId, matiereId,
+                                await _dictees.DateDeLaCopieAsync(enAttente.ConversationId, eleveId, enAttente.DateCreation, ct), ct)) is { } dejaCorriges
                             ? "\n" + dejaCorriges
                             : string.Empty);
 
@@ -2384,7 +2385,9 @@ namespace SchoolWebApp.Api.Builders.impl
 
                     // CE QU'IL A DÉJÀ CORRIGÉ, MÊME À UNE SÉANCE PRÉCÉDENTE — signalement #107 (« On reprend ta dictée.
                     // Erreur n°1 … « ru » » une 3e fois). Le message de ce tour se juge à part (Reecriture) : retiré ici.
-                    var messages = (await _dictees.MessagesEleveDepuisAsync(eleveId, dictee.MatiereId, dictee.DateCreation)).ToList();
+                    // #107 v2 : à partir de la COPIE (l'archivage en attente arrive au départ, après les corrections).
+                    var depuis = await _dictees.DateDeLaCopieAsync(dictee.ConversationId, eleveId, dictee.DateCreation);
+                    var messages = (await _dictees.MessagesEleveDepuisAsync(eleveId, dictee.MatiereId, depuis)).ToList();
                     if (messages.Count > 0 && messages[^1] == message) messages.RemoveAt(messages.Count - 1);
 
                     var dejaCorriges = EcartsDictee.FaitDejaCorriges(dictee.TexteDicte, dictee.Copie, messages);

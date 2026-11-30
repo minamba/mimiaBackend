@@ -145,6 +145,13 @@ namespace SchoolWebApp.Domain.Repositories
         Task<IReadOnlyList<string>> MessagesEleveDepuisAsync(
             int eleveId, int matiereId, DateTime depuis, CancellationToken ct = default);
 
+        /// <summary>
+        /// #107 v2 : la date de la copie au clavier de cette dictée (dernière copie de l'élève dans la conversation
+        /// rendue au plus tard à <paramref name="repli"/>), sinon <paramref name="repli"/>. Lecture seule.
+        /// </summary>
+        Task<DateTime> DateDeLaCopieAsync(
+            int conversationId, int eleveId, DateTime repli, CancellationToken ct = default);
+
         /// <summary>Une dictée complète, avec l'identité de l'élève, pour l'imprimer.</summary>
         Task<DicteeEleve?> GetDetailAsync(
             int dicteeId, int eleveId, CancellationToken ct = default);

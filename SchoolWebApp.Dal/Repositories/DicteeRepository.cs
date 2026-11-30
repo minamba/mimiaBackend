@@ -958,6 +958,35 @@ namespace SchoolWebApp.Dal.Repositories
             return messages;
         }
 
+        public async Task<DateTime> DateDeLaCopieAsync(
+            int conversationId, int eleveId, DateTime repli, CancellationToken ct = default)
+        {
+            var messages = await _context.Messages
+                .AsNoTracking()
+                .Where(m => m.ConversationId == conversationId && m.Conversation!.EleveId == eleveId
+                    && m.DateCreation <= repli)
+                .OrderByDescending(m => m.Id)
+                .Take(FenetreDerniereDictee)
+                .Select(m => new { m.Role, m.Contenu, m.DateCreation })
+                .ToListAsync(ct);
+
+            return DateDeLaCopie(messages.Select(m => (m.Role, m.Contenu, m.DateCreation)), repli);
+        }
+
+        /// <summary>
+        /// #107 v2 (Ismail) : une dictée « en attente » est créée au DÉPART de la séance (<see cref="ArchiverAbandonneeAsync"/>),
+        /// donc APRÈS les corrections faites dans la même séance que la copie (Adam : copie 01:08:56, « rue » 01:13,
+        /// « nez » 01:14:43, archivage ≈ 01:15). On compte donc à partir de la dernière copie au clavier de l'élève
+        /// rendue au plus tard à <paramref name="repli"/> (la date de création) ; sans copie trouvée (photo, fenêtre
+        /// dépassée) : <paramref name="repli"/>.
+        /// </summary>
+        public static DateTime DateDeLaCopie(
+            IEnumerable<(string? Role, string? Contenu, DateTime Date)> messagesConversation, DateTime repli) =>
+            messagesConversation
+                .Where(m => !EstDuProfesseur(m.Role) && m.Date <= repli && EstCopieClavier(m.Contenu))
+                .Select(m => (DateTime?)m.Date)
+                .Max() ?? repli;
+
         public async Task<DicteeEleve?> GetDetailAsync(
             int dicteeId, int eleveId, CancellationToken ct = default) =>
             // Le filtre sur l'élève est la garde d'accès.
