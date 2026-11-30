@@ -258,6 +258,12 @@ namespace SchoolWebApp.Tests
             // verbe » le sont désormais (voir Audit2EspagnolD12D10Tests).
             const string s = "¿Me entiendes? Te explico: es un verbo reflexivo.";
             Assert.Equal(s, garde.Passer(s) + garde.Terminer());
+            // D10 v2 (🟡 d'Ismail) : le français n'est jamais touché.
+            foreach (var fr in new[] { "En français, « je me lève » à sept heures.", "Tu te souviens ? On en a parlé." })
+            {
+                var g = FormeJusteGarde.Pour(Fil(), B3Eleve)!;
+                Assert.Equal(fr, g.Passer(fr) + g.Terminer());
+            }
             Assert.Empty(LangueEtrangereAuTour.CroixDuTableau("Yo se levanto a las siete.\n✗ « se » : ce pronom ne va pas avec cette personne")
                 .SelectMany(c => c.Justes));
         }

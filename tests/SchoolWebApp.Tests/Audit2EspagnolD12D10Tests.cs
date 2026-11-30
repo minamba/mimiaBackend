@@ -166,6 +166,57 @@ namespace SchoolWebApp.Tests
             Assert.Equal(s, Filtrer(garde, s));
         }
 
+        // ------------------------------------------------ D10 v2 (🟠 d'Ismail) : la réponse courte que la question appelle
+
+        [Theory]
+        [InlineData("me")]
+        [InlineData("Me ?")]
+        [InlineData("c'est me ?")]
+        [InlineData("Yo me")]
+        [InlineData("yo me llamo")]
+        public void D10_v2_bonne_reponse_courte_la_validation_passe_intacte(string reponse)
+        {
+            foreach (var s in new[] {
+                "¡Muy bien, Léa! Yo me ducho por la mañana. Ahora otra frase.",
+                "¡Sí! Con « yo » es « me »: me ducho.",
+                "[ARDOISE]\nYo __ ducho por la mañana. ✓ « me »\n[/ARDOISE]",
+            })
+                Assert.Equal(s, Filtrer(FormeJusteGarde.Pour(FilD10, reponse)!, s));
+        }
+
+        [Theory]
+        [InlineData("te", "se")]
+        [InlineData("te ?", "le ?")]
+        [InlineData("Yo te ducho", "Yo se ducho")]
+        [InlineData("nos", "te")]
+        public void D10_v2_deux_reponses_courtes_fausses_la_reponse_peut_etre_donnee(string essai1, string essai2)
+        {
+            var fil = FilD10.Concat(Fil(("user", essai1), ("assistant", "Non, pas encore. ¿Qué pronombre va con « yo »?"))).ToList();
+            const string s = "Te lo digo: con « yo » es « yo me ducho ».";
+            Assert.Equal(s, Filtrer(FormeJusteGarde.Pour(fil, essai2)!, s));
+        }
+
+        [Theory]
+        [InlineData("Tu me donnes la réponse ?")]
+        [InlineData("Tu peux me dire ?")]
+        [InlineData("je sais pas")]
+        [InlineData("me ou te ?")]
+        public void D10_v2_ni_bonne_reponse_ni_essai_le_pronom_reste_garde(string reponse)
+        {
+            // Même deux fois de suite : ce n'est pas un essai raté, la réponse ne sort pas.
+            var fil = FilD10.Concat(Fil(("user", reponse), ("assistant", "¿Qué pronombre va con « yo »?"))).ToList();
+            var sortie = Filtrer(FormeJusteGarde.Pour(fil, reponse)!, "Te lo digo: con « yo » es « yo me ducho ».");
+            Assert.DoesNotContain("yo me", sortie, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("me ducho", sortie, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void D10_v2_un_seul_essai_court_rate_la_reponse_reste_gardee()
+        {
+            var sortie = Filtrer(FormeJusteGarde.Pour(FilD10, "te")!, "Te lo digo: con « yo » es « yo me ducho ».");
+            Assert.DoesNotContain("yo me", sortie, StringComparison.OrdinalIgnoreCase);
+        }
+
         [Theory]
         [InlineData("¿Te gusta el fútbol? Yo me llamo Lucía y tú te llamas Léa.")]
         [InlineData("Tú me ayudas mucho, gracias.")]

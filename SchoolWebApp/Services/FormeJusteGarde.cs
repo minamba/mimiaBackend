@@ -112,17 +112,35 @@ namespace SchoolWebApp.Api.Services
                 if (c.Tape is null) continue;
                 var juste = new Regex($@"(?<!\p{{L}}){(personne == "yo" ? "me" : "te")}\s+{Regex.Escape(verbe)}(?!\p{{L}})", o);
                 var faux = new Regex($@"(?<!\p{{L}}){Regex.Escape(pronom)}\s+{Regex.Escape(verbe)}(?!\p{{L}})", o);
+                var reflechi = personne == "yo" ? "me" : "te";
+                // D10 v2 (🟠 d'Ismail) : la question du prof (« ¿Qué pronombre va con « yo »? ») appelle une réponse courte.
+                // Juste : « yo me… » (« tú te… », avec accent : « tu te » est du français) ou la réponse réduite au pronom
+                // (« me », « Me ? », « c'est me »). Essai raté : réduite à un autre pronom (« te », « le ? ») ou « yo te ducho ».
+                var personneJuste = new Regex($@"(?<!\p{{L}}){(personne == "yo" ? "yo" : "tú")}\s+{reflechi}(?!\p{{L}})", o);
+                var personneFausse = new Regex($@"(?<!\p{{L}}){(personne == "yo" ? "yo" : "tú")}\s+(?!{reflechi}(?!\p{{L}}))(?:me|te|se|le|lo|la|nos|os)\s+\p{{L}}", o);
                 var corrige = false;
                 var rates = 0;
                 foreach (var r in reponses.Where(r => !string.IsNullOrWhiteSpace(r)))
                 {
-                    if (juste.IsMatch(r!) && !faux.IsMatch(r!)) corrige = true;
-                    else if (faux.IsMatch(r!)) { corrige = false; rates++; }
+                    var seul = PronomSeul(r!);
+                    if (faux.IsMatch(r!) || personneFausse.IsMatch(r!) || (seul is not null && seul != reflechi)) { corrige = false; rates++; }
+                    else if (juste.IsMatch(r!) || personneJuste.IsMatch(r!) || seul == reflechi) corrige = true;
                 }
                 if (corrige || (_reponse is not null && rates >= EssaisAvantLaReponse)) { liberes.Add($"{pronom} {verbe}"); continue; }
                 GarderPronom(personne, pronom, verbe, c.Indice);
             }
             return liberes;
+        }
+
+        /// <summary>
+        /// D10 v2 : la réponse réduite à un seul pronom réfléchi (« me », « Te ? », « c'est me », « el pronombre es se »),
+        /// sinon null (« me ou te ? », « Tu peux me dire ? », « je sais pas »).
+        /// </summary>
+        private static string? PronomSeul(string reponse)
+        {
+            var n = Normal(reponse);
+            n = Regex.Replace(n, @"^(?:c est|el pronombre es|es|le pronom c est|le pronom est)\s+", string.Empty);
+            return n is "me" or "te" or "se" or "le" or "lo" or "nos" or "os" ? n : null;
         }
 
         private void GarderPronom(string personne, string pronom, string verbe, string indice)
