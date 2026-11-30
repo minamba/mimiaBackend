@@ -252,18 +252,16 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
-        /// L'élève ne répond pas aux trous : il envoie un texte (plus de 12 mots) ou demande autre chose (un texte à
-        /// corriger, une explication, un autre exercice). #104 KO lot 6 (Seconde, Lucía).
+        /// L'élève DEMANDE explicitement un nouveau travail (un texte à corriger, un autre exercice, « on passe à… »).
+        /// #104 KO lot 6 (Seconde, Lucía). #104 v2 (Ismail) : plus de seuil de longueur ni d'« explique » / « conjugue » /
+        /// « autre » seuls : un élève bloqué (« Je comprends pas, tu peux m'expliquer ? ») ou qui répond en une longue
+        /// phrase (#95 Seconde, 18 mots) est toujours dans l'exercice.
         /// </summary>
-        [GeneratedRegex(@"(?<!\p{L})(?:text[eo]s?(?!\p{L})|corr[ií]g|expli(?:qu|c)|conjug|autres?(?!\p{L})|otr[oa]s?(?!\p{L})|nouve(?:au|l)|on\s+change|on\s+passe|passer\s+à)", RegexOptions.IgnoreCase)]
+        [GeneratedRegex(@"(?<!\p{L})(?:text[eo]s?(?!\p{L})|(?:autres?|otr[oa]s?|nouve(?:au|l|lle))\s+(?:exercices?|ejercicios?|textes?|textos?|sujets?|temas?|chose|cosa)(?!\p{L})|on\s+change|on\s+passe|passer\s+à|pasamos\s+a|cambiamos)", RegexOptions.IgnoreCase)]
         private static partial Regex AutreDemande();
 
-        public static bool PasseAAutreChose(string? message)
-        {
-            if (string.IsNullOrWhiteSpace(message)) return false;
-            var dit = Dit(message);
-            return Regex.Matches(dit, @"\p{L}+").Count > 12 || AutreDemande().IsMatch(dit);
-        }
+        public static bool PasseAAutreChose(string? message) =>
+            !string.IsNullOrWhiteSpace(message) && AutreDemande().IsMatch(Dit(message));
 
         // ------------------------------------------------------------------ le verdict d'une réponse courte
 
@@ -345,15 +343,20 @@ namespace SchoolWebApp.Api.Services
                 sb.Append(']');
             }
 
-            // 3. Exercice à trous au tableau : c'est à lui de les remplir. #104 KO lot 6 : seulement s'il y RÉPOND ; s'il
-            // passe à autre chose (« Te escribo un pequeño texto, corrígelo »), l'ancien « recopie l'exercice » figeait
-            // le tableau sur l'exercice d'avant pendant que le professeur corrigeait le nouveau texte.
-            if (TrousEnCours(message, dernierDuProfesseur) && !PasseAAutreChose(message))
+            // 3. Exercice à trous au tableau : c'est à lui de les remplir, à CHAQUE tour (#95). #104 KO lot 6 : l'ancien
+            // « recopie l'exercice » figeait le tableau sur l'exercice d'avant pendant que le professeur corrigeait le
+            // nouveau texte (« Te escribo un pequeño texto, corrígelo ») ; il est retiré, et une demande explicite de
+            // nouveau travail ajoute seulement que le tableau suit ce travail (#104 v2 : la consigne des trous reste).
+            if (TrousEnCours(message, dernierDuProfesseur))
             {
                 if (sb.Length > 0) sb.Append("\n\n");
                 sb.Append("[EXERCICE À TROUS EN COURS : les trous sont à l'élève. Ne remplis aucun trou toi-même avant sa "
                     + "réponse, ni au tableau ni dans ton texte, même s'il l'avait trouvé une autre fois. Après sa réponse, "
-                    + "le tableau montre ce qu'il a écrit (avec ✗ si c'est faux, la forme juste et la règle si c'est juste).]");
+                    + "le tableau montre ce qu'il a écrit (avec ✗ si c'est faux, la forme juste et la règle si c'est juste).");
+                if (PasseAAutreChose(message))
+                    sb.Append(" Il passe à autre chose : le tableau suit ce nouveau travail ; l'ancien exercice garde ses "
+                        + "trous, ne les remplis pas.");
+                sb.Append(']');
             }
 
             // 4. « Je voudrais apprendre à dire mon âge, j'ai douze ans » : pas SA phrase en modèle.

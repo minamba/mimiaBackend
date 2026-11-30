@@ -55,19 +55,60 @@ namespace SchoolWebApp.Tests
         private static string? Fait(string message, string? prof = ProfSeconde) =>
             LangueEtrangereAuTour.Fait("agent-espagnol", "SECONDE", message, prof, null, false);
 
+        /// <summary>Message EXACT de la Seconde du #104 (es2de/journal.txt l.71), entier.</summary>
+        private const string SecondeNouveauTexte =
+            "Fui. Te escribo un pequeño texto, corrígelo por favor: El verano pasado mis padres y yo fuimos a Madrid. "
+            + "La ciudad es muy bonito y la gente son simpáticos. Como se llama tu ciudad favorita?";
+
+        /// <summary>Tableau et message EXACTS du cas Seconde de #95 (retest lot 5, es2/journal.txt l.6) : 18 mots.</summary>
+        private const string ProfSeconde95 = "[ARDOISE]\nAyer yo _____ mis deberes y _____ al cine.\n[/ARDOISE]";
+        private const string MessageSeconde95 =
+            "Hola Lucía. Estoy en segunda. Quiero practicar el pretérito indefinido, por favor. Ayer yo hable con mi amigo.";
+
+        private const string NeRemplisAucunTrou = "Ne remplis aucun trou toi-même";
+        private const string TableauSuit = "le tableau suit ce nouveau travail";
+
         [Fact]
-        public void Seconde_message_exact_d_adam_nouveau_texte_pas_de_fait_trous()
+        public void Seconde_message_exact_d_adam_nouveau_texte_le_tableau_suit_et_les_trous_restent_a_lui()
         {
-            Assert.DoesNotContain("EXERCICE À TROUS", Fait("Fui. Te escribo un pequeño texto, corrígelo…") ?? "");
+            var f = Fait(SecondeNouveauTexte);
+            Assert.Contains(TableauSuit, f);
+            Assert.Contains(NeRemplisAucunTrou, f);
+            Assert.DoesNotContain("Recopie l'exercice AVEC SES TROUS", f);
+        }
+
+        /// <summary>#104 v2 (Ismail) : régression de #95 — la consigne « ne remplis aucun trou » reste à chaque tour.</summary>
+        [Fact]
+        public void Message_exact_95_seconde_18_mots_la_consigne_des_trous_reste()
+        {
+            var f = Fait(MessageSeconde95, ProfSeconde95);
+            Assert.Contains(NeRemplisAucunTrou, f);
+            Assert.DoesNotContain(TableauSuit, f);
         }
 
         [Theory]
+        [InlineData("Je comprends pas, tu peux m'expliquer ?")]
+        [InlineData("Je sais pas comment on conjugue ir.")]
+        [InlineData("Je n'ai pas d'autre idée.")]
         [InlineData("Explícame la conjugación de ir, por favor.")]
-        [InlineData("Tu peux m'expliquer comment ça se conjugue ?")]
-        [InlineData("On passe à un autre exercice ?")]
         [InlineData("Ayer fui al parque con mis amigos y después comimos una pizza muy buena en casa de Pablo.")]
-        public void Il_passe_a_autre_chose_pas_de_fait_trous(string message) =>
-            Assert.DoesNotContain("EXERCICE À TROUS", Fait(message) ?? "");
+        public void Eleve_bloque_ou_longue_reponse_la_consigne_des_trous_reste(string message)
+        {
+            var f = Fait(message);
+            Assert.Contains(NeRemplisAucunTrou, f);
+            Assert.DoesNotContain(TableauSuit, f);
+        }
+
+        [Theory]
+        [InlineData("On passe à un autre exercice ?")]
+        [InlineData("¿Podemos hacer otro ejercicio?")]
+        [InlineData("Tu peux me donner un nouvel exercice ?")]
+        public void Demande_explicite_de_nouveau_travail_le_tableau_suit(string message)
+        {
+            var f = Fait(message);
+            Assert.Contains(TableauSuit, f);
+            Assert.Contains(NeRemplisAucunTrou, f);
+        }
 
         [Theory]
         [InlineData("Fuimos")]
@@ -80,6 +121,7 @@ namespace SchoolWebApp.Tests
             Assert.Contains("EXERCICE À TROUS", f);
             Assert.DoesNotContain("Recopie l'exercice AVEC SES TROUS", f);
             Assert.Contains("la forme juste et la règle si c'est juste", f);
+            Assert.DoesNotContain(TableauSuit, f);
         }
 
         // ------------------------------------------------ commentaire 88 du #107 : « dis » / « sak »
