@@ -55,9 +55,10 @@ namespace SchoolWebApp.Api.Services
         /// « esta / estas » SANS accent là où c'est le verbe estar (signalement #111 : « el examen esta cerca », « mi madre
         /// esta cansada » validés au clavier). Le démonstratif « esta » est suivi d'un NOM ; le verbe, d'un lieu, d'un
         /// adverbe, d'une préposition, d'un participe, d'un gérondif ou d'un adjectif d'état (liste fermée : pas de nom
-        /// en -ada comme « ensalada »). Après « dónde / cómo / qué tal », en fin de question ou devant le sujet.
+        /// en -ada comme « ensalada »). « lista(s) » est aussi un nom (« esta lista de palabras ») : verbe seulement devant
+        /// une ponctuation, la fin du message, « para » ou « y ». Après « dónde / cómo / qué tal », en fin de question ou devant le sujet.
         /// </summary>
-        [GeneratedRegex(@"(?<!\p{L})(?<v>estas?)\s+(?:cerca|lejos|aqu[ií]|all[ií]|ah[ií]|bien|mal|muy|en|con|delante|detr[aá]s|encima|debajo|enfrente|al|\p{L}+ados?|\p{L}{2,}(?:ando|iendo|yendo)|(?:cansad|enfadad|preocupad|ocupad|sentad|cerrad|abiert|content|enferm|list|llen|vac[ií]|suci|limpi|rot|nervios|aburrid|dormid|casad|enamorad|despiert|mojad|segur|tranquil|preparad|perdid|hart|emocionad|sorprendid|lent)[oa]s?|triste|tristes|feliz|felices)(?!\p{L})", RegexOptions.IgnoreCase)]
+        [GeneratedRegex(@"(?<!\p{L})(?<v>estas?)\s+(?:cerca|lejos|aqu[ií]|all[ií]|ah[ií]|bien|mal|muy|en|con|delante|detr[aá]s|encima|debajo|enfrente|al|\p{L}+ados?|\p{L}{2,}(?:ando|iendo|yendo)|(?:cansad|enfadad|preocupad|ocupad|sentad|cerrad|abiert|content|enferm|llen|vac[ií]|suci|limpi|rot|nervios|aburrid|dormid|casad|enamorad|despiert|mojad|segur|tranquil|preparad|perdid|hart|emocionad|sorprendid|lent)[oa]s?|list[oa]s?(?=\s*(?:[?.!,;]|$)|\s+(?:para|y)(?!\p{L}))|triste|tristes|feliz|felices)(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex EstarSansAccent();
 
         [GeneratedRegex(@"(?<!\p{L})(?:d[oó]nde|c[oó]mo|qu[eé]\s+tal)\s+(?<v>estas?)(?=\s*(?:[?.!,]|$)|\s+(?:t[uú]|usted|ustedes|el|la|los|las|mi|mis|su|sus)(?!\p{L}))", RegexOptions.IgnoreCase)]

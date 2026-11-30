@@ -43,6 +43,26 @@ namespace SchoolWebApp.Tests
             Assert.False(LangueEtrangereAuTour.FautesTapees(Agent, message, false));
         }
 
+        /// <summary>CORRIGER d'Omar (30/11) : « lista » est aussi un NOM ; « esta lista de palabras » n'est pas une faute.</summary>
+        [Theory]
+        [InlineData("Esta lista es muy larga.")]
+        [InlineData("Mira esta lista de palabras.")]
+        [InlineData("Estas listas son largas.")]
+        public void Lista_nom_pas_relevee(string message)
+        {
+            Assert.DoesNotContain(LangueEtrangereAuTour.FautesEspagnol(message), f => f.Tape == "esta" || f.Tape == "estas");
+            Assert.False(LangueEtrangereAuTour.FautesTapees(Agent, message, false));
+        }
+
+        [Theory]
+        [InlineData("La cena esta lista.", "esta")]
+        [InlineData("¿Estas lista para el examen?", "Estas")]
+        public void Lista_adjectif_releve(string message, string tape)
+        {
+            Assert.Contains(LangueEtrangereAuTour.FautesEspagnol(message), f => string.Equals(f.Tape, tape, System.StringComparison.OrdinalIgnoreCase));
+            Assert.True(LangueEtrangereAuTour.FautesTapees(Agent, message, false));
+        }
+
         [Fact]
         public void Au_micro_la_meme_phrase_n_est_pas_une_faute()
         {
