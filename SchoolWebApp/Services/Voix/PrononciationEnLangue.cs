@@ -16,9 +16,9 @@ namespace SchoolWebApp.Api.Services.Voix
     /// donnent les prononciations de référence (en cache un jour), et le CODE compare. Seule différence : une courte phrase
     /// (« Tengo doce años ») est permise, d'où une petite tolérance (<see cref="Tolerance"/>) au lieu de l'égalité stricte.
     ///
-    /// QUAND : le professeur d'une langue étrangère (espagnol, anglais hors primaire, allemand, italien) vient de demander de
-    /// DIRE un mot ou une courte phrase donnée (« Répète : [ES]el coche[/ES] »). Ni le chinois ni l'arabe : leur transcription
-    /// phonétique n'a jamais été mesurée. L'anglais du PRIMAIRE garde son propre système (liste fermée de mots vérifiés).
+    /// QUAND : le professeur d'ESPAGNOL vient de donner l'ordre explicite de RÉPÉTER ou de PRONONCER un mot ou une courte
+    /// phrase balisée (« Répète : [ES]el coche[/ES] »). Les autres langues attendent l'essai réel de Min's (contrôle d'Omar,
+    /// 30/11). L'anglais du PRIMAIRE garde son propre système (liste fermée de mots vérifiés).
     /// Hors de ces moments, le micro fonctionne comme avant (dit au micro, jugé par le professeur : tâche 0310b).
     ///
     /// PORTÉE : GÉNÉRIQUE (cerveau commun des langues étrangères), pas un professeur en particulier.
@@ -46,12 +46,13 @@ namespace SchoolWebApp.Api.Services.Voix
         /// <summary>La fin du message du professeur : c'est là qu'est la demande.</summary>
         private const int ParoleMax = 300;
 
+        /// <summary>
+        /// ESPAGNOL SEULEMENT dans ce lot (contrôle d'Omar, 30/11) : l'anglais hors primaire, l'allemand et l'italien
+        /// attendent un essai réel de Min's sur l'espagnol et son « oui ».
+        /// </summary>
         private static readonly Dictionary<string, (string Nom, string Francais)> Langues = new(StringComparer.OrdinalIgnoreCase)
         {
             ["es"] = ("Spanish", "espagnol"),
-            ["en"] = ("English", "anglais"),
-            ["de"] = ("German", "allemand"),
-            ["it"] = ("Italian", "italien"),
         };
 
         /// <summary>
@@ -66,26 +67,34 @@ namespace SchoolWebApp.Api.Services.Voix
             octets >= OctetsMin && octets <= OctetsMax && (texte?.Trim().Length ?? 0) <= TexteMax;
 
         /// <summary>
-        /// L'ORDRE DE DIRE, en français ou dans la langue du cours. « Dis-moi » n'en est pas un (il appelle une réponse libre).
+        /// UN ORDRE EXPLICITE DE RÉPÉTER OU DE PRONONCER (contrôle d'Omar, 30/11 : « essaie », « à toi », « dire », « say »…
+        /// déclenchaient sur des exercices ordinaires). « Dis » ne compte que suivi de « : » ou directement de la balise.
         /// </summary>
-        [GeneratedRegex(@"\b(?:répète|répètes|repete|répéter|repeter|répétez|redis|redire|dis(?![- ]moi)|dire|prononce|prononcer|prononcez|à\s+toi|a\s+toi|à\s+ton\s+tour|a\s+ton\s+tour|essaie|essaye"
-            + @"|repeat|say|pronounce|your\s+turn|repite|repítelo|repitelo|pronuncia|dilo|ripeti|ripetilo|wiederhole|sprich\s+nach|sag)\b",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-        private static partial Regex OrdreDeDire();
+        private const string Ordre =
+            @"(?:r[ée]p[èée]te(?:s|z|r)?|repete|redis|redire|prononce(?:s|z|r)?|dis(?=\s*(?::|\[ES\]))"
+            + @"|rep[ií]te(?:lo|la)?|repetid|pronuncia(?:lo|la)?|repeat|pronounce)";
+
+        /// <summary>Ce qui peut séparer l'ordre de la balise : « -le », « après moi », « bien », « ce mot », « : »…</summary>
+        private const string Liaison =
+            @"(?:\s*-?\s*(?:le|la|les|lo|bien|apr[èe]s\s+moi|conmigo|after\s+me|ce\s+mot|cette\s+phrase|le\s+mot|la\s+phrase|encore|une\s+fois|maintenant))*[\s:!.,]*";
+
+        /// <summary>« Répète : [ES]el coche[/ES] » : la balise de l'espagnol JUSTE APRÈS l'ordre.</summary>
+        [GeneratedRegex(@"\b" + Ordre + Liaison + @"\[ES\](?<texte>.*?)\[/ES\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+        private static partial Regex OrdrePuisBalise();
+
+        /// <summary>« [ES]el coche[/ES]. Répète ! » : la balise collée juste avant l'ordre, qui finit la phrase.</summary>
+        [GeneratedRegex(@"\[ES\](?<texte>[^\[]*?)\[/ES\][\s.,:!]*\b" + Ordre + @"(?:\s*-?\s*(?:le|la|lo|apr[èe]s\s+moi|conmigo|after\s+me))*\s*(?:[!.]|$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+        private static partial Regex BalisePuisOrdre();
+
+        /// <summary>Une question ou un trou à remplir n'est pas un mot à répéter.</summary>
+        [GeneratedRegex(@"[¿?]|_{2,}|…|\.\.\.")]
+        private static partial Regex QuestionOuTrou();
 
         /// <summary>« Dis-le en espagnol », « comment on dit… », « ça veut dire quoi ? » : une traduction ou un sens, pas une prononciation.</summary>
         [GeneratedRegex(@"\ben\s+(?:espagnol|anglais|allemand|italien|français|francais)\b|\bcomment\s+(?:on\s+dit|dit[- ]on|tu\s+dis|se\s+dit)\b|\bveut\s+dire\s*(?:quoi)?\s*\?|\bsignifie\b[^.!]*\?|\btradu\w*|\bqu.as-tu\s+entendu\b|\bqu.est-ce\s+que\s+tu\s+(?:as\s+)?entend",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex PasUnePrononciation();
-
-        [GeneratedRegex(@"\[(?<b>ES|EN|DE|IT)\](?<texte>.*?)\[/\k<b>\]", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
-        private static partial Regex BaliseDeLangue();
-
-        [GeneratedRegex(@"\[ARDOISE\](?<texte>.*?)\[/ARDOISE\]", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
-        private static partial Regex Ardoise();
-
-        [GeneratedRegex(@"(?:«\s*|“)(?<texte>[^«»“”\n]{1,50}?)\s*(?:»|”)")]
-        private static partial Regex Guillemets();
 
         [GeneratedRegex(@"\[/?[A-Z_]+\]")]
         private static partial Regex Balise();
@@ -100,37 +109,22 @@ namespace SchoolWebApp.Api.Services.Voix
         /// Le mot ou la courte phrase à dire, lu dans le dernier message du professeur, SANS AUCUN APPEL. Null : pas une
         /// demande de prononciation (aucun ordre, une traduction, une question de sens, rien à dire de précis, trop long).
         ///
-        /// La cible est, après le DERNIER ordre de dire : la balise de la langue du cours, sinon le tableau, sinon les
-        /// guillemets ; à défaut, la dernière balise de la langue (puis le tableau) AVANT l'ordre (« [ES]el coche[/ES]. À toi ! »).
+        /// SEULEMENT un ordre explicite de répéter ou de prononcer, avec la balise de l'espagnol juste après lui (« Répète :
+        /// [ES]el coche[/ES] ») ou collée juste avant lui en fin de phrase (« [ES]el coche[/ES]. Répète ! »). Ni guillemets, ni
+        /// tableau, ni balise ailleurs dans le message. Une question (« ¿…? ») ou un trou (« ___ ») n'est jamais une cible.
         /// </summary>
         public static string? CibleADire(string? parole, string langue)
         {
             if (string.IsNullOrWhiteSpace(parole) || LangueDuCours(langue) is null) return null;
 
-            var debut = Math.Max(0, parole.Length - ParoleMax);
-            var fin = parole[debut..];
-            var finSansBalises = Balise().Replace(fin, " ");
+            var fin = parole[Math.Max(0, parole.Length - ParoleMax)..];
+            if (PasUnePrononciation().IsMatch(Balise().Replace(fin, " "))) return null;
 
-            var ordres = OrdreDeDire().Matches(finSansBalises);
-            if (ordres.Count == 0) return null;
-            if (PasUnePrononciation().IsMatch(finSansBalises)) return null;
+            var demande = OrdrePuisBalise().Matches(fin).LastOrDefault() ?? BalisePuisOrdre().Matches(fin).LastOrDefault();
+            if (demande is null) return null;
 
-            // L'ordre retrouvé dans le texte balisé : la cible se cherche autour de lui.
-            var ordre = OrdreDeDire().Matches(fin).LastOrDefault();
-            if (ordre is null) return null;
-
-            var etiquette = langue.ToUpperInvariant();
-            var apres = fin[ordre.Index..];
-
-            var cible = BaliseDeLangue().Matches(apres).FirstOrDefault(m => m.Groups["b"].Value.Equals(etiquette, StringComparison.OrdinalIgnoreCase))?.Groups["texte"].Value;
-            cible ??=Ardoise().Match(apres) is { Success: true } auTableau ? auTableau.Groups["texte"].Value : null;
-            cible ??= Guillemets().Match(apres) is { Success: true } citee ? citee.Groups["texte"].Value : null;
-            var avant = parole[..(debut + ordre.Index)];
-            cible ??= BaliseDeLangue().Matches(avant)
-                .LastOrDefault(m => m.Groups["b"].Value.Equals(etiquette, StringComparison.OrdinalIgnoreCase))?.Groups["texte"].Value;
-            cible ??= Ardoise().Matches(avant).LastOrDefault()?.Groups["texte"].Value;
-
-            return Propre(cible);
+            var cible = demande.Groups["texte"].Value;
+            return QuestionOuTrou().IsMatch(cible) ? null : Propre(cible);
         }
 
         /// <summary>Le texte à dire, sans ponctuation ni balise ; null s'il est vide ou trop long pour une « courte phrase ».</summary>
@@ -168,7 +162,8 @@ namespace SchoolWebApp.Api.Services.Voix
         /// longue. Le juge refuse déjà trop (voix d'enfants, micro) : une phrase entière à l'identique serait presque
         /// toujours refusée.
         /// </summary>
-        public static int Tolerance(int longueurReference) => longueurReference <= 5 ? 0 : longueurReference <= 11 ? 1 : 2;
+        /// Resserrée le 30/11 (contrôle d'Omar) : « tango doce anos » (2 écarts sur 13) ne passe plus pour « Tengo doce años ».
+        public static int Tolerance(int longueurReference) => longueurReference <= 5 ? 0 : longueurReference <= 15 ? 1 : 2;
 
         /// <summary>Lit la transcription de l'oreille et la compare aux références normalisées.</summary>
         public static VerdictSon Juger(string? reponse, string cible, IReadOnlySet<string> references, string langue)
@@ -213,7 +208,8 @@ namespace SchoolWebApp.Api.Services.Voix
 
             var texte = ipa.Normalize(NormalizationForm.FormC).ToLowerInvariant()
                 .Replace("tʃ", "C").Replace("ʧ", "C").Replace("dʒ", "J").Replace("ʤ", "J").Replace("ts", "Z").Replace("ʦ", "Z").Replace("dz", "D")
-                .Replace("ç", "x"); // avant la décomposition, qui en ferait un « c »
+                .Replace("ç", "x") // avant la décomposition, qui en ferait un « c »
+                .Replace("ɾɾ", "r").Replace("rr", "r"); // un « rr » écrit en double reste le r roulé
 
             var sortie = new StringBuilder(texte.Length);
             foreach (var c in texte.Normalize(NormalizationForm.FormD))
@@ -227,7 +223,11 @@ namespace SchoolWebApp.Api.Services.Voix
                     'β' => 'b',
                     'ð' => 'd',
                     'ɣ' or 'ɡ' => 'g',
-                    'ɾ' or 'r' or 'ʁ' or 'ʀ' or 'ɹ' => 'r',
+                    // LE R ROULÉ RESTE DISTINCT (contrôle d'Omar, 30/11) : « perro » n'est pas « pero », « carro » n'est pas
+                    // « caro ». C'est LA difficulté classique de l'espagnol. Devant une consonne ou en fin de mot, la
+                    // différence n'a pas de sens en espagnol : elle est confondue plus bas.
+                    'r' => 'R',
+                    'ɾ' or 'ʁ' or 'ʀ' or 'ɹ' => 'r',
                     'ɐ' or 'ɑ' or 'æ' or 'ʌ' => 'a',
                     'ɛ' or 'ə' or 'ɘ' => 'e',
                     'ɔ' => 'o',
@@ -249,6 +249,12 @@ namespace SchoolWebApp.Api.Services.Voix
                 // Les consonnes doubles (italien « macchina », « gatto ») se disent comme une seule, pour ce juge.
                 if (sortie.Length > 0 && sortie[^1] == f && !"aeiouyø".Contains(f)) continue;
                 sortie.Append(f);
+            }
+
+            // Le r roulé ne compte que devant une voyelle (« perro », « rojo ») ; ailleurs (« por favor ») il vaut le r simple.
+            for (var i = 0; i < sortie.Length; i += 1)
+            {
+                if (sortie[i] == 'R' && (i + 1 >= sortie.Length || !"aeiouyø".Contains(sortie[i + 1]))) sortie[i] = 'r';
             }
 
             return sortie.ToString();

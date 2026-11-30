@@ -13,20 +13,43 @@ namespace SchoolWebApp.Tests
 
         // ---------------------------------------------------------------- quand juger : la demande du professeur
 
+        // Un ordre EXPLICITE de répéter / prononcer, la balise de l'espagnol juste après (ou collée juste avant, en fin de phrase).
         [Theory]
-        [InlineData("¡Muy bien! Maintenant répète après moi : [ES]Me llamo[/ES]", "es", "Me llamo")]
-        [InlineData("On continue. Dis : [ES]Tengo doce años.[/ES]", "es", "Tengo doce años")]
-        [InlineData("[ES]El coche[/ES], c'est la voiture. À toi !", "es", "El coche")]
-        [InlineData("Escucha bien. Repite: [ES]el coche[/ES]", "es", "el coche")]
-        [InlineData("Tu peux prononcer « el coche » ?", "es", "el coche")]
-        [InlineData("Écris-le au tableau puis lis : [ARDOISE]Me llamo[/ARDOISE] Répète-le !", "es", "Me llamo")]
-        [InlineData("Sprich nach: [DE]Guten Morgen[/DE]", "de", "Guten Morgen")]
-        [InlineData("Ripeti: [IT]la macchina[/IT]", "it", "la macchina")]
-        [InlineData("Now say: [EN]I am twelve[/EN]", "en", "I am twelve")]
-        public void Demande_de_dire_une_courte_phrase(string parole, string langue, string attendu) =>
-            Assert.Equal(attendu, PrononciationEnLangue.CibleADire(parole, langue));
+        [InlineData("Répète : [ES]el coche[/ES]", "el coche")]
+        [InlineData("¡Muy bien! Maintenant répète après moi : [ES]Me llamo[/ES]", "Me llamo")]
+        [InlineData("On continue. Dis : [ES]Tengo doce años.[/ES]", "Tengo doce años")]
+        [InlineData("Escucha bien. Repite: [ES]el coche[/ES]", "el coche")]
+        [InlineData("Prononce bien : [ES]el perro[/ES]", "el perro")]
+        [InlineData("Redis après moi [ES]buenos días[/ES] !", "buenos días")]
+        [InlineData("Repeat after me: [ES]gracias[/ES]", "gracias")]
+        [InlineData("Écoute bien. [ES]El coche[/ES]. Répète !", "El coche")]
+        [InlineData("Presque ! Répète-le encore une fois : [ES]Me llamo[/ES]", "Me llamo")]
+        [InlineData("Tu peux prononcer [ES]la casa[/ES] ?", "la casa")]
+        public void Demande_de_repeter_une_courte_phrase(string parole, string attendu) =>
+            Assert.Equal(attendu, PrononciationEnLangue.CibleADire(parole, "es"));
 
+        // Les 15 faux déclenchements relevés par Omar le 30/11 (plus les anciens cas) : AUCUN jugement, le micro reste normal.
         [Theory]
+        [InlineData("Essaie de conjuguer le verbe [ES]hablar[/ES] avec yo.")]
+        [InlineData("Essaie encore : quel est le pluriel de [ES]el libro[/ES] ?")]
+        [InlineData("Tu peux me dire quel est le contraire de [ES]grande[/ES] ?")]
+        [InlineData("Super ! [ES]Me llamo Ana[/ES]. Maintenant, peux-tu me dire ton âge ?")]
+        [InlineData("À toi : [ES]¿Cómo te llamas?[/ES]")]
+        [InlineData("Essaie de répondre : [ES]¿Cuántos años tienes?[/ES]")]
+        [InlineData("[ES]El coche[/ES] veut dire « la voiture ». Et toi, tu as une voiture ?")]
+        [InlineData("Bravo ! [ES]¡Muy bien![/ES] Dis-nous ce que tu as fait hier.")]
+        [InlineData("C'est à toi de choisir : [ES]ser[/ES] ou [ES]estar[/ES] ?")]
+        [InlineData("Essaie de trouver la bonne réponse : [ES]Yo ___ español[/ES]")]
+        [InlineData("Your turn: [ES]¿Qué hiciste ayer?[/ES]")]
+        [InlineData("Say the past tense of [ES]ir[/ES].")]
+        [InlineData("À ton tour : dis-moi une couleur, par exemple [ES]rojo[/ES].")]
+        [InlineData("[ES]El coche[/ES], c'est la voiture. À toi !")]
+        [InlineData("Essaye de dire ce que tu manges à midi.")]
+        [InlineData("Répète : [ES]¿Cómo te llamas?[/ES]")]                               // une question, même après « répète »
+        [InlineData("Prononce : [ES]Yo … de Madrid[/ES]")]                                // un trou
+        [InlineData("Tu peux prononcer « el coche » ?")]                                  // plus de guillemets
+        [InlineData("Lis au tableau : [ARDOISE]Me llamo[/ARDOISE] Répète-le !")]           // plus de tableau
+        [InlineData("[ES]el coche[/ES] veut dire la voiture. Maintenant répète la phrase entière.")] // balise loin de l'ordre
         [InlineData("Comment dit-on la voiture en espagnol ?")]                        // une traduction
         [InlineData("Dis-le en espagnol : la voiture.")]                                // une traduction
         [InlineData("Dis-moi comment tu t'appelles, en une phrase.")]                   // une réponse libre
@@ -38,15 +61,23 @@ namespace SchoolWebApp.Tests
         public void Pas_une_demande_de_prononciation(string parole) =>
             Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
 
-        [Fact]
-        public void La_balise_d_une_autre_langue_ne_compte_pas() =>
-            Assert.Null(PrononciationEnLangue.CibleADire("Sprich nach: [DE]Guten Morgen[/DE]", "es"));
+        // ESPAGNOL SEULEMENT dans ce lot : anglais, allemand, italien attendent l'essai réel de Min's.
+        [Theory]
+        [InlineData("Sprich nach: [DE]Guten Morgen[/DE]", "de")]
+        [InlineData("Ripeti: [IT]la macchina[/IT]", "it")]
+        [InlineData("Repeat after me: [EN]I am twelve[/EN]", "en")]
+        [InlineData("Sprich nach: [DE]Guten Morgen[/DE]", "es")] // la balise d'une autre langue
+        [InlineData("Your turn: [EN]What did you do yesterday?[/EN]", "en")]
+        [InlineData("Say the past tense of [EN]go[/EN].", "en")]
+        public void Autres_langues_pas_jugees(string parole, string langue) =>
+            Assert.Null(PrononciationEnLangue.CibleADire(parole, langue));
 
         [Theory]
         [InlineData("es", "es")]
-        [InlineData("EN", "en")]
-        [InlineData("de", "de")]
-        [InlineData("it", "it")]
+        [InlineData("ES", "es")]
+        [InlineData("en", null)]
+        [InlineData("de", null)]
+        [InlineData("it", null)]
         [InlineData("zh", null)] // jamais mesuré
         [InlineData("ar", null)]
         [InlineData("fr", null)]
@@ -89,6 +120,8 @@ namespace SchoolWebApp.Tests
         [InlineData("tenɡo dose aɲos", true)]    // Amérique latine
         [InlineData("tengo dose anos", true)]    // « ñ » dit « n » : un son sur 13, toléré
         [InlineData("tango dos anos", false)]    // trois sons d'écart
+        [InlineData("tango doce anos", false)]   // deux sons d'écart sur 13 : plus toléré (contrôle d'Omar)
+        [InlineData("tango doθe aɲos", true)]    // un seul son d'écart
         [InlineData("teŋɡo doθe", false)]        // la moitié de la phrase
         public void Tengo_doce_anos(string entendu, bool juste) =>
             Assert.Equal(juste, Juger("Tengo doce años", "es", TengoDoce, entendu).Juste);
@@ -101,6 +134,19 @@ namespace SchoolWebApp.Tests
         [InlineData("la kotʃe", false)]  // « la coche » : deux sons d'écart
         public void El_coche(string entendu, bool juste) =>
             Assert.Equal(juste, Juger("el coche", "es", ElCoche, entendu).Juste);
+
+        // LE R ROULÉ RESTE DISTINCT : « perro » ≠ « pero », « carro » ≠ « caro » (la difficulté classique de l'espagnol).
+        [Theory]
+        [InlineData("perro", "\"ˈpero\"", "ˈpero", true)]       // r roulé
+        [InlineData("perro", "\"ˈpero\"", "ˈperro", true)]      // « rr » écrit en double par l'oreille
+        [InlineData("perro", "\"ˈpero\"", "ˈpeɾo", false)]      // dit « pero »
+        [InlineData("pero", "\"ˈpeɾo\"", "ˈpero", false)]       // dit « perro »
+        [InlineData("carro", "\"ˈkaro\"", "ˈkaɾo", false)]      // dit « caro »
+        [InlineData("caro", "\"ˈkaɾo\"", "ˈkaɾo", true)]
+        [InlineData("rojo", "\"ˈroxo\"", "ˈɾoxo", false)]       // r initial non roulé
+        [InlineData("por favor", "\"poɾ faˈβoɾ\"", "por faˈβor", true)] // devant consonne et en fin de mot : pas de différence
+        public void R_roule(string cible, string references, string entendu, bool juste) =>
+            Assert.Equal(juste, Juger(cible, "es", references, entendu).Juste);
 
         [Fact]
         public void Le_refus_garde_ce_que_l_oreille_a_entendu_pour_le_professeur()
