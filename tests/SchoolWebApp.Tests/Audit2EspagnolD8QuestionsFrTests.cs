@@ -51,8 +51,10 @@ namespace SchoolWebApp.Tests
         public void La_garde_ne_remet_pas_le_mot_cite_sans_accent_dans_la_reponse_du_prof()
         {
             var garde = FormeJusteGarde.Pour([], "C'est quoi un medico ?")!;
-            const string sortie = "Un [ES]médico[/ES] es un doctor : la persona que te cura.";
+            Assert.DoesNotContain("medico", garde.MotsGardes, StringComparer.OrdinalIgnoreCase);
+            const string sortie = "Un [ES]médico[/ES] es un doctor : la persona que te cura. Se escribe médico, con tilde.";
             Assert.Equal(sortie, Filtrer(garde, sortie));
+            Assert.Equal(0, garde.Remplacements);
         }
 
         // ---------------------------------------------------------------- contre-cas : les fautes restent
