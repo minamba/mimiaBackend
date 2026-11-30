@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="SchoolWebApp.Tests" />
     <ProjectReference Include="..\SchoolWebApp.Domain\SchoolWebApp.Domain.csproj" />
   </ItemGroup>
 

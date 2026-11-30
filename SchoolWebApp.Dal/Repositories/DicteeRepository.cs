@@ -54,11 +54,12 @@ namespace SchoolWebApp.Dal.Repositories
                     d.EleveId == eleveId
                     && d.MatiereId == conversation.MatiereId
                     && d.Etat == EtatDictee.EnAttente)
-                .Select(d => new { d.Id, d.TexteDicte, d.ConversationId })
+                .Select(d => new { d.Id, d.TexteDicte, d.ConversationId, d.DateCreation })
                 .ToListAsync(ct);
 
-            // LA CONVERSATION A-T-ELLE SA PROPRE DICTÉE, COPIE REÇUE ? (v3, voir `DicteeARattacher`)
+            // LA CONVERSATION A-T-ELLE SA PROPRE DICTÉE, COPIE REÇUE ? (v3, voir `DicteeARattacher`) — et depuis quand (#105).
             var (dicteeIci, _, copieIci) = await LireDerniereDicteeAsync(conversationId, eleveId, ct);
+            var dicteeIciLe = dicteeIci && copieIci ? await DateDerniereDicteeAsync(conversationId, eleveId, ct) : null;
 
             // LE TEXTE DOIT CORRESPONDRE — MÊME QUAND IL N'Y EN A QU'UNE.
             //
@@ -82,8 +83,8 @@ namespace SchoolWebApp.Dal.Repositories
             // `Correspondance`). Aucune ne correspond : c'est une autre
             // dictée, on en ouvre une nouvelle — on n'écrase rien.
             var idExistante = DicteeARattacher(
-                candidates.Select(c => (c.Id, (string?)c.TexteDicte, c.ConversationId)).ToList(), texteDicte,
-                conversation.Id, dicteeIci && copieIci);
+                candidates.Select(c => (c.Id, (string?)c.TexteDicte, c.ConversationId, (DateTime?)c.DateCreation)).ToList(),
+                texteDicte, conversation.Id, dicteeIci && copieIci, dicteeIciLe);
 
             var dictee = idExistante is null
                 ? null
@@ -344,10 +345,17 @@ namespace SchoolWebApp.Dal.Repositories
         /// la correction de « Le petit chat joue. », dictée et rendue aujourd'hui.
         /// Une dictée corrigée au cours SUIVANT, sans nouvelle dictée, reste
         /// rattachée (la raison d'origine : « planté » pour « plantés »).
+        ///
+        /// UNE DICTÉE EN ATTENTE PLUS ANCIENNE QUE LA DERNIÈRE DICTÉE DE CE COURS (signalement #105, 30/11/2026) :
+        /// la conversation d'une matière vit des mois, « même conversation » ne veut pas dire « même dictée ».
+        /// Si ce cours a dicté une NOUVELLE dictée, copie reçue, APRÈS l'archivage de la dictée en attente, c'est
+        /// la nouvelle qu'on corrige : l'ancienne ne la reçoit que si ses mots pleins sont LES MÊMES (« planté » /
+        /// « plantés » — score 1.0 de <see cref="Correspondance"/>). Sinon « chat, noir, grand, petit, lit » en
+        /// attente recevait la copie de « Le petit chat noir dort sur le lit », et l'enfant perdait sa copie.
         /// </summary>
         internal static int? DicteeARattacher(
-            IReadOnlyList<(int Id, string? TexteDicte, int ConversationId)> enAttente, string? texteDicte,
-            int conversationId, bool dicteePropreAvecCopie)
+            IReadOnlyList<(int Id, string? TexteDicte, int ConversationId, DateTime? CreeeLe)> enAttente,
+            string? texteDicte, int conversationId, bool dicteePropreAvecCopie, DateTime? derniereDicteeIciLe = null)
         {
             var exacte = CleDictee(texteDicte);
             if (exacte.Length == 0) return null;
@@ -362,7 +370,35 @@ namespace SchoolWebApp.Dal.Repositories
             var seule = enAttente[0];
             if (seule.ConversationId != conversationId && dicteePropreAvecCopie) return null;
 
+            if (dicteePropreAvecCopie
+                && derniereDicteeIciLe is DateTime dicteeIci
+                && seule.CreeeLe is DateTime creeeLe
+                && creeeLe < dicteeIci)
+            {
+                return Correspondance(seule.TexteDicte, texteDicte) is >= 1.0 ? seule.Id : null;
+            }
+
             return Correspondance(seule.TexteDicte, texteDicte) is null ? null : seule.Id;
+        }
+
+        /// <summary>
+        /// Quand le professeur a dicté, pour la dernière fois, dans cette conversation (dernier message qui porte
+        /// un bloc [DICTEE]) — null s'il n'y en a pas dans la fenêtre. Voir <see cref="DicteeARattacher"/> (#105).
+        /// </summary>
+        private async Task<DateTime?> DateDerniereDicteeAsync(int conversationId, int eleveId, CancellationToken ct)
+        {
+            var messages = await _context.Messages
+                .AsNoTracking()
+                .Where(m => m.ConversationId == conversationId && m.Conversation!.EleveId == eleveId)
+                .OrderByDescending(m => m.Id)
+                .Take(FenetreDerniereDictee)
+                .Select(m => new { m.Role, m.Contenu, m.DateCreation })
+                .ToListAsync(ct);
+
+            return messages
+                .Where(m => EstDuProfesseur(m.Role) && TexteDicteOral(m.Contenu) is not null)
+                .Select(m => (DateTime?)m.DateCreation)
+                .FirstOrDefault();
         }
 
         /// <summary>
@@ -597,7 +633,7 @@ namespace SchoolWebApp.Dal.Repositories
                 .Where(d => d.EleveId == eleveId
                             && d.MatiereId == matiereId
                             && d.Etat == EtatDictee.EnAttente)
-                .Select(d => new { d.Id, d.TexteDicte, d.ConversationId })
+                .Select(d => new { d.Id, d.TexteDicte, d.ConversationId, d.DateCreation })
                 .ToListAsync(ct);
 
             // RÈGLE DU MASTER (v3, B9) : autoriser l'archivage n'écrase rien —
@@ -607,8 +643,8 @@ namespace SchoolWebApp.Dal.Repositories
             // pour « chat. ») : jamais un NON là où le master disait OUI.
             return enAttente.Any(d => Ressemblent(Mots(d.TexteDicte), attendus))
                 || DicteeARattacher(
-                    enAttente.Select(d => (d.Id, (string?)d.TexteDicte, d.ConversationId)).ToList(), texteDicte,
-                    conversationId, existe && copieRecue) is not null;
+                    enAttente.Select(d => (d.Id, (string?)d.TexteDicte, d.ConversationId, (DateTime?)d.DateCreation))
+                        .ToList(), texteDicte, conversationId, existe && copieRecue) is not null;
         }
 
         public async Task<int> SupprimerAsync(
@@ -783,10 +819,12 @@ namespace SchoolWebApp.Dal.Repositories
             // commun avec la plus courte » faisait passer « corrigée » la
             // dictée « chat. » de la veille dès qu'une dictée de mots
             // contenant « chat » était corrigée aujourd'hui.
+            // #105 : une dictée en attente archivée AVANT la dernière dictée de ce cours n'est pas celle-ci.
             var idExistante = DicteeARattacher(
                 siennes.Where(d => d.Etat == EtatDictee.EnAttente)
-                    .Select(d => (d.Id, (string?)d.TexteDicte, d.ConversationId)).ToList(),
-                texte, conversationId, dicteePropreAvecCopie: true);
+                    .Select(d => (d.Id, (string?)d.TexteDicte, d.ConversationId, (DateTime?)d.DateCreation)).ToList(),
+                texte, conversationId, dicteePropreAvecCopie: true,
+                await DateDerniereDicteeAsync(conversationId, eleveId, ct));
 
             var existante = siennes.FirstOrDefault(d => d.Id == idExistante);
 
