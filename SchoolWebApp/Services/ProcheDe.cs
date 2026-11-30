@@ -43,6 +43,22 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"(?<n>" + Nombre + @")\s*(?:,\s*)?(?:il\s+|elle\s+)?(?:est|c'est|c’est|se\s+trouve)?\s*(?:bien\s+)?plus\s+(?:proche|pr[eè]s)\s+(?:de\s+|du\s+|d'|d’)(?<a>" + Nombre + @")\s+que\s+(?:de\s+|du\s+|d'|d’)(?<b>" + Nombre + @")", RegexOptions.IgnoreCase)]
         private static partial Regex AffirmationComplete();
 
+        // Sur un texte normalisé (minuscules, sans accents, apostrophes en espaces) : « n' / ne / pas / jamais / ni /
+        // aucun(e) / plus du tout ».
+        [GeneratedRegex(@"(?<![a-z])(?:n|ne|pas|jamais|ni|aucun|aucune|nullement)(?![a-z])")]
+        private static partial Regex Nie();
+
+        // Discours rapporté ou erreur reconnue, n'importe où dans la phrase.
+        [GeneratedRegex(@"(?<![a-z])(?:j ai dit|j avais dit|je disais|je t ai dit|j ai ecrit|j avais ecrit|tu as dit|tu avais dit|tu dis|tu disais|on dit|on pourrait croire|je me suis trompee?|je me trompais|tu t es trompee?|c etait faux|c est faux|ce n est pas vrai|ce n etait pas vrai|mon erreur|une erreur|faux)(?![a-z])")]
+        private static partial Regex Rapporte();
+
+        private static string Normaliser(string texte)
+        {
+            var sansAccents = new string(texte.Normalize(NormalizationForm.FormD)
+                .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
+            return Regex.Replace(Regex.Replace(sansAccents.ToLowerInvariant(), @"['’]", " "), @"\s+", " ");
+        }
+
         private static long Valeur(string s) => long.Parse(Regex.Replace(s, @"\D", ""), CultureInfo.InvariantCulture);
 
         /// <summary>
@@ -52,6 +68,9 @@ namespace SchoolWebApp.Api.Services
         public static string Corriger(string phrase, string contexte = "")
         {
             if (phrase.TrimEnd().EndsWith('?') || !Affirmation().IsMatch(phrase)) return phrase;
+            // CORRIGER d'Ismail (v2) : une phrase qui RAPPORTE une affirmation (« j'avais dit qu'il était plus proche de
+            // 1000, c'était faux », « je me suis trompée ») n'est jamais touchée : c'est le prof qui reconnaît son erreur.
+            if (Rapporte().IsMatch(Normaliser(phrase))) return phrase;
             var tout = contexte + "\n" + phrase;
             List<(long X, long Y)> Paires(string t) => Entre().Matches(t).Concat(AvantApres().Matches(t))
                 .Select(m => (Valeur(m.Groups["x"].Value), Valeur(m.Groups["y"].Value))).ToList();
@@ -62,6 +81,15 @@ namespace SchoolWebApp.Api.Services
 
             return Affirmation().Replace(phrase, m =>
             {
+                // CORRIGER d'Ismail (v2) : une proposition NIÉE (« 700 n'est pas plus proche de 1000 », « ce n'est pas plus
+                // près de 1000 que de 500 ») n'est jamais touchée. La proposition = depuis la dernière « , ; : » avant
+                // « plus » (une incise « , bien plus proche » est sa propre proposition, sans négation possible).
+                if (!m.Groups["incise"].Success)
+                {
+                    var avant = phrase[..m.Index];
+                    var coupure = avant.LastIndexOfAny([',', ';', ':', '—', '–', '(']);
+                    if (Nie().IsMatch(Normaliser(avant[(coupure + 1)..]))) return m.Value;
+                }
                 var a = Valeur(m.Groups["a"].Value);
                 // L'autre borne, la plus proche d'abord : « que de B » ; une paire DANS la phrase (« entre 500 et 1000 »,
                 // « avant 1000 … après 500 ») ; « après 500 » / « avant 1000 » seul dans la phrase (banc lot 10 : « il est un

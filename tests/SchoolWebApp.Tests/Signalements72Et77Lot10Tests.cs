@@ -199,6 +199,57 @@ namespace SchoolWebApp.Tests
             Assert.Contains("700 est à 200 de 500 et à 300 de 1000 : 700 est plus proche de 500. L'élève a RAISON.", fait);
         }
 
+        // ───────────── v2 (CORRIGER d'Ismail) ─────────────
+        // Contexte du tour où le prof doit reconnaître son erreur : message réel d'Adam + fait + tableau 700 entre 500 et 1000.
+        private const string Contexte77v2 = "Mais 700 est plus près de 500 que de 1000, non ?\n"
+            + "[ARDOISE]\n0         500        1000\n|----------|----------|\n               ↑\n              700\n[/ARDOISE]\n"
+            + "Voilà, j'ai mis la flèche sur 700, entre 500 et 1000.";
+
+        [Theory]
+        // Les 5 phrases EXACTES du contrôle d'Ismail : justes, donc inchangées (négation, discours rapporté, excuse).
+        [InlineData("Tu as raison, Adam ! 700 n'est pas plus proche de 1000 : il est plus proche de 500.")]
+        [InlineData("il n'est pas plus proche de 1000, il est plus proche de 500")]
+        [InlineData("Je me suis trompée, ce n'est pas plus près de 1000 que de 500.")]
+        [InlineData("J'avais dit qu'il était plus proche de 1000, c'était faux.")]
+        [InlineData("Non, 700 n'est pas plus près de 1000.")]
+        // Voisines : « ne … jamais », « tu dis », sans accents / apostrophe droite.
+        [InlineData("Le 700 ne sera jamais plus proche de 1000 que de 500.")]
+        [InlineData("Tu dis qu'il est plus proche de 1000, regardons les écarts.")]
+        [InlineData("Je me suis trompee : ce n'est pas plus pres de 1000.")]
+        public void V2_77_phrase_niee_ou_rapportee_inchangee(string reponse)
+        {
+            var f = new ProcheDe.Filtre(Contexte77v2);
+            Assert.Equal(reponse, f.Passer(reponse) + f.Terminer());
+            Assert.Equal(0, f.Corrigees);
+        }
+
+        [Theory]
+        // Contre-épreuve : la même affirmation SANS négation ni discours rapporté reste corrigée, même avec une négation
+        // dans une AUTRE proposition (avant la virgule) ou un « Non, » d'ouverture (le prof contredit l'élève à tort).
+        [InlineData("700 est plus proche de 1000 : il est plus proche de 500.", "700 est plus proche de 500 : il est plus proche de 500.")]
+        [InlineData("Ce n'est pas grave, 700 est plus proche de 1000 que de 500.", "Ce n'est pas grave, 700 est plus proche de 500 que de 1000.")]
+        [InlineData("Non, 700 est plus près de 1000.", "Non, 700 est plus près de 500.")]
+        [InlineData("Ne t'inquiète pas, il est plus proche de 1000.", "Ne t'inquiète pas.")]   // incise « , il est plus proche » retirée (v1)
+        public void V2_77_contre_epreuve_affirmation_fausse_toujours_corrigee(string reponse, string attendu)
+        {
+            var f = new ProcheDe.Filtre(Contexte77v2);
+            Assert.Equal(attendu, f.Passer(reponse) + f.Terminer());
+            Assert.Equal(1, f.Corrigees);
+        }
+
+        [Fact]
+        public void V2_72_les_blocs_de_cloture_sont_conserves_jamais_l_ardoise()
+        {
+            var garde = new OuiSansReponseGarde("oui", "joyeux", contraires: true);
+            const string brut = "Oui, bravo ! Le temps est écoulé, bravo pour ta séance !\n\n[ARDOISE]\njoyeux → triste\n[/ARDOISE]\n\n"
+                + "[RAPPORT]\nAdrien a revu les contraires.\n[/RAPPORT]\n[FICHE]\nchaud → froid\n[/FICHE]\n[FIN_SEANCE]";
+            garde.Passer(brut);
+            var sortie = garde.Terminer();
+            Assert.Equal(Attendu72 + "\n\n[RAPPORT]\nAdrien a revu les contraires.\n[/RAPPORT]\n\n[FICHE]\nchaud → froid\n[/FICHE]\n\n[FIN_SEANCE]", sortie);
+            Assert.Equal(Attendu72, garde.Remplacement);
+            Assert.DoesNotContain("triste", sortie);
+        }
+
         [Fact]
         public void Lot10_77_l_eleve_se_trompe_le_fait_le_dit()
         {

@@ -38,7 +38,14 @@ namespace SchoolWebApp.Api.Services
         {
             var texte = _tampon.ToString();
             _tampon.Clear();
-            if (Valide(texte, mot)) return Remplacement = MessageDuCode(cite, mot, contraires);
+            if (Valide(texte, mot))
+            {
+                // Contrôle d'Ismail (v2) : les blocs de clôture ([RAPPORT], [FICHE], [FIN_SEANCE]) sont recopiés après le
+                // message du code (sinon le compte rendu de fin de séance serait perdu). Jamais l'[ARDOISE] (la réponse).
+                Remplacement = MessageDuCode(cite, mot, contraires);
+                var cloture = string.Concat(Cloture().Matches(texte).Select(c => "\n\n" + c.Value.Trim()));
+                return Remplacement + cloture;
+            }
             if (Dit(texte).Contains('?')) return texte;
             QuestionAjoutee = true;
             return texte.TrimEnd() + (texte.Trim().Length == 0 ? "" : "\n\n") + Question(mot, contraires);
@@ -95,6 +102,9 @@ namespace SchoolWebApp.Api.Services
 
         [GeneratedRegex(@"\[(?<b>[A-Z][A-Z_]*)[^\]]*\][\s\S]*?\[/\k<b>\]")]
         private static partial Regex Blocs();
+
+        [GeneratedRegex(@"\[(?<b>RAPPORT|FICHE)\b[^\]]*\][\s\S]*?\[/\k<b>\]|\[FIN_SEANCE\]")]
+        private static partial Regex Cloture();
 
         [GeneratedRegex(@"^(?:oh\s+)?(?:oui|ouais|bravo|super|exact|exactement|parfait|tres bien|bien joue|genial|c est ca|bonne reponse|voila|excellent|magnifique|bien vu|tout a fait|absolument|yes|top|impeccable|felicitations|waouh|wahou|formidable|incroyable)(?![a-z])")]
         private static partial Regex Ouverture();
