@@ -86,6 +86,18 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public void Forme_juste_inconnue_du_code_pas_de_remplacement()
+        {
+            // ✗ « es » posé par le professeur : le code ne connaît pas sa forme juste, « esta » peut être le bon mot.
+            const string prof = "[ARDOISE]\nMi madre es cansada hoy.\n✗ « es » : no es el verbo correcto aquí\n[/ARDOISE]\n¿Ser o estar?";
+            foreach (var micro in new[] { true, false })
+            {
+                var f = LangueEtrangereAuTour.Fait(Es, "TROISIEME", "Mi madre esta cansado hoy.", prof, null, micro)!;
+                Assert.DoesNotContain("À la place de", f);
+            }
+        }
+
+        [Fact]
         public void MotALaPlace_alignement()
         {
             var tableau = "Mi madre esta cansada hoy.\n✗ « esta » : il manque un accent écrit";

@@ -954,9 +954,14 @@ namespace SchoolWebApp.Api.Services
                 var reste = MotsEncoreACorriger(tableauProf, message, reponsesDepuisLeTableau);
                 // #116 (lot 12) : après ✗ « esta », il réécrit sa phrase avec un AUTRE mot à sa place (« Mi madre es cansada
                 // hoy. ») : « redemande « esta » » faisait citer au professeur l'ancienne phrase, et « es » n'était jamais jugé.
-                List<(string Tape, string Mot, string Phrase)> remplaces = message is null ? [] : reste
-                    .Select(t => (Tape: t, Place: MotALaPlace(t, DernierTableau(tableauProf)!, message)))
-                    .Where(r => r.Place is not null).Select(r => (r.Tape, r.Place!.Value.Mot, r.Place.Value.Phrase)).ToList();
+                // Seulement quand le code CONNAÎT la forme juste et que le mot mis à la place n'en est pas une (accents
+                // ignorés) : après ✗ « es » (forme juste inconnue), « Mi madre esta cansado » au micro est le bon mot.
+                var croixDuTableau = CroixDuTableau(DernierTableau(tableauProf));
+                List<(string Tape, string Mot, string Phrase)> remplaces = message is null ? [] : croixDuTableau
+                    .Where(c => reste.Contains(c.Tape) && c.Justes.Count > 0)
+                    .Select(c => (c.Tape, c.Justes, Place: MotALaPlace(c.Tape, DernierTableau(tableauProf)!, message)))
+                    .Where(r => r.Place is not null && !r.Justes.Any(j => SansAccents(j.Trim('¿', '?', ' ')) == SansAccents(r.Place.Value.Mot)))
+                    .Select(r => (r.Tape, r.Place!.Value.Mot, r.Place.Value.Phrase)).ToList();
                 var aRedemander = reste.Where(t => !remplaces.Any(r => r.Tape == t)).ToList();
                 if (aRedemander.Count > 0)
                     sb.Append($" Encore à corriger par lui : {string.Join(", ", aRedemander.Select(t => $"« {t} »"))}. S'il ne les a "
