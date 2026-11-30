@@ -4403,6 +4403,14 @@ namespace SchoolWebApp.Api.Builders.impl
                 _logger.LogInformation(
                     "Changement d'exercice demande ({Nature}, conversation {ConversationId}).", changement, conversationId);
             }
+
+            // « CHOISIR MON CHAPITRE » (30/11/2026) : le chapitre EXACT, choisi dans la fenêtre et déjà confirmé à l'écran.
+            // Cours classique seulement, jamais pendant un contrôle noté.
+            if (mode == ModesSeance.Cours && !controleOuvert && ChoixDuChapitre.Lire(contenu) is string chapitreChoisi)
+            {
+                declencheur += "\n\n" + ChoixDuChapitre.Fait(chapitreChoisi);
+                _logger.LogInformation("Chapitre choisi dans la liste (conversation {ConversationId}).", conversationId);
+            }
             else if (!change && !controleOuvert && ChangementDExercice.DemandeRecente(
                 historique.TakeLast(ChangementDExercice.MessagesDeSuite).Select(m => ((string)m.Role, (string?)m.Contenu, m.SonJuste)).ToList()))
             {
@@ -5186,10 +5194,15 @@ namespace SchoolWebApp.Api.Builders.impl
             // HORS DE LA LECTURE DES NOMBRES, PAS DE BALISE DE NOMBRE (défaut e8, Omar) : le modèle ne peut la recopier que
             // d'un historique qui en contient. Juste après l'exercice, sa réponse est retenue en entier (la consigne orpheline
             // part aussi) ; plus loin, seule une balise en cours d'écriture est retenue — voir FiltreBaliseNombreHorsLecture.
+            // LE PROFESSEUR PEUT LANCER LA LECTURE LUI-MÊME (30/11/2026) : s'il l'annonce dans son message, son nombre reste.
+            var lancementNombresPermis = nombresDuTour is null
+                && Services.Voix.LectureDesNombres.LancementPermis(
+                    contexte.Conversation.AgentSlug, contexte.Eleve.NiveauCode, controleOuvert, contenu);
             var filtreBaliseNombre = nombresDuTour is null
                 && historique.Any(m => m.Role == "assistant" && Services.Voix.LectureDesNombres.ContientUneBalise(m.Contenu))
                 ? new Services.Voix.FiltreBaliseNombreHorsLecture(retenirTout: historique.TakeLast(MessagesPourExerciceDeSons)
-                    .Any(m => m.Role == "assistant" && Services.Voix.LectureDesNombres.ContientUneBalise(m.Contenu)))
+                    .Any(m => m.Role == "assistant" && Services.Voix.LectureDesNombres.ContientUneBalise(m.Contenu)),
+                    lancementNombresPermis)
                 : null;
 
             // LA RÉPONSE ATTENDUE NE PART PAS — voir ReponseNonDonnee (tâche 1941). Le filtre n'existe que si une question est
@@ -5670,7 +5683,13 @@ namespace SchoolWebApp.Api.Builders.impl
 
                 // Hors de l'exercice, une balise de nombre ne reste pas en base : au tour suivant, la lecture des nombres
                 // reprendrait sur ce nombre (le dernier message en montre un), au clavier comme au micro (défaut e8).
-                if (nombresDuTour is null)
+                if (nombresDuTour is null && Services.Voix.LectureDesNombres.GardeSonNombre(contenuPersiste, lancementNombresPermis))
+                {
+                    // Il a annoncé la lecture et montré un nombre : il reste, l'exercice s'ouvre au tour suivant (30/11/2026).
+                    _logger.LogInformation(
+                        "Lecture des nombres lancee par le professeur : nombre garde (conversation {ConversationId}).", conversationId);
+                }
+                else if (nombresDuTour is null)
                 {
                     contenuPersiste = Services.Voix.LectureDesNombres.SansBaliseHorsLecture(contenuPersiste, out var baliseRetiree);
                     if (baliseRetiree || filtreBaliseNombre?.ARetire == true)

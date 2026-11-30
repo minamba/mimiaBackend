@@ -75,6 +75,39 @@ namespace SchoolWebApp.Api.Controllers
         }
 
         /// <summary>
+        /// LES CHAPITRES D'UNE MATIÈRE, POUR « CHOISIR MON CHAPITRE » (30/11/2026) : les notions du programme de SA classe
+        /// dans cette matière, rangées par domaine, avec leur état. Lue SANS marquer la visite de la carte (comme pour un
+        /// parent) : ouvrir la liste dans un cours ne doit pas consommer la fanfare de ses nouvelles victoires.
+        /// </summary>
+        [HttpGet("{id:int}/chapitres")]
+        [SchoolWebApp.Api.Auth.AutoriseEleve]
+        [SwaggerResponse(200, "Les chapitres de la matière.")]
+        [SwaggerResponse(404, "Profil inexistant, n appartenant pas à ce compte, ou matière sans programme.")]
+        public async Task<IActionResult> GetChapitres(
+            int id,
+            [FromQuery] int matiereId,
+            [FromServices] IMaitriseRepository maitrises,
+            [FromServices] IChatContexteResolver resolveur,
+            CancellationToken ct)
+        {
+            var eleve = await resolveur.ResoudreEleveAsync(id);
+            if (eleve is null) return NotFound();
+
+            var progression = await maitrises.GetProgressionAsync(id, marquerVue: false, ct);
+            var matiere = progression?.Matieres.FirstOrDefault(m => m.MatiereId == matiereId);
+            if (matiere is null) return NotFound();
+
+            return Ok(new
+            {
+                matiere.MatiereId,
+                matiere.Libelle,
+                chapitres = matiere.Competences
+                    .Where(c => !c.AutreNiveau)
+                    .Select(c => new { c.Id, c.Libelle, c.Domaine, c.Etat }),
+            });
+        }
+
+        /// <summary>
         /// L'ENFANT EST ACTIF — Camara, le 11/10/2026 : un enfant qui ne fait que
         /// jouer ne laissait aucune trace, et « dernière activité » restait figée.
         /// Les jeux tournent dans le navigateur ; ils appellent cette route au

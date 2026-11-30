@@ -147,6 +147,40 @@ namespace SchoolWebApp.Api.Services.Voix
         [GeneratedRegex(@"^\s*(?:oui|ouais|ouai|d'accord|dac|ok|okay|vas-y|vas y|allez|go|on y va|carr[ée]ment|volontiers|avec plaisir|je veux bien|bien s[uû]r)\b", RegexOptions.IgnoreCase)]
         private static partial Regex Accepte();
 
+        // LE PROFESSEUR LANCE LUI-MÊME LA LECTURE — Camara, le 30/11/2026 (Zakariya, CP) : au retour d'un rechargement, Nora
+        // écrit « On repart sur la lecture des nombres, Zakariya ! Regarde bien ce nouveau nombre. » avec un nombre au tableau.
+        // L'enfant n'avait pas dit « oui » : hors de l'exercice, le code retirait ce nombre (défaut e8) et laissait un tableau
+        // vide ; « Je vois rien au tableau » n'y changeait rien. Les mêmes formes que la proposition (1 et 3), mais sans
+        // exiger le « ? » : quand le message ANNONCE la lecture, son nombre reste, et l'exercice est ouvert au tour suivant
+        // (le dernier message montre un nombre). Un nombre recopié de l'historique sans cette annonce part toujours.
+        [GeneratedRegex(
+            Sujet
+            + @"\s+(?:(?:continuer|continue|recommencer|recommence)\s+(?:à|a)\s+)?(?:re)?(?:lire|lise|lisions|lit|lis)(?!\p{L})"
+            + @"\s+(?:encore\s+)?(?:des|d['’]autres|quelques|de\s+nouveaux|un\s+(?:autre|nouveau))\s+(?:nombres?|chiffres?)(?!\p{L})" + PasDUnCalcul
+            + "|" + Sujet + @"\s+(?:continue|continuer|reprend|reprendre|reprenne|repart|repartir|refait|refaire|refasse|fait|faire|fasse|recommence|recommencer)\s+(?:sur\s+|avec\s+)?(?:la|une|ta)\s+lecture\s+(?:des|de)\s+(?:nombres?|chiffres?)(?!\p{L})" + PasDUnCalcul,
+            RegexOptions.IgnoreCase)]
+        private static partial Regex Lancement();
+
+        /// <summary>
+        /// Le message du professeur annonce-t-il lui-même la lecture des nombres (« On repart sur la lecture des nombres ! »,
+        /// « Tu veux qu'on lise des nombres ? ») ? Alors le nombre qu'il montre n'est pas une recopie : il reste.
+        /// </summary>
+        public static bool LanceLaLecture(string? texte) => !string.IsNullOrEmpty(texte) && Lancement().IsMatch(texte);
+
+        /// <summary>
+        /// Le professeur peut-il lancer la lecture À CE TOUR ? Cours de maths concerné, aucun contrôle ouvert, et l'élève ne
+        /// vient pas de demander d'arrêter ou de changer.
+        /// </summary>
+        public static bool LancementPermis(string? agentSlug, string? niveau, bool controleOuvert, string? messageDeLEleve) =>
+            Concerne(agentSlug, niveau) && !controleOuvert
+            && !Arret().IsMatch(messageDeLEleve ?? string.Empty)
+            && !ChangementDExercice.Demande(messageDeLEleve)
+            && !DemandeUneAutreActivite(messageDeLEleve);
+
+        /// <summary>Ce texte garde-t-il son nombre (lancement permis, annonce de la lecture, balise complète) ?</summary>
+        public static bool GardeSonNombre(string? texte, bool lancementPermis) =>
+            lancementPermis && LanceLaLecture(texte) && !string.IsNullOrEmpty(texte) && BaliseComplete().IsMatch(texte);
+
         // Il veut arrêter ou changer : l'exercice s'arrête là.
         [GeneratedRegex(@"\b(?:arr[êe]te|arr[êe]ter|stop|autre\s+(?:chose|exercice)|on\s+change|change(?:r)?\s+d.exercice|plus\s+de\s+nombres|j.en\s+ai\s+marre|c.est\s+bon\s+les\s+nombres|on\s+fait\s+autre)\b", RegexOptions.IgnoreCase)]
         private static partial Regex Arret();
@@ -660,6 +694,14 @@ namespace SchoolWebApp.Api.Services.Voix
         [GeneratedRegex(@"\n{3,}")]
         private static partial Regex LignesVides();
 
+        // Un tableau ouvert et refermé sans rien dedans (une fois le nombre retiré).
+        [GeneratedRegex(@"\[ARDOISE\]\s*\[/ARDOISE\]", RegexOptions.IgnoreCase)]
+        private static partial Regex ArdoiseVide();
+
+        // « Regarde bien ce nouveau nombre. », « Regarde le nombre au tableau ! » : l'annonce d'un nombre qui n'est plus là.
+        [GeneratedRegex(@"[^.!?\n]*(?<!\p{L})regarde(?:s|z)?\s+(?:bien\s+)?(?:ce|le|cet|un)\s+(?:(?:nouveau|autre|prochain|dernier)\s+)?nombre(?!\p{L})[^.!?\n]*[.!:]*", RegexOptions.IgnoreCase)]
+        private static partial Regex RegardeCeNombre();
+
         /// <summary>
         /// LE MESSAGE DU PROFESSEUR, REMIS EN ORDRE : sa phrase (bravo, encouragement), la consigne du code, la balise. Ce
         /// qu'il aurait écrit au tableau, ses questions et sa propre consigne s'en vont. Un au revoir reste tel quel.
@@ -698,11 +740,15 @@ namespace SchoolWebApp.Api.Services.Voix
         /// </summary>
         public static string SansBaliseHorsLecture(string texte, out bool retire)
         {
-            retire = ContientUneBalise(texte);
+            // UN TABLEAU LAISSÉ VIDE compte aussi (Camara, 30/11/2026) : « Regarde bien ce nouveau nombre. [ARDOISE][/ARDOISE] »
+            // — le nombre parti (ou jamais écrit), l'enfant voyait un tableau vide et cherchait ce qu'on lui montrait.
+            retire = ContientUneBalise(texte) || ArdoiseVide().IsMatch(texte ?? string.Empty);
             if (!retire) return texte ?? string.Empty;
 
             var propre = BaliseOuverte().Replace(texte, string.Empty);
+            propre = ArdoiseVide().Replace(propre, string.Empty);
             propre = ConsigneDuProfesseur().Replace(propre, string.Empty);
+            propre = RegardeCeNombre().Replace(propre, string.Empty);
             var lignes = propre.Split('\n').Select(l => l.TrimEnd());
             return LignesVides().Replace(string.Join("\n", lignes), "\n\n").Trim();
         }
@@ -1405,18 +1451,32 @@ namespace SchoolWebApp.Api.Services.Voix
     /// texte coule sans retard : seule une balise en cours d'écriture est retenue, puis retirée. Le texte gardé en base est
     /// nettoyé dans les deux cas (<see cref="LectureDesNombres.SansBaliseHorsLecture"/>).
     /// </summary>
-    public sealed class FiltreBaliseNombreHorsLecture(bool retenirTout)
+    public sealed class FiltreBaliseNombreHorsLecture(bool retenirTout, bool lancementPermis = false)
     {
         private const string Ouverture = "[LECTURE_IMAGE:nombre]";
         private string _tampon = string.Empty;
+        private string _sorti = string.Empty;
 
         /// <summary>Une balise a été retirée (pour le journal).</summary>
         public bool ARetire { get; private set; }
+
+        /// <summary>Le professeur a lancé la lecture lui-même : son nombre est resté (voir LectureDesNombres.LanceLaLecture).</summary>
+        public bool AGarde { get; private set; }
 
         public string Passer(string fragment)
         {
             _tampon += fragment;
             if (retenirTout) return string.Empty;
+
+            // Il annonce la lecture : sa balise passe telle quelle (30/11/2026).
+            if (LectureDesNombres.GardeSonNombre(_sorti + _tampon, lancementPermis))
+            {
+                AGarde = true;
+                var tout = _tampon;
+                _sorti += tout;
+                _tampon = string.Empty;
+                return tout;
+            }
 
             var propre = LectureDesNombres.SansBaliseComplete(_tampon);
             if (propre.Length != _tampon.Length) ARetire = true;
@@ -1433,11 +1493,20 @@ namespace SchoolWebApp.Api.Services.Voix
 
             var sortie = _tampon[..coupe];
             _tampon = _tampon[coupe..];
+            _sorti += sortie;
             return sortie;
         }
 
         public string Terminer()
         {
+            if (LectureDesNombres.GardeSonNombre(_sorti + _tampon, lancementPermis))
+            {
+                AGarde = true;
+                var tout = _tampon;
+                _tampon = string.Empty;
+                return tout;
+            }
+
             var texte = retenirTout
                 ? LectureDesNombres.SansBaliseHorsLecture(_tampon, out var retire)
                 : LectureDesNombres.SansBaliseComplete(_tampon, ouverteAussi: true, out retire);

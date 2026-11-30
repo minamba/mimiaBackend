@@ -578,6 +578,11 @@ namespace SchoolWebApp.Api.Controllers
                         SchoolWebApp.Domain.Models.FichesRevisionEleve.Reglage,
                         SchoolWebApp.Domain.Models.FichesRevisionEleve.ActifParDefaut, ct),
 
+                    // « CHOISIR MON CHAPITRE » (30/11/2026) : le cours classique montre ou non son bouton.
+                    choixChapitre = await _reglages.EstActifAsync(
+                        SchoolWebApp.Domain.Models.ChoixDuChapitre.Reglage,
+                        SchoolWebApp.Domain.Models.ChoixDuChapitre.ActifParDefaut, ct),
+
                     // LES PODCASTS DE L'ÉLÈVE (15/11/2026) : la grille montre ou non leur carte.
                     podcasts = await _reglages.EstActifAsync(
                         SchoolWebApp.Domain.Models.PodcastsEleve.Reglage,
@@ -680,6 +685,11 @@ namespace SchoolWebApp.Api.Controllers
                 fichesRevision = await _reglages.EstActifAsync(
                     SchoolWebApp.Domain.Models.FichesRevisionEleve.Reglage,
                     SchoolWebApp.Domain.Models.FichesRevisionEleve.ActifParDefaut, ct),
+
+                // « CHOISIR MON CHAPITRE » (30/11/2026) — éteint par défaut.
+                choixChapitre = await _reglages.EstActifAsync(
+                    SchoolWebApp.Domain.Models.ChoixDuChapitre.Reglage,
+                    SchoolWebApp.Domain.Models.ChoixDuChapitre.ActifParDefaut, ct),
 
                 // LES PODCASTS DE L'ÉLÈVE (15/11/2026) — éteints par défaut : chaque épisode coûte un texte et une voix.
                 podcasts = await _reglages.EstActifAsync(
@@ -1119,6 +1129,25 @@ namespace SchoolWebApp.Api.Controllers
             _logger.LogWarning(
                 "Besoins particuliers {Etat} par un administrateur.",
                 requete.Actif ? "ALLUMES" : "ETEINTS");
+
+            return NoContent();
+        }
+
+        /// <summary>
+        /// « CHOISIR MON CHAPITRE » (30/11/2026) : le bouton du cours classique qui ouvre la liste des notions de sa
+        /// classe ; le professeur passe directement au chapitre choisi. Éteint : le bouton disparaît.
+        /// </summary>
+        [HttpPut("choix-chapitre")]
+        [Authorize(Policy = "EstSuperAdmin")]
+        [SwaggerResponse(204, "Réglage enregistré.")]
+        public async Task<IActionResult> DefinirChoixChapitre(
+            [FromBody] DefinirReglageRequest requete, CancellationToken ct)
+        {
+            await _reglages.DefinirAsync(SchoolWebApp.Domain.Models.ChoixDuChapitre.Reglage, requete.Actif, ct);
+
+            _logger.LogWarning(
+                "Choix du chapitre {Etat} par un administrateur.",
+                requete.Actif ? "ALLUME" : "ETEINT");
 
             return NoContent();
         }
