@@ -4936,6 +4936,12 @@ namespace SchoolWebApp.Api.Builders.impl
                 if (faitLangue is not null) declencheur += "\n\n" + faitLangue;
             }
 
+            // #111 KO lot 14 : tout tour d'espagnol venu du micro porte le repère (≈ 5 jetons, seulement s'il manque) : la garde
+            // de sortie MicroSansReprocheGarde le relit et retire tout reproche d'accent, quel que soit le modèle.
+            if (venuDuMicro && !accueil && PromptsPedagogiques.LangueDe(contexte.Conversation.AgentSlug) == "es"
+                && !LangueEtrangereAuTour.MessageVenuDuMicro(declencheur))
+                declencheur += "\n\n" + LangueEtrangereAuTour.RepereMicro + "]";
+
             // LA VITESSE D'ÉCOUTE, MÊME CHEMIN QUE LE TEMPS : elle vit dans le
             // navigateur, elle voyage avec le tour de l'élève, et elle n'est
             // pas persistée. Sans elle, « plus lent » n'a pas de cran de

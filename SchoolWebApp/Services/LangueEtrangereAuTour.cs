@@ -411,6 +411,22 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         public static bool VenuDuMicro(bool ditAuMicro, bool? sonJusteRecu) => ditAuMicro || sonJusteRecu is not null;
 
+        /// <summary>
+        /// #111 KO lot 14 : REPÈRE DU MICRO dans le message envoyé au modèle. Tout tour d'espagnol venu du micro le porte
+        /// (fait 1 bis, <see cref="Voix.ReponseDiteAuMicro"/>, ou repère seul posé par le builder) ; les gardes de sortie
+        /// (<see cref="MicroSansReprocheGarde"/>, <see cref="FormeJusteGarde"/>) le relisent.
+        /// </summary>
+        public const string RepereMicro = "[DIT AU MICRO";
+
+        /// <summary>Le fait 5 d'un mot ✗ redit au micro (A7) commence par ces mots.</summary>
+        public const string RepereRedits = "Au micro, il a redit";
+
+        /// <summary>Le message envoyé au modèle vient-il du micro (un des repères ci-dessus) ?</summary>
+        public static bool MessageVenuDuMicro(string? messageEnvoye) =>
+            !string.IsNullOrEmpty(messageEnvoye)
+            && (messageEnvoye.Contains(RepereMicro, StringComparison.OrdinalIgnoreCase)
+                || messageEnvoye.Contains(RepereRedits, StringComparison.Ordinal));
+
         // ------------------------------------------------------------------ trous et « apprendre à dire »
 
         [GeneratedRegex(@"_{3,}|…\s*\(|\.{3}\s*\(")]
@@ -913,9 +929,20 @@ namespace SchoolWebApp.Api.Services
             var nom = NomDeLaLangue.GetValueOrDefault(langue, "la langue");
             var sb = new StringBuilder();
 
+            // Fait 4 et fait 5 décidés ICI (#111 KO lot 14) : le fait 1 bis a besoin de savoir si le fait 5 parlera.
+            var apprendre = !string.IsNullOrEmpty(message) && ApprendreADire().IsMatch(Dit(message));
+            var correctionEnCours = !accueil && !apprendre && !string.IsNullOrWhiteSpace(message) && !PasseAAutreChose(message)
+                && DernierTableau(tableauProf) is { } tableauEnCours && tableauEnCours.Contains('✗');
+
             // Audit 1105 (A7) : au micro, les mots ✗ du tableau redits avec le bon son (accents perdus par la transcription).
-            var (messageAuSon, redits) = ditAuMicro && !accueil && !string.IsNullOrWhiteSpace(message)
-                ? AuSon(message, CroixDuTableau(DernierTableau(tableauProf)).Concat(fil is null ? [] : MotsEnAttente(fil, null)))
+            // #111 KO lot 14 (CAUSE) : A7 y ajoutait les mots en attente des tableaux d'AVANT (MotsEnAttente du fil) et le fait
+            // 1 bis les retirait de sa liste « transcription, pas une faute » en comptant sur le fait 5… qui ne part que si le
+            // tableau AFFICHÉ porte une ✗. « frances » (faute tapée d'une séance d'avant, laissée « pour plus tard ») redit au
+            // micro sur un tableau sans ✗ ne recevait donc plus aucun fait : le professeur le reprochait (« il manque un accent »).
+            // Désormais : « redit = corrigé » seulement pour les ✗ du tableau affiché pendant une correction en cours (fait 5) ;
+            // un mot en attente d'avant, redit au micro, reste EN ATTENTE et n'est pas reproché (fait 1 bis).
+            var (messageAuSon, redits) = ditAuMicro && correctionEnCours
+                ? AuSon(message!, CroixDuTableau(DernierTableau(tableauProf)))
                 : (message, new List<string>());
 
             // 1. Orthographe d'une réponse TAPÉE (pas au micro : elle se juge au son).
@@ -973,7 +1000,11 @@ namespace SchoolWebApp.Api.Services
                     .Where(f => !redits.Contains(f.Tape, StringComparer.OrdinalIgnoreCase)).ToList();
                 if (perdus.Count > 0)
                 {
-                    sb.Append("[DIT AU MICRO, PAS TAPÉ — la transcription a écrit ");
+                    // #111 KO lot 14 : un mot encore en attente d'une correction ÉCRITE (tableau d'avant) reste en attente ; il
+                    // n'est ni reproché ni déclaré corrigé sur ce message dit au micro.
+                    var enAttente = fil is null || accueil ? [] : MotsEnAttente(fil, null).Select(m => m.Tape)
+                        .Where(t => perdus.Any(f => string.Equals(f.Tape, t, StringComparison.OrdinalIgnoreCase))).ToList();
+                    sb.Append(RepereMicro + ", PAS TAPÉ — la transcription a écrit ");
                     // #95 KO lot 9 : « pour « está » » donnait la forme juste au professeur, qui la recopiait
                     // (« Es la misma palabra que antes, "está" », puis « réécris "Mi madre está cansada" avec l'accent »).
                     sb.Append(string.Join(", ", perdus.Select(f => $"« {f.Tape} »")));
@@ -981,7 +1012,12 @@ namespace SchoolWebApp.Api.Services
                         + "réécris pas ces mots avec leurs accents, ne lui demande pas de les réécrire (ni maintenant ni "
                         // Audit 1105 (A7) : « fais-le TAPER » (fait du micro) l'emportait : « tape-moi la phrase avec l'accent ».
                         + "plus tard) : juge le SON. Même si tu lui avais demandé de réécrire sa phrase, ne lui demande pas "
-                        + "de la taper pour ces mots : le son suffit.]");
+                        + "de la taper pour ces mots : le son suffit.");
+                    if (enAttente.Count > 0)
+                        sb.Append($" {string.Join(", ", enAttente.Select(t => $"« {t} »"))} attendai{(enAttente.Count > 1 ? "en" : "")}t déjà "
+                            + "une correction ÉCRITE d'avant : ce n'est pas corrigé pour autant, ça reste à reprendre plus tard À "
+                            + "L'ÉCRIT (tapé), jamais sur ce message dit au micro.");
+                    sb.Append(']');
                 }
             }
 
@@ -1026,7 +1062,6 @@ namespace SchoolWebApp.Api.Services
             // 4. « Je voudrais apprendre à dire mon âge, j'ai douze ans » : pas SA phrase en modèle. #95 KO lot 7 : le
             // professeur ouvrait par « Oui, "tengo doce años" c'est exactement ça » et gardait au tableau l'ancienne
             // phrase qui la contenait déjà.
-            var apprendre = !string.IsNullOrEmpty(message) && ApprendreADire().IsMatch(Dit(message));
             if (apprendre)
             {
                 if (sb.Length > 0) sb.Append("\n\n");
@@ -1039,8 +1074,7 @@ namespace SchoolWebApp.Api.Services
 
             // 5. #95 KO lot 7 : une correction EN COURS (lignes ✗ au dernier tableau) et il répond. Le professeur réécrivait
             // toute la phrase corrigée (« Hablo un poco español y francés. ») alors qu'il n'avait corrigé qu'un mot.
-            var correctionEnCours = !accueil && !apprendre && !string.IsNullOrWhiteSpace(message) && !PasseAAutreChose(message)
-                && DernierTableau(tableauProf) is { } tableau && tableau.Contains('✗');
+            // (correctionEnCours est décidé en tête, avant le fait 1 bis.)
             if (correctionEnCours)
             {
                 // Audit 1105 (A7, KO) : au MICRO, « Mi madre esta cansada » redit après ✗ « esta » : la transcription n'écrit
@@ -1091,11 +1125,13 @@ namespace SchoolWebApp.Api.Services
                     var autres = MotsEnAttente(liste, message).Select(m => m.Tape)
                         .Where(t => !reste.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList();
                     if (autres.Count > 0)
-                        sb.Append($" Des tableaux d'avant, encore à corriger : {string.Join(", ", autres.Select(t => $"« {t} »"))}.");
+                        sb.Append($" Des tableaux d'avant, encore à corriger : {string.Join(", ", autres.Select(t => $"« {t} »"))}"
+                            // #111 KO lot 14 : au micro, cette liste faisait reprocher « frances » redit à voix haute.
+                            + (ditAuMicro ? " (plus tard, à l'écrit tapé : jamais sur ce message dit au micro)." : "."));
                     sb.Append(DejaCorriges(liste, reste.Concat(autres).ToList()));
                 }
                 if (redits.Count > 0)
-                    sb.Append($" Au micro, il a redit {string.Join(", ", redits.Select(t => $"« {t} »"))} avec le bon SON (la "
+                    sb.Append($" {RepereRedits} {string.Join(", ", redits.Select(t => $"« {t} »"))} avec le bon SON (la "
                         + "transcription n'écrit pas les accents) : c'est CORRIGÉ. Valide-le sans parler d'accent et sans lui "
                         + "demander de le taper (même si tu lui avais demandé de réécrire sa phrase) ; au tableau, la forme "
                         + "juste remplace la sienne.");

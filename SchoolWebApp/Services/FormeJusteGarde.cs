@@ -58,7 +58,9 @@ namespace SchoolWebApp.Api.Services
         public static FormeJusteGarde? Depuis(string? agentSlug, IEnumerable<DomainMessage>? historique, string? messageEnvoye, bool accueil)
         {
             if (Prompts.PromptsPedagogiques.LangueDe(agentSlug) != "es") return null;
-            if (!string.IsNullOrEmpty(messageEnvoye) && messageEnvoye.Contains("[DIT AU MICRO", StringComparison.OrdinalIgnoreCase)) return null;
+            // #111 KO lot 14 : tous les repères du micro (le fait 5 « redit au micro » seul n'était pas vu : la garde jugeait
+            // alors la transcription comme un écrit tapé et sortait « Regarde encore « frances » : il manque un accent »).
+            if (LangueEtrangereAuTour.MessageVenuDuMicro(messageEnvoye)) return null;
             var reponse = accueil ? null : ReponseDeLEleve(messageEnvoye);
             return Pour(historique?.Select(m => (m.Role ?? string.Empty, (string?)m.Contenu)) ?? [], reponse, accueil);
         }
@@ -419,7 +421,7 @@ namespace SchoolWebApp.Api.Services
             new($@"(?<!\p{{L}}){Regex.Escape(mot).Replace(@"\ ", @"\s+")}(?!\p{{L}})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>Fins de phrase (indice juste après), hors guillemets « ».</summary>
-        private static IEnumerable<int> Fins(string texte)
+        internal static IEnumerable<int> Fins(string texte)
         {
             var dansCitation = 0;
             for (var i = 0; i < texte.Length; i++)

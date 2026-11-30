@@ -314,5 +314,38 @@ namespace SchoolWebApp.Tests.CorpusRejeu
             Ecrire("QuestionEnAttente.Concerne.prof", Profs.Value,
                 m => Q("Attends, pourquoi on dit « el agua » alors que agua c'est féminin ?", m.Texte));
         }
+
+        // ------------------------------------------------------------------ #111 KO lot 14 (Mins) : micro sans reproche d'accent
+
+        /// <summary>
+        /// #111 KO lot 14 : (1) le fait de langue AU MICRO avec « frances » en attente d'un tableau d'avant (tableau affiché
+        /// sans ✗) ; (2) pire cas de la garde de sortie MicroSansReprocheGarde allumée sur TOUS les messages du prof (en
+        /// prod : espagnol dit au micro seulement). Garde lue par réflexion : « absent » sur une version qui ne l'a pas.
+        /// </summary>
+        [Fact]
+        public void MicroSansReproche111Lot14_instantane()
+        {
+            var fil = new List<(string Role, string? Contenu)>
+            {
+                ("user", "Hablo un poco español y frances."),
+                ("assistant", "Presque ! [ARDOISE]\nHablo un poco español y frances.\n✗ « frances » : il manque un accent écrit\n[/ARDOISE]\nRéécris ce mot."),
+                ("user", "on garde frances pour plus tard"),
+                ("assistant", "D'accord. [ARDOISE]\n¿Hablas otros idiomas?\n[/ARDOISE]\n¿Hablas otros idiomas?"),
+            };
+            var t = LangueEtrangereAuTour.TableauAffiche(fil);
+            Ecrire("LangueEtrangereAuTour.Fait.espagnol-micro-frances-en-attente.eleve", Eleves.Value,
+                m => LangueEtrangereAuTour.Fait("agent-espagnol", "CINQUIEME", m.Texte, fil[^1].Contenu, null, true,
+                    porteurDuTableau: t.Porteur, reponsesDepuisLeTableau: t.ReponsesDepuis, fil: fil));
+            var type = typeof(LangueEtrangereAuTour).Assembly.GetType("SchoolWebApp.Api.Services.MicroSansReprocheGarde");
+            var depuis = type?.GetMethod("Depuis", BindingFlags.Public | BindingFlags.Static);
+            Ecrire("MicroSansReprocheGarde.prof", Profs.Value, m =>
+            {
+                if (depuis is null) return "absent";
+                var g = depuis.Invoke(null, ["agent-espagnol", "x\n\n[DIT AU MICRO]", false])!;
+                var passer = (string)type!.GetMethod("Passer")!.Invoke(g, [m.Texte])!;
+                var fin = (string)type.GetMethod("Terminer")!.Invoke(g, null)!;
+                return Reecrit(m.Texte, passer + fin);
+            });
+        }
     }
 }
