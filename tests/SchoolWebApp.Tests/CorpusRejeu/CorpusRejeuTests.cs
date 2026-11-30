@@ -210,18 +210,9 @@ namespace SchoolWebApp.Tests.CorpusRejeu
         [Fact]
         public void DicteeMiseDeCote_instantane()
         {
-            const string accueil = "Bonjour ! On reprend ta dictée de mots.
-[DICTEE_AU_TABLEAU]26[/DICTEE_AU_TABLEAU]
-Erreur n°3, « chat » : regarde la fin du mot.";
+            const string accueil = "Bonjour ! On reprend ta dictée de mots.\n[DICTEE_AU_TABLEAU]26[/DICTEE_AU_TABLEAU]\nErreur n°3, « chat » : regarde la fin du mot.";
             const string dicte = "D'accord ! [DICTEE]sac pot rue[/DICTEE] Écris les trois mots.";
-            const string comparaison = "Voyons ta copie.
-[ARDOISE]
-La dictée
-sac pot rue
-Ta copie
-sac pot ru
-[/ARDOISE]
-Erreur n°1, « rue » : il manque une lettre muette à la fin.";
+            const string comparaison = "Voyons ta copie.\n[ARDOISE]\nLa dictée\nsac pot rue\nTa copie\nsac pot ru\n[/ARDOISE]\nErreur n°1, « rue » : il manque une lettre muette à la fin.";
             var methodes = typeof(NouvelleVersionDuTexte).GetMethods(BindingFlags.Public | BindingFlags.Static).Where(x => x.Name == "DicteeMiseDeCote").ToList();
             var parFil = methodes.FirstOrDefault(x => x.GetParameters()[0].ParameterType == typeof(IReadOnlyList<(bool, string?)>));
             var parEleve = methodes.FirstOrDefault(x => x.GetParameters()[0].ParameterType == typeof(IReadOnlyList<string?>));
