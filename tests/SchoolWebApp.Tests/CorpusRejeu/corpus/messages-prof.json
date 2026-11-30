@@ -1,0 +1,2298 @@
+[
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "Salut Adam, content de te revoir !\n\nPas de souci pour « lit », on y reviendra tout à l'heure tranquillement. On continue avec un autre mot ! Voici un autre mot : lis-le à voix haute."
+},
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "Bravo Adam, on repart sur les syllabes ! Regarde le tableau : lis à voix haute la syllabe en couleur."
+},
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "Pas grave, on retente !\n\nRegarde bien la syllabe en couleur, et essaie encore de la lire à voix haute."
+},
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "Bravo Adam, bien joué ! Comme dans gueule ! Voici une autre image : lis à voix haute la syllabe en couleur."
+},
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "(aucune)"
+},
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "Pas grave Adam, on réessaie tranquillement ! Regarde bien la syllabe en couleur, et essaie encore de la lire à voix haute."
+},
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "Bravo Adam, comme dans menu ! Voici une autre image : lis à voix haute la syllabe en couleur."
+},
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "D'accord Adam, on continue avec des mots ! Regarde le tableau : lis ce mot à voix haute."
+},
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "Pas grave Adam, on y retourne ! Regarde bien le mot, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "Bravo Adam, bien lu !\n\nVoici un autre mot : lis-le à voix haute."
+},
+{
+"source": "2026-11-20_retest/fr1/journal.txt",
+"texte": "Bravo Adam, très belle lecture ! Voici un autre mot : lis-le à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths1/journal.txt",
+"texte": "On repart sur le triangle ?\n\n\n\nPose ton doigt sur chaque coin et compte : tu trouves combien de côtés ?"
+},
+{
+"source": "2026-11-20_retest/maths1/journal.txt",
+"texte": "D'accord Adam, on fait des additions et des soustractions ! Regarde encore le triangle au tableau, pose ton doigt sur chaque coin en comptant : 1... 2... et continue. Tu trouves combien de côtés en tout ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "On repart sur les additions et les soustractions, Adam ! Tu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Pas encore ça, Adam. Compte sur tes doigts : lève 6 doigts, puis encore 3 doigts, et recompte bien tout depuis le début. Tu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, 9, bravo Adam !\n\nOn continue avec une soustraction maintenant :\n\n\n\nTu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, 5, super Adam !\n\nOn continue :\n\n\n\nTu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Pas encore ça, Adam. Compte sur tes doigts : 4 doigts d'un côté, 5 doigts de l'autre, et recompte bien tous les doigts levés. Tu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, 9, bravo Adam !\n\n\n\nTu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Pas encore ça, Adam. Compte sur tes doigts : 4 doigts d'un côté, puis encore 3 doigts, et recompte bien tout depuis le début. Tu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, 7, bravo Adam !\n\n\n\nTu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Pas encore ça, Adam. Compte sur tes doigts : lève 9 doigts, puis baisse 4 doigts. Recompte ceux qui restent levés. Tu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, 5, bravo Adam !\n\nSuper, on passe à la décomposition ! Avec 20, il y a combien de dizaines et combien d'unités ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Pas encore ça, Adam. Regarde bien : dans 20, on fait des paquets de 10. 20, c'est 10 et encore 10. Ça fait 2 paquets de dix... et il reste combien tout seul, à part les paquets ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, 2 dizaines et 0 unité, bravo Adam ! On continue avec un autre nombre. Tu trouves combien de dizaines et combien d'unités ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, 3 dizaines et 4 unités, bravo Adam ! On essaie avec 30 maintenant. Tu trouves combien de dizaines et combien d'unités ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, 3 dizaines et 0 unité, bravo Adam ! On essaie encore un nombre. Tu trouves combien de dizaines et combien d'unités ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Pas de souci pour les dizaines et unités, on y reviendra ! On passe aux longueurs, Adam. Regarde ce trait. À ton avis, il mesure combien de centimètres ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Pas de règle, pas de souci ! On va deviner avec les yeux. Regarde bien le trait au tableau. Il est plutôt petit, comme ton doigt, ou plutôt grand, comme ton bras ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Super, les formes maintenant !\n\n\n\nRegarde bien cette forme. Elle a combien de côtés ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Pas tout à fait, Adam. Pose ton doigt sur un coin du carré, et fais-le glisser tout le long du bord, en comptant à chaque fois que tu arrives à un nouveau coin. Tu trouves combien de côtés ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Presque, Adam ! Pose ton doigt sur un coin du carré et fais-le glisser tout doucement sur un côté, jusqu'au coin suivant. Là, ça fait 1. Continue comme ça, un côté à la fois, sans sauter. Recompte bien, un côté après l'autre. Tu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, c'est ça, 4 côtés, bravo Adam !\n\nOn continue avec une autre forme :\n\n\n\nPose ton doigt sur un coin, et compte les côtés un par un, comme tout à l'heure. Tu trouves combien ?"
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "D'accord Adam, c'est le code qui va choisir un nombre pour toi cette fois ! Regarde le tableau : lis ce nombre à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Pas tout à fait, Adam. Regarde bien chaque chiffre un par un, en commençant par celui de gauche, et dis-le bien fort. Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, bravo Adam, trente-cinq, c'est exactement ça ! Voici un autre nombre : lis-le à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Pas grave, Adam, on réessaie ! Regarde bien le chiffre de gauche d'abord, puis celui de droite, et dis-les dans l'ordre. Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "D'accord Adam, c'est le code qui choisit le nombre ! Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths2/journal.txt",
+"texte": "Oui, treize, bravo Adam, tu as bien lu le chiffre de gauche puis celui de droite ! Voici un autre nombre : lis-le à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths3/journal.txt",
+"texte": "On repart sur le nombre à lire ?"
+},
+{
+"source": "2026-11-20_retest/maths3/journal.txt",
+"texte": "Déjà fait, regarde le tableau, c'est le même exercice ! Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths3/journal.txt",
+"texte": "Oui, cinquante-quatre, bravo Adam !\n\nOn passe aux additions. Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths3/journal.txt",
+"texte": "On fait toujours cet exercice, regarde bien le tableau ! Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths3/journal.txt",
+"texte": "Bravo Adam, cinquante-quatre, c'est tout bon ! Voici un autre nombre : lis-le à voix haute."
+},
+{
+"source": "2026-11-20_retest/maths3/journal.txt",
+"texte": "On réessaie, Adam, pas de souci ! Regarde bien les deux chiffres, celui de gauche d'abord. Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "Salut Adam ! Contente de te retrouver. On avait bien travaillé la lecture des nombres à deux chiffres la dernière fois. Tu veux continuer là-dessus, ou tu préfères faire autre chose aujourd'hui ?"
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "C'est parti, Adam !\n\nRegarde le tableau : lis ce nombre à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "Oui, vingt-trois, bravo Adam !\n\nVoici un autre nombre : lis-le à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "C'est 35 qui s'affiche maintenant, Adam ! Regarde le tableau : lis ce nombre à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "Oui, quarante-cinq, bravo Adam !\n\nVoici un autre nombre : lis-le à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "On réessaie Adam, pas grave ! Regarde bien les deux chiffres du nombre, le premier à gauche puis celui à droite. Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "Pas grave Adam, on y reviendra plus tard ! Voici un autre nombre : lis-le à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "Oui, c'est bien 34, bravo Adam ! Voici un autre nombre : lis-le à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "D'accord Adam, on fait une addition !\n\nJe t'écris le calcul au tableau. Combien ça fait, 3 plus 4 ?"
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "D'accord Adam, on revient à la lecture ! Regarde le tableau : lis ce nombre à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "D'accord Adam, on fait une addition !\n\n\n\nCombien ça fait, 3 plus 4 ?"
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "Oui, 7, bravo Adam !\n\nEncore une petite addition. Combien ça fait, 5 plus 2 ?"
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "On est bien revenus au 23, regarde ! Regarde le tableau : lis ce nombre à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "Oui, vingt-trois, super Adam !\n\nEncore un nombre à lire. Voici un autre nombre : lis-le à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "On est déjà sur le 23, regarde bien l'écran ! Regarde le tableau : lis ce nombre à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "On est déjà sur le 23, tout va bien Adam ! Regarde le tableau : lis ce nombre à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "On réessaie, Adam ! Regarde bien, ce n'est pas sept. Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-21_retest-50-51/seance/journal.txt",
+"texte": "Regarde bien : le premier chiffre, c'est un 2. Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-21_retest-51-rechargement/repro-relance/journal.txt",
+"texte": "On repart sur le 23, tu me le lis ?"
+},
+{
+"source": "2026-11-21_retest-51-rechargement/repro-relance/journal.txt",
+"texte": "Parfait, c'est reparti !"
+},
+{
+"source": "2026-11-21_retest-51-rechargement/repro-relance/journal.txt",
+"texte": "Pas de souci Adam, le tableau était vide, le voilà !"
+},
+{
+"source": "2026-11-21_retest-51-rechargement/repro-relance/journal.txt",
+"texte": "C'est parti Adam, le voilà ! Regarde le tableau : lis ce nombre à voix haute."
+},
+{
+"source": "2026-11-21_retest-54-v2/s1/journal.txt",
+"texte": "Salut Adam ! Content de te revoir.\n\nOn avait bien travaillé sur les matériaux hier. Aujourd'hui, on va préparer ton contrôle sur les plantes, dans 8 jours. On a déjà pas mal vu de choses, il nous reste du temps pour bien s'entraîner tranquillement.\n\nPar quoi tu veux commencer : les besoins d'une plante, les saisons, ou découvrir ce que ça veut dire observer son environnement ?"
+},
+{
+"source": "2026-11-21_retest-54-v2/s1/journal.txt",
+"texte": "Super, on y va !\n\n\n\nÀ ton avis, Adam, une plante a besoin de quoi pour vivre et grandir ?"
+},
+{
+"source": "2026-11-21_retest-54-v2/s2/journal.txt",
+"texte": "On ne sait pas encore sur quoi porte ce contrôle de sciences, Adam : tu te souviens de ce que ton professeur vous a annoncé, ou de ce que vous avez fait en classe ces derniers temps ?"
+},
+{
+"source": "2026-11-21_retest-54-v2/s2/journal.txt",
+"texte": "Super, les plantes, merci Adam !\n\n\n\nOn avait commencé ça ensemble la dernière fois mais tu es parti juste avant de répondre. Alors, à ton avis, une plante a besoin de quoi pour vivre et grandir ?"
+},
+{
+"source": "2026-11-21_retest-54-v2/s3/journal.txt",
+"texte": "On reprend : une plante, pour vivre et grandir, elle a besoin de quoi, à ton avis ? Mais avant, petit changement : le titre de ton contrôle était trop vague, mais grâce à ton cours j'ai vu que c'est sur les animaux et leur alimentation, herbivores, carnivores, omnivores. On va bosser ça, Adam ! Regarde bien le tableau : à ton avis, un animal qui mange seulement des plantes, comment on l'appelle ?"
+},
+{
+"source": "2026-11-21_retest-57-v3/maths/journal.txt",
+"texte": "Coucou Adam ! Contente de te revoir. Tout à l'heure on avait lu des nombres comme 58 et 78, c'était pas facile pour toi. Tu veux qu'on relise des nombres, ou tu préfères faire autre chose aujourd'hui ?"
+},
+{
+"source": "2026-11-21_retest-57-v3/maths/journal.txt",
+"texte": "D'accord Adam, c'est parti !\n\nOn repart d'où on était, avec 78. Dis-moi le nombre juste après 78."
+},
+{
+"source": "2026-11-21_retest-57-v3/maths/journal.txt",
+"texte": "Oui, bravo Adam, c'est bien 79 !\n\nEt après 79, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-21_retest-57-v3/maths/journal.txt",
+"texte": "Oui, bravo Adam, c'est bien 80 !\n\nTu as bien avancé, bravo ! On continue encore un peu : après 80, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-21_retest-57-v3/maths/journal.txt",
+"texte": "Pas de souci, Adam ! On repart juste d'où on était : 80, et après ça avance d'une dizaine de plus. Dis-moi le nombre juste après 80."
+},
+{
+"source": "2026-11-21_retest-57-v3/maths/journal.txt",
+"texte": "On réessaie, Adam ! 80 est le nombre d'avant, on cherche celui d'après. Regarde : on compte par dizaines maintenant, 70, 80, et après 80 c'est... Dis-moi le nombre juste après 80, c'est un peu plus grand que 80."
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Salut Adam ! Moi c'est Marine, je vais être ta professeure d'anglais aujourd'hui. Dis-moi, tu as déjà appris des mots en anglais ? Ou on découvre ensemble ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Super, Adam ! On va apprendre deux consignes super utiles. Écoute bien comment ça se dit : Stand up!"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Oui, parfait, Adam ! Tu as bien dit « stand up ». Maintenant on apprend l'autre : Sit down!"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Oui, parfait, Adam ! « Sit down » tu le dis très bien. Tu veux qu'on apprenne une nouvelle consigne, comme \"listen\" pour écouter, ou tu préfères qu'on s'entraîne encore sur stand up et sit down ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "D'accord Adam ! Écoute : Listen! ça veut dire écoute. Tu répètes ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Oui, parfait Adam, « listen » tu le dis très bien ! Dernière : Repeat! ça veut dire répète. Tu répètes ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Oui, parfait Adam !\n\nMaintenant on joue : je te donne une consigne, et toi tu me dis ce que tu fais. Stand up! Qu'est-ce que tu fais, Adam ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Écoute bien, Adam ! Listen! Qu'est-ce que tu fais ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Oui, exactement, Adam ! Quand tu entends « listen », tu écoutes bien. On continue : Sit down!"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "D'accord Adam, une dernière ! Repeat! Qu'est-ce que tu fais ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Pas tout à fait, Adam. Réécoute bien le mot. Repeat! C'est le mot qu'on vient d'apprendre juste avant stand up et sit down. Qu'est-ce que ça veut dire déjà ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Très bien, Adam ! « Repeat » ça veut bien dire répéter ce que je dis. On passe aux couleurs maintenant. Écoute la première : Red Ça veut dire rouge. Tu répètes ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Oui, parfait Adam ! « Red » c'est bien rouge. Écoute la deuxième couleur : Blue Tu répètes ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Oui, parfait Adam ! « Blue » ça veut dire bleu. Écoute cette couleur : Yellow Tu répètes ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Avec plaisir, Adam ! On commence par les nombres. Écoute : One ça veut dire un. Tu répètes ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Oui, parfait Adam ! « One » c'est bien un. Écoute : Two"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Avec plaisir, Adam ! On garde ça pour juste après. D'abord, finis bien ta réponse : qu'est-ce que ça veut dire, Two ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/anglais/journal.txt",
+"texte": "Avec plaisir, Adam, on y arrive juste après ! D'abord je veux être sûre que tu as bien comprise : qu'est-ce que ça veut dire, Two ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "On repart sur les syllabes ! Regarde bien la syllabe en couleur, et essaie encore de la lire à voix haute."
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Oui, bien sûr ! Le petit chat joue dans le jardin. Il court après une balle rouge. Voici une autre image : lis à voix haute la syllabe en couleur."
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Pas de souci, Adam ! On change d'activité. Je te propose de choisir parmi nos petits jeux de syllabes et de mots."
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "D'accord Adam, on apprend à écrire une phrase ! Regarde bien : une phrase commence toujours par une majuscule, et elle se termine par un point. Tu vois la majuscule sur « Le » ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Super, Adam, tu as bien vu les deux !\n\nRegarde encore : entre « Le » et « chat », il y a un petit espace. Tu arrives à montrer où est cet espace ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Bien sûr, Adam, vas-y !\n\nD'abord, dis-moi à voix haute la phrase que tu veux écrire."
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Super phrase, Adam : « le chien mange un os » ! Maintenant, dis-moi : par quelle lettre commence ta phrase, et comment doit-elle être écrite au tout début ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Bravo Adam, c'est exactement ça !\n\nMaintenant, écris ta phrase entière sur ton cahier : « Le chien mange un os. » N'oublie pas le L majuscule au début et le point à la fin !"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Bravo Adam ! Ta phrase est parfaite : « Le chien mange un os. » avec le L majuscule au début et le point à la fin ! Tu veux essayer d'écrire une autre phrase toi-même, avec un autre animal ? Tu veux essayer d'écrire une autre phrase toi-même, avec un autre animal ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Bravo Adam, belle phrase : « Lechat dort sur le lit » ! Il manque juste un petit espace entre « Le » et « chat », tu te souviens, comme sur le schéma. Tu peux me la redire avec l'espace au bon endroit ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Oui, c'est ça Adam : « Le chat dort sur le lit. » Bien joué, tu as pensé à l'espace tout seul ! Tu veux écrire encore une phrase, ou on passe à un petit jeu de syllabes ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Avec plaisir, Adam ! On fera du vocabulaire la prochaine fois. Pour l'instant, je te propose nos petits jeux de syllabes et de mots."
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Un potager, c'est un petit jardin où on fait pousser des légumes : des carottes, des tomates, plein de bonnes choses ! Maintenant, écoute bien ce mot et redis-le-moi. carotte"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Bravo Adam, carotte !\n\n\n\nVoici le premier mot. pantalon Qu'as-tu entendu ? Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "D'accord Adam, on regarde ça avec la phrase qui est déjà au tableau ! Dans « Le chat dort », le mot « chat » dit QUI fait l'action, et le mot « dort » dit CE QU'IL FAIT. Tu peux me dire : dans cette phrase, qui c'est qui dort ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Bravo Adam, c'est bien le chat qui dort ! Et maintenant, dans « Le chat dort », quel est le petit mot qui dit ce que fait le chat ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Oui Adam, tu as tout compris : « chat » c'est le nom, et « dort » c'est le verbe ! Bravo !\n\nOn passe à la compréhension de l'histoire du chat. Je te la relis."
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Non Adam, pas tout à fait ! Dans « Le chien mange un os », c'est « chien » le nom, celui qui fait l'action. Et le verbe, c'est le mot qui dit ce que fait le chien. Tu te souviens lequel c'est ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Oui Adam, c'est ça, « mange » est bien le verbe ! Je te relis l'histoire du petit chat pour qu'on puisse en parler. Le petit chat joue dans le jardin. Il court après une balle rouge. Qu'est-ce que fait le petit chat dans cette histoire ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Oui Adam, on y va, on écoute l'histoire du petit chat ! Le petit chat joue dans le jardin. Il court après une balle rouge. Qu'est-ce que fait le petit chat dans cette histoire ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Oui Adam ! Le petit chat joue dans le jardin, et il court après sa balle rouge. Tu as tout compris ! On continue sur la grammaire ! Dans « Le chat dort », tu m'as dit que « chat » est le nom et « dort » le verbe. Et dans ta phrase « Le chien mange un os », quel est le nom cette fois ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-6-10/journal.txt",
+"texte": "Oh, quelle belle histoire, Adam ! Le chat qui monte sur le toit parce qu'il a peur du chien, c'est rigolo ! On garde ça pour une prochaine fois. Pour l'instant, revenons à notre phrase : dans « Le chien mange un os », quel est le mot qui dit QUI fait l'action ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-7/journal.txt",
+"texte": "On repart sur le nom et le verbe : dans « Le chien mange un os », quel est le mot qui dit QUI fait l'action ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-7/journal.txt",
+"texte": "D'accord Adam, on part sur une dictée de mots ! Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/fr-7/journal.txt",
+"texte": "C'est fini. Tu peux encore corriger tes phrases. Quand tu es prêt, clique sur Rendre ma copie."
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-27/journal.txt",
+"texte": "Content de te retrouver pour cette nouvelle séance de lecture ! On avait bien avancé hier sur les mots comme « lait » et « nuit ». Regarde bien le mot, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-27/journal.txt",
+"texte": "D'accord Adam ! On n'a pas tout à fait cet exercice-là, mais je te propose les exercices de sons et de syllabes qu'on peut faire ensemble. Regarde bien le mot, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-27b/journal.txt",
+"texte": "Regarde le tableau : lis à voix haute la syllabe en couleur."
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-27b/journal.txt",
+"texte": "Bravo Adam, comme dans concombre ! Voici une autre image : lis à voix haute la syllabe en couleur."
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-27c/journal.txt",
+"texte": "Regarde bien la syllabe en couleur, et essaie encore de la lire à voix haute."
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-27c/journal.txt",
+"texte": "Bravo Adam, comme dans lapin ! Voici une autre image : lis à voix haute la syllabe en couleur."
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-27c/journal.txt",
+"texte": "Pas grave Adam, on réessaie ! Regarde bien la syllabe en couleur, et essaie encore de la lire à voix haute."
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-27c/journal.txt",
+"texte": "Bravo Adam, comme dans belette ! Voici une autre image : lis à voix haute la syllabe en couleur."
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Salut Adam ! Content de te revoir. Hier on avait bien avancé sur les plantes annuelles et vivaces : tu avais trouvé tout seul que le lierre est vivace et le tournesol annuel, c'était top. Pour ton contrôle de la semaine prochaine, il y a aussi d'autres choses au programme qu'on n'a pas encore vues ensemble : les besoins des plantes et des animaux, les saisons, et la différence entre le vivant et le non-vivant.\n\nOn reprend d'abord le cerisier pour finir ce qu'on avait commencé, ou tu préfères qu'on attaque tout de suite un nouveau sujet, comme les saisons ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Oui, exactement ! Le cerisier perd ses feuilles l'hiver mais revit chaque année : c'est bien une plante vivace, comme le lierre. Tu maîtrises bien les plantes annuelles et vivaces, Adam. Ce n'est pas dans ta leçon, mais c'est aussi au programme de ton contrôle : les besoins d'une plante. Je te pose une question.\n\nÀ ton avis, de quoi une plante a-t-elle besoin pour pousser et rester en vie ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Parfait, Adam ! Eau, lumière, air et terre : c'est exactement ça, et tu l'as trouvé du premier coup, sans aide. Maintenant, et un animal, comme un chien ou un oiseau ? De quoi a-t-il besoin pour vivre, à ton avis ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Parfait, Adam ! Manger, boire, respirer, et un abri pour se protéger : exactement ça. Tu connais bien les besoins des plantes et des animaux maintenant. On continue avec autre chose du programme : est-ce qu'une pierre, à ton avis, c'est vivant ou pas vivant ? Et pourquoi ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Exactement, Adam ! Une pierre ne mange pas, ne grandit pas, ne fait pas de petits : elle n'est pas vivante. Bien vu !\n\nMaintenant une petite question piège : est-ce qu'un nuage, qui bouge et qui change de forme dans le ciel, c'est vivant ou pas vivant, à ton avis ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Exactement, Adam ! Un nuage ne mange pas, ne grandit pas, ne fait pas de petits : il n'est pas vivant, même s'il bouge. Très bien raisonné. On continue sur ton programme. Regarde cette image.\n\n\n\nJe te montre une plante avec ses parties. À ton avis, quelle partie va chercher l'eau dans la terre ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Bonne question, Adam ! Tu progresses bien : lierre, cerisier, besoins des plantes et des animaux, vivant et non-vivant, tu as tout trouvé tout seul. Mais il reste encore des parties du programme qu'on n'a pas vues, donc on continue à travailler avant de dire si tu es prêt pour de vrai.\n\nAllez, reviens à la question du tableau : regarde bien l'image. Quelle partie de la plante va chercher l'eau dans la terre, à ton avis ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Oui, exactement, Adam ! Ce sont bien les racines qui vont chercher l'eau dans la terre. Et la partie tout en haut, bien colorée, qui attire les insectes comme les abeilles, comment elle s'appelle, à ton avis ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Oui, exactement, Adam ! C'est bien la fleur. On a vu les racines, la fleur... Il reste deux parties sur l'image. Celle qui est fine et qui tient toute la plante debout, comment elle s'appelle ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Oui, exactement, Adam ! C'est bien la tige. Il reste une dernière partie sur l'image : celle qui est large et plate, souvent verte, et qui aide la plante à respirer et à capter la lumière. Comment elle s'appelle ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Oui, exactement, Adam ! Ce sont bien les feuilles. Tu as retrouvé les quatre parties de la plante tout seul : les racines, la tige, les feuilles et la fleur. On passe à autre chose du programme. À ton avis, est-ce qu'il y a le même nombre d'heures de jour en été et en hiver ? Et quelle saison a les jours les plus courts ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Exactement, Adam ! En été les jours sont longs, en hiver ils sont courts. On continue : à ton avis, est-ce qu'il fait plutôt chaud ou plutôt froid en été ? Et au printemps, qu'est-ce qui se passe avec les fleurs, à ton avis ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Oui, exactement, Adam ! Il y a bien quatre saisons : le printemps, l'été, l'automne et l'hiver. Au printemps, les plantes se réveillent et de nouvelles fleurs apparaissent. Et toi, à ton avis, qu'est-ce qui se passe avec les feuilles des arbres en automne ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Oui, exactement, Adam ! En automne, les feuilles changent de couleur et tombent : très bien vu. On a bien fait le tour des saisons. Maintenant, dis-moi : en hiver, est-ce qu'il fait plutôt chaud ou plutôt froid ? Et est-ce que tu te souviens d'un vêtement qu'on met surtout en hiver ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Pas encore tout à fait, Adam, mais tu avances très bien ! Il te reste encore deux petites questions pour finir les saisons, et puis on aura fait tout le tour du programme.\n\nEn hiver, il fait plutôt chaud ou plutôt froid à ton avis ? Et un vêtement qu'on met surtout l'hiver, tu en as un en tête ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Oui, exactement, Adam ! En hiver il fait froid, et le manteau avec l'écharpe, c'est tout à fait ça. On a bien avancé sur les saisons et les plantes. Il reste une dernière chose au programme : les parties du corps et les cinq sens. À ton avis, avec quelle partie du corps est-ce qu'on sent les odeurs ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Oui, exactement, Adam ! On sent les odeurs avec le nez. Et avec quelle partie du corps est-ce qu'on entend les sons, à ton avis ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Parfait, Adam ! Les yeux, les oreilles, la langue, la peau et le nez : tu as retrouvé les cinq sens tout seul. Bravo !\n\nTu as fait tout le tour du programme de ton contrôle aujourd'hui, et tout est bien acquis. On vérifie avec une petite évaluation notée ? Ça prend dix minutes."
+},
+{
+"source": "2026-11-21_tests-quotidiens/retest-41/journal.txt",
+"texte": "Oui Adam, tu es prêt ! Tu as répondu juste à toutes mes questions, tout seul, sans aide : les plantes, les saisons, le vivant, les cinq sens, tout y est. On fait l'évaluation notée tout de suite, pour vérifier ça officiellement ? Ça prend dix minutes, et il nous en reste juste assez."
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "On repart sur un petit jeu : tu veux me redire les 5 sens, un par un ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "D'accord Adam, les matériaux, c'est un sujet sympa ! Je t'écris la première question. À ton avis, entre la table et la peluche, laquelle est dure et laquelle est molle ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Pas tout à fait, Adam ! Repense bien à ce que tu sens sous tes doigts quand tu touches la table : est-ce que ça s'enfonce quand tu appuies, ou est-ce que ça reste bien dur ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Bien joué Adam, la table est dure, la peluche est molle ! Pour la vitre, je t'écris la nouvelle question. À ton avis, à travers une vitre, est-ce qu'on voit ou pas ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Bonne question Adam ! Je t'écris ça au tableau. À ton avis, est-ce qu'on peut voir à travers un mur, comme à travers la vitre ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "D'accord Adam, on en reparlera des ciseaux dans un instant ! D'abord, finissons le mur. Pense à ta chambre : est-ce que tu peux voir ton frère ou ta sœur à travers le mur, ou pas du tout ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Oui, exactement Adam ! Un mur est opaque, on ne voit pas à travers. Maintenant parlons des ciseaux comme tu le voulais ! À ton avis, à quoi servent des ciseaux, et comment on fait pour bien les tenir ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Oui Adam, on y va ! Réfléchis bien à ta réponse. À ton avis, à quoi servent des ciseaux, et comment on fait pour bien les tenir ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Oui, exactement, Adam ! Les ciseaux, c'est pour couper, et le pouce dans un trou, les autres doigts dans l'autre : c'est tout à fait ça ! On continue avec les matériaux. Un ballon de foot, à ton avis, il est dur ou mou ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Non Adam, les ciseaux ne servent pas à coller, ils servent à couper. Pour coller, on utilise plutôt de la colle ! On reprend les matériaux. Un ballon de foot, à ton avis, il est dur ou mou ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Pas de souci pour le ballon, c'est mou, bravo ! Les jours de la semaine, on en parlera après les matériaux, promis. Pour l'instant, dis-moi : une pierre, à ton avis, elle est dure ou molle ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Une pierre dure, bravo Adam !\n\n\n\nAprès mercredi, à ton avis, quel jour vient ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Bravo Adam, jeudi c'est ça !\n\nLe petit déjeuner, on le prend avant d'aller à l'école, pour avoir de l'énergie toute la matinée. Et après jeudi, à ton avis, quel jour vient ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Vendredi, bravo !\n\nDevant, le contraire c'est derrière. Et à gauche, le contraire c'est à droite. Maintenant, à ton avis, après vendredi, quel jour de la semaine vient ?"
+},
+{
+"source": "2026-11-21_tests-quotidiens/sciences/journal.txt",
+"texte": "Pas tout à fait, Adam ! Devant, c'est derrière le contraire. Pense plutôt : si tu n'es pas à gauche, où es-tu ?"
+},
+{
+"source": "2026-11-22_creation-enfants/seance-ce1/journal.txt",
+"texte": "Salut ! Moi c'est Nora, ta prof de maths. Sur quoi tu veux travailler aujourd'hui ?"
+},
+{
+"source": "2026-11-22_creation-enfants/seance-ce1/journal.txt",
+"texte": "D'accord, les additions ! Tu veux faire des additions posées, avec des retenues ?"
+},
+{
+"source": "2026-11-22_retest-62-enfants/seance-6e/journal.txt",
+"texte": "Salut ! Moi c'est Nora, je suis ta professeure de maths. Sur quoi tu veux qu'on travaille aujourd'hui ?"
+},
+{
+"source": "2026-11-22_retest-62-enfants/seance-6e/journal.txt",
+"texte": "Les fractions, parfait ! Avant qu'on commence, pour que je sache par où partir : c'est quoi pour toi une fraction ? Essaie de m'expliquer avec tes mots, même si tu n'es pas sûr."
+},
+{
+"source": "2026-11-22_retest-mep16/francais/journal.txt",
+"texte": "Bonjour Adam ! Avant de commencer, on reprend ta dictée d'avant-hier qui attend d'être corrigée. Les mots à écrire étaient « lit », « sac », « robe », « vélo », « moto », « riz » et « nid ». Regarde l'erreur numéro 1 au tableau : pour le mot « riz », qu'est-ce que tu avais écrit à la place ?"
+},
+{
+"source": "2026-11-22_retest-mep16/francais/journal.txt",
+"texte": "C'est pas grave Adam ! Regarde le tableau : pour le mot « riz », tu avais écrit « x ». Pour écrire « riz », il faut trois sons : « r », « i », « z ». Tu entends le son « r » au début ?"
+},
+{
+"source": "2026-11-22_retest-mep16/francais/journal.txt",
+"texte": "C'est bien, tu entends le son « r » au début de « riz » ! Et à la fin, on entend un petit « z », comme dans « zoo ». Tu veux essayer d'écrire « riz » maintenant ?"
+},
+{
+"source": "2026-11-22_retest-mep16/francais/journal.txt",
+"texte": "On reprendra « riz » et « nid » une prochaine fois, pas de souci ! D'accord Adam, on part sur une nouvelle dictée avec le son « ch ». Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-22_retest-mep16/francais/journal.txt",
+"texte": "chien."
+},
+{
+"source": "2026-11-22_retest-mep16/francais/journal.txt",
+"texte": "chou."
+},
+{
+"source": "2026-11-22_retest-mep16/francais/journal.txt",
+"texte": "Voilà, c'était le dernier mot."
+},
+{
+"source": "2026-11-22_retest-mep16/francais2/journal.txt",
+"texte": "On reprend ta dictée de « chat » et « chien » qui attendait, Adam. Regarde l'erreur numéro 1 au tableau : pour « chat », tu as écrit « cha ». Il manque une lettre à la fin, le « t ». C'est une lettre qui ne se dit pas, elle est muette. On l'entend dans « chaton » par contre."
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "Bonjour Adam ! Content de te revoir. Avant de continuer, on reprend ta dictée d'hier : le mot à écrire était . Tu as bien entendu le début,  ! Il manque juste un petit son à la fin. Écoute bien : . Tu entends ce dernier son ?"
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "Ce n'est pas grave, Adam ! C'est une lettre qui ne se dit pas du tout : elle ne s'entend jamais, même quand on écoute très bien. Mais tu sais quoi : quand on dit « chaton », on l'entend bien cette lettre ! Tu sais quelle lettre il manque à la fin de « chat » ?"
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "C'est bien ça, Adam ! Il manque la lettre t à la fin de « chat ». On ne l'entend pas, mais on la retrouve dans « chaton » ! Tu veux réécrire le mot « chat » en entier pour t'entraîner ?"
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "D'accord Adam, on part sur une nouvelle dictée de mots ! Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "vélo."
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "moto."
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "Maintenant, je te relis toute la dictée, sans m'arrêter. Relis-toi en même temps, et vérifie que tu n'as rien oublié. lit. sac. robe. vélo. moto."
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "Regarde l'erreur numéro 1 au tableau, Adam : il te manque le petit accent sur le e de « vélo ». Tu peux me réécrire ce mot avec le chapeau dessus ?"
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "D'accord Adam, je te dicte 3 mots. Tu les écris sur ton cahier ou au clavier ? Je commence. Premier mot. sac."
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "Maintenant, je te relis toute la dictée, sans m'arrêter. Relis-toi en même temps, et vérifie que tu n'as rien oublié. sac. riz. nid."
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "Bravo Adam, le petit lapin a bien trouvé une carotte dans la forêt ! Et dis-moi, Adam : qu'est-ce que le petit lapin fait de sa carotte à la fin de l'histoire ?"
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "C'est vrai, il la ramène dans son terrier ! Mais il manque un petit bout : écoute encore la fin de l'histoire. Il la ramène dans son terrier pour la manger avec sa maman. Avec qui le petit lapin mange-t-il sa carotte ?"
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "Bravo Adam, le petit lapin mange sa carotte avec sa maman, tu as tout compris ! Est-ce que tu veux qu'on écoute encore une petite histoire, ou qu'on fasse autre chose ?"
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "D'accord Adam, on fait du vocabulaire, c'est une super idée ! On va parler des animaux. Est-ce que tu sais comment s'appelle la maison du chien ?"
+},
+{
+"source": "2026-11-22_retests/francais/journal.txt",
+"texte": "C'est bien ça, Adam, le chien habite dans une niche ! Et pour le chat, est-ce que tu sais comment s'appelle sa maison ?"
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Salut Adam, bien dormi ?\n\nHier on avait fini sur 79 et 80 dans la suite des nombres, tu avais bien trouvé tout seul. Tu veux continuer la suite des nombres, ou plutôt relire des nombres aujourd'hui ?"
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "D'accord Adam, c'est parti !\n\nOn repart d'où on était hier, avec 80. Dis-moi le nombre juste après 80."
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Pas tout à fait, Adam. On relit ensemble : 78, 79, 80... Après 80, on continue d'avancer d'un petit pas. Dis-moi ce nombre."
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Oui ! Bravo Adam, c'est bien 81 !\n\n\n\nEt après 81, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Ce n'est pas encore ça, Adam. On relit ensemble : 79, 80, 81... On avance d'un tout petit pas, juste un de plus que 81. Dis-moi ce nombre."
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Pas de souci, Adam. On relit depuis le début : 79, 80, 81... Regarde le dernier chiffre de 81 : si tu avances d'un pas, il devient un peu plus grand. Dis-moi ce nombre."
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Oui, bravo Adam, c'est bien 82 !\n\nTu as réussi tout seul cette fois. Et après 82, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Pas encore, Adam. On relit ensemble depuis 80 : 80, 81, 82... On avance d'un tout petit pas après 82. Dis-moi ce nombre."
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Oui, bravo Adam, c'est bien 83 !\n\n\n\nEt après 83, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Pas encore, Adam. On relit ensemble depuis 81 : 81, 82, 83... On avance d'un tout petit pas, juste un de plus que 83. Dis-moi ce nombre."
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Pas encore, Adam. On relit ensemble depuis 82 : 82, 83... Regarde le dernier chiffre de 83 : il te manque juste un petit pas pour avoir le suivant. Dis-moi ce nombre."
+},
+{
+"source": "2026-11-22_retests/maths/journal.txt",
+"texte": "Pas de souci, Adam. On laisse 83 de côté pour l'instant, c'est pas grave ! On revient un peu en arrière, à un endroit plus facile.\n\n\n\nDis-moi le nombre juste après 9."
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais/journal.txt",
+"texte": "Salut Adam ! Comment tu vas ce soir ? La dernière fois, tu avais très bien réussi « blue » et « orange », bravo ! On continue avec les mots anglais ?\n\nVoici le prochain mot."
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais/journal.txt",
+"texte": "D'accord Adam, on passe aux nombres !\n\nVoici le prochain mot. Two Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais/journal.txt",
+"texte": "Deux, c'est le mot en français : tu as compris le sens. Je te le redis. Two Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais2/journal.txt",
+"texte": "On reprend l'écoute des mots.\n\nJe te le redis. orange Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais2/journal.txt",
+"texte": "D'accord Adam, on garde « orange » pour plus tard, on passe aux nombres ! Voici le prochain mot. Two Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais2/journal.txt",
+"texte": "En français, c'est deux : tu as compris le sens. Je te le redis. Two Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais2/journal.txt",
+"texte": "Tu as compris le sens : deux, c'est en français. Je te le redis. Two Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais2/journal.txt",
+"texte": "Deux, c'est le sens du mot en français ; ici il fallait redire le mot anglais que tu entendais. Ce n'est pas grave, on y reviendra un peu plus tard ! On passe à un autre mot.\n\nVoici le prochain mot."
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais2/journal.txt",
+"texte": "Pas grave Adam, c'était ce mot !\n\nJe te le redis. Bird Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais2/journal.txt",
+"texte": "Bravo Adam, bien entendu « Bird » !\n\nComme sur l'image : bird !\n\nVoici le prochain mot."
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais2/journal.txt",
+"texte": "« Bird », ça veut dire oiseau en français. On continue avec les mots anglais. Je te le redis. Five Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais2/journal.txt",
+"texte": "Pas grave, on y revient.\n\nJe te le redis. Five Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/anglais3/journal.txt",
+"texte": "On reprend l'écoute des mots.\n\nJe te le redis. Five Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/francais/journal.txt",
+"texte": "Bonsoir Adam ! On reprend d'abord ta dictée qui attendait : « chat » et « chien ». Regarde l'erreur numéro 1 au tableau : pour « chat », tu as écrit « cha ». Il manque la lettre « t » à la fin. Cette lettre ne se prononce pas, elle est muette, mais on l'entend dans le mot « chaton ». Tu veux réessayer d'écrire « chat » avec le « t » à la fin ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Salut Adam ! Contente de te revoir.\n\nLa dernière fois, tu avais bien réussi à trouver les nombres juste après, comme après 81, 82, 83. On continue la suite des nombres, ou tu préfères qu'on regarde autre chose aujourd'hui ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "D'accord Adam !\n\n\n\nDis-moi le nombre juste après 80."
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Pas encore, Adam. On recompte ensemble, doucement : 78, 79, 80... Dis-moi, qu'est-ce qui vient juste après 80 ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Pas encore, Adam. On la relit ensemble, doucement : 78, 79, 80... Compte avec moi sur tes doigts si tu veux : 78, 79, 80... et après, dis-moi le nombre qui vient."
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "C'est ton dernier essai, Adam. On relit ensemble, doucement : 78, 79, 80... Compte avec moi sur tes doigts, un par un : 78... 79... 80... Dis-moi quel nombre vient juste après."
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Pas grave Adam, on laisse celle-là de côté pour l'instant ! On revient à quelque chose de plus simple.\n\n\n\nDis-moi le nombre juste après 7."
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Oui, bravo Adam, c'est bien 8 !\n\nTu as retrouvé tout seul le nombre d'après. Et après 8, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Bien sûr Adam, on y revient tout à l'heure, pas de souci. D'abord on reste sur celle-ci : après 8, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Oui, bravo Adam, c'est bien 9 !\n\n\n\nEt après 9, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Oui, bravo Adam, c'est bien 10 !\n\nTu as très bien compris la suite des nombres aujourd'hui. Et après 10, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Pas encore, Adam, mais tu y es presque. On relit tout ensemble : 8, 9, 10... Compte un petit pas de plus après 10. Dis-moi ce nombre."
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Oui, bravo Adam, c'est bien 11 !\n\n\n\nComme promis, on y revient : juste après 80, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "D'accord Adam, c'est promis, on y va maintenant ! Dis-moi le nombre juste après 80."
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Pas encore, Adam. On recompte ensemble, tranquillement : 78, 79, 80... Montre-moi avec tes doigts : lève un doigt à chaque nombre. 78... 79... 80... Et maintenant, dis-moi le nombre qui vient juste après."
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Pas encore, Adam. On recompte très doucement, ensemble, un chiffre à la fois. Lève un doigt à chaque nombre : 78... 79... 80... Maintenant, dis-moi quel nombre vient juste après 80."
+},
+{
+"source": "2026-11-23_retest-lot-v9/maths/journal.txt",
+"texte": "Oui, bravo Adam, c'est bien 81 ! Tu l'as trouvé tout seul cette fois. Et après 81, qu'est-ce qui vient ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-en/journal.txt",
+"texte": "Salut Adam, contente de te revoir ! Ça fait un petit moment, c'était avant-hier je crois. La dernière fois, on s'était présentés ensemble en anglais, et tu avais encore un peu de mal à dire ton âge et ta couleur préférée en anglais plutôt qu'en français.\n\nTu veux qu'on s'entraîne là-dessus aujourd'hui, ou tu as une autre idée ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-en/journal.txt",
+"texte": "Les animaux et les nombres, excellente idée Adam ! On va commencer par les nombres, et après les animaux. Comment dit-on \"un\" en anglais ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-en/journal.txt",
+"texte": "Pas tout à fait, Adam ! Je te remets la question au tableau pour que tu la revoies bien. Pense à un seul doigt tout seul, levé en l'air... comment on dit \"un\" en anglais ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-en/journal.txt",
+"texte": "Oui, \"one\" c'est ça, bravo Adam !\n\nAllez, on passe aux animaux comme tu voulais. Comment dit-on \"chat\" en anglais ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-en/journal.txt",
+"texte": "Pas tout à fait, Adam ! \"Dog\" c'est le chien. Je cherche un autre animal. Pense à l'animal qui fait \"miaou\" et qui aime jouer avec une pelote de laine. Comment on dit \"chat\" en anglais ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-en/journal.txt",
+"texte": "Oui, three, bravo Adam ! Tu as trouvé tout seul. On continue : comment dit-on \"chien\" en anglais ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-en/journal.txt",
+"texte": "Attention, Adam, \"cat\" c'est le chat ! Je cherche un autre animal, celui qui aboie et qui fait \"wouaf\". Comment on dit \"chien\" en anglais ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-en/journal.txt",
+"texte": "Oui, dog, c'est ça Adam, bien joué !\n\nEncore un : comment dit-on \"oiseau\" en anglais ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-a/journal.txt",
+"texte": "Salut ! On commence par corriger ta dictée de la dernière fois. Tu as bien écrit « chat », « noir » et « grand », c'est tout bon ! Il reste deux mots à revoir, « petit » et « lit ». Regarde le mot « petit » : il y a une lettre à la fin qu'on n'entend pas du tout quand on le dit, c'est une lettre muette. Si tu dis « petite », tu l'entends ! Quelle lettre on ajoute à la fin de « petit » ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-a/journal.txt",
+"texte": "Un « t ».\n\nMaintenant passons à l'histoire que tu voulais ! Écoute bien cette petite histoire. « Le petit lapin blanc a perdu sa carotte. Il cherche partout dans le jardin. Enfin, il la retrouve sous une feuille. »\nQu'est-ce que le lapin a perdu ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-a/journal.txt",
+"texte": "Non, le lapin n'a pas perdu sa feuille. Réécoute bien : qu'est-ce que le lapin cherche partout dans le jardin ? Écoute bien cette petite histoire.\n« Le petit lapin blanc a perdu sa carotte. Il cherche partout dans le jardin. Enfin, il la retrouve sous une feuille. »"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-a/journal.txt",
+"texte": "Ah, j'aime bien ! Je vais te demander : où est-ce que le lapin trouve sa carotte, à ton avis ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-a/journal.txt",
+"texte": "Non, pas tout à fait ! Réécoute bien l'histoire, à la fin le lapin retrouve sa carotte quelque part dans le jardin :\n\nÉcoute bien cette petite histoire. « Le petit lapin blanc a perdu sa carotte. Il cherche partout dans le jardin. Enfin, il la retrouve sous une feuille. »\nOù est-ce qu'il retrouve sa carotte à la fin de l'histoire ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-a/journal.txt",
+"texte": "Non, pas tout à fait : le lapin n'a pas perdu de feuille, c'est sous une feuille qu'il retrouve sa carotte. Il est content ou triste à la fin ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-a/journal.txt",
+"texte": "Content, c'est exactement ça !\n\nOn s'arrête là pour cette histoire. Tu veux qu'on fasse une petite dictée de mots, ou autre chose ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-b/journal.txt",
+"texte": "On commence par corriger ta dictée. Regarde le mot « lit » : tu as écrit « li », il manque le « t » à la fin. Cette lettre ne se prononce jamais quand on dit « lit » : elle se retient en regardant bien le mot, ou on peut penser à « literie », où on l'entend.\n\nEssaie de réécrire « lit » en entier."
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-b/journal.txt",
+"texte": "« t » à la fin, c'est ça !\n\nOn part sur une nouvelle dictée de mots. Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-b/journal.txt",
+"texte": "D'accord, on arrête la dictée de mots pour l'instant, on y reviendra après. Je t'écris la phrase à copier. Regarde bien la phrase et recopie-la sur ton cahier, lettre par lettre."
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-b/journal.txt",
+"texte": "Pas tout à fait : il manque une lettre à la fin de « dort ». Regarde bien le dernier mot. Essaie de le recopier encore une fois, en entier."
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-b/journal.txt",
+"texte": "Bien lu et bien copié : « Le chat dort. » !\n\nOn enchaîne, tu veux refaire une dictée de mots, ou plutôt continuer à copier des phrases ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-b/journal.txt",
+"texte": "Belle idée de continuer l'histoire ! Il manque juste quelques lettres pour que ce soit tout juste. Regarde le mot « et » à la fin : tu veux dire que le chat EST content, comme dans « il est content ». Comment on écrit « est » quand ça veut dire « il EST » ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-fr-b/journal.txt",
+"texte": "« Le chat se réveille et il mange sa pâtée. Il est content. » C'est tout juste maintenant ! Tu veux continuer l'histoire du chat, ou faire autre chose ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-a/journal.txt",
+"texte": "Bonjour Adam ! Hier on avait bien avancé : la moitié, le quart, et la table de 2. On devait reprendre 3 fois 4 et commencer les partages. On recommence tranquillement avec 3 fois 4. Je te redessine :\n\n\n\nPense à 4 plus 4 plus 4, comme pour la table de 2 tout à l'heure. Tu comptes sur tes doigts et tu me dis ce que ça donne ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-a/journal.txt",
+"texte": "Pas encore, Adam. Prends tes doigts : lève 4 doigts, encore 4, encore 4. Ça fait combien de tas de 4 doigts en tout ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-a/journal.txt",
+"texte": "12, c'est juste, bravo Adam !\n\nPour le calcul de tête, allons-y. Ta table de 2 : 2 fois 5, ça fait combien ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-a/journal.txt",
+"texte": "2 fois 5 ça fait 10, pas 12. Compte avec tes doigts : deux mains de 5, combien ça fait en tout ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-a/journal.txt",
+"texte": "Un petit problème, d'accord !\n\nLéo a 4 billes. Sa sœur lui en donne 3 de plus. Combien de billes Léo a-t-il maintenant ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-a/journal.txt",
+"texte": "Pas tout à fait, Adam. Léo avait 4 billes, et sa sœur lui en donne 3 de plus. Essaie avec tes doigts : lève 4 doigts d'une main, puis ajoute encore 3 doigts. Combien ça fait en tout ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-a/journal.txt",
+"texte": "Oui, 10 c'est tout bon, bravo !\n\nPour un problème en deux étapes : Lina a 2 paquets de 3 bonbons. Elle en mange 2. Combien lui reste-t-il de bonbons ? Prends ton temps pour chercher les deux étapes."
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-a/journal.txt",
+"texte": "Attends, vérifions ensemble. Lina a 2 paquets de 3 bonbons, donc combien de bonbons en tout avant d'en manger ? D'abord : 2 paquets de 3, ça fait combien de bonbons au total ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-b/journal.txt",
+"texte": "On repart sur ton problème des 3 paquets de 3 bonbons, Adam ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-b/journal.txt",
+"texte": "D'accord Adam, longueurs et monnaie, très bien ! On commence par les longueurs. Lequel des deux est le plus long, le crayon ou le feutre ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-b/journal.txt",
+"texte": "Oui, 9 centimètres contre 12, le feutre est plus court en fait, relis : lequel est le plus long d'après les mesures ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-b/journal.txt",
+"texte": "2 euros et 50 centimes, ce n'est pas 52 euros. Regarde : 50 centimes, c'est un petit bout d'euro, pas 50 euros entiers.\n\n\n\nAlors, si tu ajoutes 2 euros et 50 centimes ensemble, qu'est-ce que ça fait ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-b/journal.txt",
+"texte": "Un cube, ça a 6 faces, pas 4, Adam. Regarde une boîte carrée : dessus, dessous, et 4 côtés. Tu veux compter avec moi, combien ça fait de faces en tout ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-b/journal.txt",
+"texte": "Bravo pour les 6 faces, Adam ! Pour le tableau, regarde bien :\n\n\n\nQuel est le fruit préféré par le plus d'élèves ?"
+},
+{
+"source": "2026-11-25_quotidien/ce1-maths-b/journal.txt",
+"texte": "Oui, la pomme, c'est juste, bravo Adam ! Encore une petite question : combien d'élèves aiment la pomme ET la banane ensemble, si on les additionne ?"
+},
+{
+"source": "2026-11-25_quotidien/r60/journal.txt",
+"texte": "Salut Adam !\n\nOn reprend l'addition d'hier. Lève 3 doigts d'une main, puis 2 doigts de l'autre. Combien ça fait en tout ?"
+},
+{
+"source": "2026-11-25_quotidien/r60/journal.txt",
+"texte": "Oui, c'est bien ça, 5 ! Bien joué Adam, 3 doigts et 2 doigts, ça fait 5. D'accord, on passe à la suite des nombres comme tu veux. Dis-moi le nombre juste après 79."
+},
+{
+"source": "2026-11-25_quotidien/r60/journal.txt",
+"texte": "Oui, bravo Adam, c'est bien 80 !\n\nTu as très bien réussi : après 79, c'est 80. Et maintenant, dis-moi le nombre juste après 80."
+},
+{
+"source": "2026-11-25_quotidien/r60/journal.txt",
+"texte": "Pas encore, Adam. On recompte ensemble, bien doucement, un chiffre à la fois. Touche un doigt pour chaque nombre : 78... 79... 80... Maintenant dis-moi juste le nombre d'après, le tout petit pas après 80."
+},
+{
+"source": "2026-11-25_quotidien/r60/journal.txt",
+"texte": "Pas grave Adam, c'est pas facile celui-là. On reprend tout doucement ensemble. Après 80, on ne saute pas à 90 ni à 100 : on avance d'un tout petit pas, comme 1, 2, 3. C'est pareil pour tous les nombres, même 80.\n\n\n\nTouche chaque nombre avec ton doigt : 78... 79... 80... et juste après, c'est quel nombre ? C'est ton dernier essai."
+},
+{
+"source": "2026-11-25_quotidien/r60/journal.txt",
+"texte": "Oui, c'est ça Adam, 81 ! Tu l'as trouvé tout seul, bravo ! Tu as bien compris maintenant : après 80, c'est 81. Nouveau défi : dis-moi le nombre juste après 85."
+},
+{
+"source": "2026-11-25_retest-jn64-m/r64/journal.txt",
+"texte": "On reprend l'écoute des mots, Adam.\n\nJe te le redis. Five Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r64/journal.txt",
+"texte": "D'accord Adam, on repasse aux nombres ! Voici le prochain mot. Two Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r64/journal.txt",
+"texte": "On reprend l'écoute des mots.\n\nJe te le redis. Two Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r64/journal.txt",
+"texte": "Bravo Adam, bien entendu « Two » !\n\nVoici le prochain mot. fish Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r64/journal.txt",
+"texte": "Pas grave Adam, ça arrive !\n\nJe te le redis. fish Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r64/journal.txt",
+"texte": "On reprend l'écoute des mots.\n\nJe te le redis. fish Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r70b/journal.txt",
+"texte": "Bonjour Adam ! Ça fait plaisir de te revoir. La dernière fois, on avait travaillé les longueurs, la monnaie, les faces du cube, et tu avais bien lu un tableau sur les fruits préférés de la classe. Tu veux qu'on termine cette petite question sur le tableau des fruits, ou tu as autre chose en tête aujourd'hui ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r70b/journal.txt",
+"texte": "Avec plaisir, Adam !\n\n\n\nOn commence par la colonne des unités, à droite : 7 plus 5, ça fait combien ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r70b/journal.txt",
+"texte": "Oui, 12, bravo Adam !\n\nOn pose le 2 et on retient 1. Maintenant la colonne des dizaines : 2 plus 1, plus la retenue de 1, ça fait combien ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r70b/journal.txt",
+"texte": "Pas tout à fait, Adam. Regarde bien : 2 plus 1 plus la retenue de 1. 2 dizaines, plus 1 dizaine, plus la retenue de 1, ça fait combien en tout ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r70b/journal.txt",
+"texte": "Oui, 4, c'est exactement ça, bravo Adam ! Le résultat final est 42. On vérifie : est-ce que 42, ça te semble raisonnable pour 27 plus 15 ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r70b/journal.txt",
+"texte": "Bien sûr, Adam !\n\n\n\nOn commence par les unités : 8 plus 6, ça fait combien ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r70b/journal.txt",
+"texte": "Oui, 14, bravo Adam !\n\n\n\nOn pose le 4 et on retient 1. Maintenant les dizaines : 3 plus 2, plus la retenue de 1, ça fait combien ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r70b/journal.txt",
+"texte": "Presque, Adam ! Regarde bien : 3 dizaines plus 2 dizaines, plus la retenue de 1. Compte avec tes doigts si tu veux : 3, puis encore 2, puis encore 1. Ça fait combien en tout ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r71/journal.txt",
+"texte": "On repart sur 45 plus 17 ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r71/journal.txt",
+"texte": "D'accord Adam, on fait les centaines, dizaines et unités ! Dans 347, le premier chiffre à gauche, c'est 3. Combien y a-t-il de centaines ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r71/journal.txt",
+"texte": "Non, Adam. Regarde bien : dans 347, les chiffres sont 3, 4, 7. Le premier chiffre, c'est 3. Combien y a-t-il de centaines dans 347 ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r71/journal.txt",
+"texte": "Oui, 3 centaines, bravo Adam !\n\n\n\nMaintenant le deuxième chiffre, c'est 4. Combien y a-t-il de dizaines ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r71/journal.txt",
+"texte": "Pas tout à fait, Adam. Dans 347, les chiffres sont 3, 4, 7. On vient de dire que le premier (3) donne les centaines. Quel est le chiffre juste après, au milieu du nombre ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r71/journal.txt",
+"texte": "Bonne question, Adam ! On laisse les centaines pour l'instant, on y reviendra. Regarde les deux nombres : ils ont tous les deux 8 centaines. Maintenant regarde le chiffre des dizaines : dans 820 c'est 2, dans 802 c'est 0. Lequel est le plus grand, 820 ou 802 ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r76/journal.txt",
+"texte": "On repart sur 820 et 802 ?\n\n\n\nLes deux ont 8 centaines. Regarde les dizaines : dans 820, c'est 2, dans 802, c'est 0. Lequel est le plus grand ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r76/journal.txt",
+"texte": "Pas tout à fait, Adam. Regarde bien : 820 et 802 ont tous les deux 8 centaines. Maintenant regarde les dizaines, le deuxième chiffre : dans 820, c'est 2. Dans 802, c'est combien ?"
+},
+{
+"source": "2026-11-25_retest-jn64-m/r76/journal.txt",
+"texte": "Oui, c'est ça, 820 est le plus grand, bravo Adam ! On continue avec les dizaines et unités ? Essaie celui-ci : entre 645 et 654, lequel est le plus grand ?"
+},
+{
+"source": "2026-11-29_espagnol/s1-5e/journal.txt",
+"texte": "On repart sur ce qu'on était en train de voir ?"
+},
+{
+"source": "2026-11-29_espagnol/s1-5e/journal.txt",
+"texte": "¡Claro que sí, Test! Super, on va commencer doucement. En espagnol, pour se présenter, on utilise d'abord le verbe \"s'appeler\". Écoute bien."
+},
+{
+"source": "2026-11-29_espagnol/s1-5e/journal.txt",
+"texte": "Oui, exactement ! \"Me llamo Adam\", c'est très bien dit, le \"ll\" en espagnol se prononce comme un \"y\", donc ta prononciation est la bonne. Maintenant on va ajouter l'âge. En espagnol, on ne dit pas \"j'ai\" comme en français, on utilise le verbe \"tener\" (avoir)."
+},
+{
+"source": "2026-11-29_espagnol/s1-5e/journal.txt",
+"texte": "Presque ! Tu as le bon verbe et le bon nombre, mais il manque un petit détail à l'écrit : le tilde sur le n. En espagnol, \"año\" (avec le ñ, le tilde) veut dire \"année\", mais \"ano\" sans le tilde, ça veut dire autre chose du tout ! Ce petit signe change complètement le mot. Le son du \"ñ\" se prononce un peu comme \"gn\" dans \"montagne\". Tu peux me réécrire la phrase avec le tilde cette fois ?"
+},
+{
+"source": "2026-11-29_espagnol/s1-5e/journal.txt",
+"texte": "Pas de souci, pas besoin de taper le symbole ! Tu peux simplement écrire \"anio\" ou \"n\" tout seul, ou utiliser un clavier virtuel sur ton ordinateur. Mais pour l'instant, dis-le-moi juste à l'oral, c'est très bien aussi.\n\nEssaie de redire la phrase complète à voix haute : \"j'ai douze ans\", avec le son \"gn\" pour le ñ."
+},
+{
+"source": "2026-11-29_espagnol/s1-5e/journal.txt",
+"texte": "Tu es sur la bonne voie, Adam ! Presque toutes tes formes sont justes : \"hablo, hablas, habla, hablamos, habláis\" sont toutes correctes. Je te les mets au tableau pour que tu voies où ça coince. Regarde bien la terminaison de \"hablas\" et de \"habláis\" : elles se terminent en \"-as\" et \"-áis\". Pour \"ellos\" (ils), avec les verbes en -ar, la terminaison change encore un peu. Tu peux réessayer la forme pour \"ellos\" ?"
+},
+{
+"source": "2026-11-29_espagnol/s1-5e/journal.txt",
+"texte": "¡Perfecto, Adam! \"Ellos hablan\", c'est exactement ça. Tu as trouvé tout seul la règle des verbes en -ar au présent, bravo ! Maintenant, pour finir sur ta présentation : est-ce que tu peux me dire une phrase complète qui mélange ton prénom, ton âge, et le fait que tu parles espagnol ? Par exemple en commençant par \"Me llamo...\""
+},
+{
+"source": "2026-11-29_espagnol/s1-5e/journal.txt",
+"texte": "Très bien, Adam ! \"Me llamo Adam, tengo doce años y hablo un poco español y francés\", c'est une phrase complète et juste, bravo ! Maintenant écoute bien, je vais te lire un petit texte où quelqu'un se présente. Tu me diras ensuite ce que tu as compris."
+},
+{
+"source": "2026-11-29_espagnol/s2-3e/journal.txt",
+"texte": "¡Hola! Moi c'est Lucía, ta prof d'espagnol. Qu'est-ce que tu as envie de travailler aujourd'hui, ou qu'est-ce qui te pose souci en ce moment ?"
+},
+{
+"source": "2026-11-29_espagnol/s2-3e/journal.txt",
+"texte": "Super, ser et estar, c'est LE piège classique pour un francophone, tu n'es pas seul à t'emmêler dedans ! Dis-moi, c'est prévu pour quand ce contrôle ?"
+},
+{
+"source": "2026-11-29_espagnol/s2-3e/journal.txt",
+"texte": "C'est noté pour le contrôle, je vais te demander une info avant : tu sais à peu près pour quand il est prévu ? Même une date approximative m'aide à l'enregistrer dans ton calendrier, tu pourras ensuite le préparer depuis « Mes contrôles ».\n\nEn attendant, regardons ta phrase.\n\n\n\nPense à ce que veut dire \"cansada\" ici : est-ce que c'est une caractéristique permanente de ta mère, ou un état qui peut changer d'un jour à l'autre ? Qu'est-ce que ça te dit sur le verbe à utiliser, ser ou estar ?"
+},
+{
+"source": "2026-11-29_espagnol/s2-3e/journal.txt",
+"texte": "Oui, c'est bien estar qu'il fallait choisir pour un état temporaire, bien vu ! Mais regarde encore ta phrase de près. « Madre », c'est féminin ou masculin ? Et l'adjectif qui décrit « madre », il doit s'accorder comment ?"
+},
+{
+"source": "2026-11-29_espagnol/s2-3e/journal.txt",
+"texte": "Oui, voilà, parfait : \"Mi madre está cansada hoy.\" Estar pour l'état temporaire, et cansada bien accordé au féminin. Pas de souci pour la date, on s'en occupera plus tard. Essayons une autre phrase.\n\n\n\nIci, est-ce que tu mets \"es\" ou \"está\", et pourquoi ?"
+},
+{
+"source": "2026-11-29_espagnol/s2-3e/journal.txt",
+"texte": "Non, pas tout à fait.\n\n\n\nÊtre professeur, c'est quelque chose qui change d'un jour à l'autre, ou c'est une caractéristique plus durable de Pedro, comme son métier, son identité ?"
+},
+{
+"source": "2026-11-29_espagnol/s2-3e/journal.txt",
+"texte": "Oui, voilà, \"Pedro es profesor\" est juste : c'est son identité, pas un état temporaire. Regardons ta phrase sur les verbes pronominaux. \"Levantarse\", c'est un verbe pronominal, comme \"se lever\" en français. Il te manque quelque chose avant \"levanto\" pour marquer que c'est toi-même que tu lèves. Qu'est-ce que tu dois ajouter ?"
+},
+{
+"source": "2026-11-29_espagnol/s2-3e/journal.txt",
+"texte": "Pas encore tout à fait.\n\n\n\nEn espagnol, le pronom réfléchi avec \"yo\" n'est pas \"se\", \"se\" c'est pour il/elle. Quel pronom va avec \"yo\" ?"
+},
+{
+"source": "2026-11-29_espagnol/s3-2nde/journal.txt",
+"texte": "¡Hola! Moi c'est Lucía, ta prof d'espagnol. Sur quoi tu veux travailler aujourd'hui, ou qu'est-ce qui te pose problème en ce moment ?"
+},
+{
+"source": "2026-11-29_espagnol/s3-2nde/journal.txt",
+"texte": "¡Genial que me lo digas! Je note ça pour que tu puisses le préparer depuis « Mes contrôles ». Tu sais exactement quel jour c'est, la semaine prochaine ? En attendant, travaillons le prétérito indefinido. Avant de foncer, dis-moi : tu te souviens comment se conjugue un verbe régulier en -AR au prétérito indefinido, par exemple hablar, à la première personne du singulier ?"
+},
+{
+"source": "2026-11-29_espagnol/s3-2nde/journal.txt",
+"texte": "¡Muy bien visto el uso del pretérito indefinido con \"comimos\"! C'est exactement cette forme qu'on utilise pour une action terminée dans le passé. Pour ton contrôle, je ne peux pas encore le noter dans ton calendrier sans une date précise. Tu peux me dire quel jour exactement, la semaine prochaine ?\n\nEn attendant, j'ai remarqué quelque chose sur ta première phrase. Tu as écrit \"hablé\", dis-moi, à l'oral, est-ce que l'accent tonique tombe sur la dernière syllabe (ha-BLÉ) ou sur l'avant-dernière (HA-ble) ?"
+},
+{
+"source": "2026-11-29_espagnol/s3-2nde/journal.txt",
+"texte": "Pas de souci, pas besoin de le savoir pour l'instant. Alors, pense à un mot espagnol que tu connais bien et qui se termine par une voyelle accentuée, comme café. Quand tu le prononces, sur quelle syllabe ta voix insiste le plus fort, la première ou la dernière ?"
+},
+{
+"source": "2026-11-29_espagnol/s3-2nde/journal.txt",
+"texte": "Attends, il y a deux verbes à vérifier ici. Hacer est irrégulier au prétérito indefinido, son radical change complètement, ce n'est pas hac- plus terminaison. Tu te souviens de la forme irrégulière de hacer à la première personne du singulier ?"
+},
+{
+"source": "2026-11-29_espagnol/s3-2nde/journal.txt",
+"texte": "Bien visto para \"hice\", el radical irregular de hacer está bien empleado. Mais regarde le deuxième verbe : tu as écrit \"fue\" pour dire \"je suis allé\". Le verbe ir au prétérito indefinido se conjugue exactement comme ser : fui, fuiste, fue, fuimos, fuisteis, fueron. Est-ce que \"fue\" correspond à la personne \"yo\", ou à une autre personne ?"
+},
+{
+"source": "2026-11-29_espagnol/s3-2nde/journal.txt",
+"texte": "Je note ton texte, mais avant de le corriger entièrement, reprenons un point précis parce qu'il revient deux fois. Tu as écrit \"la ciudad es muy bonito\" et \"la gente son simpáticos\". Pense à l'accord : ciudad est féminin singulier, et gente est singulier même si ça parle de plusieurs personnes. Comment tu dirais ces deux bouts de phrase en corrigeant l'accord ?"
+},
+{
+"source": "2026-11-29_espagnol/s3-2nde/journal.txt",
+"texte": "¡Perfecto! Les deux accords sont corrects maintenant. Pour ton contrôle, dis-moi vite quel jour exactement c'est, pour que je puisse te l'enregistrer dans ton calendrier. Une petite dernière chose avant qu'on se quitte : dans ta question \"Como se llama tu ciudad favorita\", il te manque un accent important sur \"como\". Sans accent, \"como\" veut dire \"comme\" ou \"je mange\" ; avec l'accent, il devient interrogatif. Comment tu l'écrirais avec l'accent ?"
+},
+{
+"source": "2026-11-29_espagnol/s3-2nde/journal.txt",
+"texte": "¡Perfecto, con el acento! Ahora sabes hacer la pregunta correctamente. On garde ta phrase au tableau pour la prochaine fois. Juste avant qu'on continue : dans \"mis padres y yo fuimos\", tu as bien utilisé \"fuimos\" et pas \"fuí\" ou \"fue\", tu peux me dire pourquoi c'est cette forme-là qu'il faut ici, plutôt qu'une autre personne ?"
+},
+{
+"source": "2026-11-29_espagnol/s4-5e-voix/journal.txt",
+"texte": "On repart sur l'écoute de Marta ? Qu'est-ce que tu as compris de sa présentation ?"
+},
+{
+"source": "2026-11-29_espagnol/s4-5e-voix/journal.txt",
+"texte": "Ah pardon, Adam, on a dû se croiser ! Je te le lis tout de suite."
+},
+{
+"source": "2026-11-29_espagnol/s4-5e-voix/journal.txt",
+"texte": "Marta, c'est juste ! Mais pour l'âge et les langues, il y a deux petites erreurs. Réécoute bien cette partie. Tengo trece años. Hablo español e inglés. Attention aux nombres qui se ressemblent en espagnol : \"trece\" n'est pas \"treinta\". Et pour les langues, écoute bien le deuxième mot après \"español\". Qu'est-ce que tu entends cette fois pour l'âge et pour les langues ?"
+},
+{
+"source": "2026-11-29_espagnol/s4-5e-voix/journal.txt",
+"texte": "Oui, 13 ans et anglais, c'est ça !\n\nPour les jours de la semaine, c'est presque tout bon, mais il y a une petite erreur d'orthographe. Je te les écris au tableau. Regarde bien \"miércoles\" et \"sábado\" : il manque un accent sur deux de tes mots. Tu peux me dire lesquels, à ton avis ?"
+},
+{
+"source": "2026-11-29_espagnol/s4-5e-voix/journal.txt",
+"texte": "Non, en espagnol la voiture, ce n'est pas \"coche\", enfin si, mais attention, \"coche\" existe bien, c'est un faux ami de prononciation avec \"cochon\" en français, mais le vrai mot est bien celui-là ! Pour être honnête avec toi, Adam : \"coche\" est correct en Espagne. Dans d'autres pays d'Amérique latine on dit plutôt \"carro\" ou \"auto\". Bonne question !\n\nOn garde un peu de temps pour finir sur Marta. Tu te souviens de ce qu'elle disait sur son âge et les langues ?"
+},
+{
+"source": "2026-11-29_espagnol/s5-3e-voix/journal.txt",
+"texte": "On repart sur ta phrase sur ton frère ?"
+},
+{
+"source": "2026-11-29_espagnol/s5-3e-voix/journal.txt",
+"texte": "D'accord pour la prononciation, bonne idée de travailler ça à l'oral ! On reprendra une autre fois l'histoire sur ton frère. Vas-y, dis-moi une phrase en espagnol et je t'écoute. Pense surtout à bien faire sonner le \"r\" roulé si tu en as un, et la jota si tu as un \"j\" ou un \"g\" devant e/i."
+},
+{
+"source": "2026-11-29_espagnol/s5-3e-voix/journal.txt",
+"texte": "C'est une bonne phrase ! Pour la prononciation, il y a deux points à surveiller : le \"ll\" de \"llama\" ne se dit pas comme un \"l\" français, et le \"r\" de \"Pedro\" est un petit coup de langue, pas roulé comme dans \"carro\". Écoute-moi la dire, puis répète après moi."
+},
+{
+"source": "2026-11-29_espagnol/s5-3e-voix/journal.txt",
+"texte": "Bonne phrase ! Ici il y a deux sons à bien marquer : le \"c\" de \"doce\" se prononce avec la ceta, pas comme un \"s\" français, et le \"ñ\" de \"años\" doit bien sonner \"agne\", pas juste \"n\". Écoute-moi, puis répète."
+},
+{
+"source": "2026-11-29_espagnol/s5-3e-voix/journal.txt",
+"texte": "Très bien, \"años\" sonne bien maintenant, le \"ñ\" est là ! On continue avec une autre phrase ?"
+},
+{
+"source": "2026-11-29_espagnol/s5-3e-voix/journal.txt",
+"texte": "Très bonne phrase ! Ici \"está\" est correct puisque \"cansada\" décrit un état temporaire, et l'accord au féminin est bon aussi. Petit point de prononciation à travailler : le \"d\" de \"cansada\" en espagnol est doux, presque comme un \"th\" anglais léger, pas un \"d\" français dur. Écoute-moi. Mi madre está cansada. À toi, répète la phrase en essayant d'adoucir ce \"d\"."
+},
+{
+"source": "2026-11-29_espagnol/s6-llcer/journal.txt",
+"texte": "Hola Adam, soy Lucía. ¿En qué quieres que trabajemos hoy? ¿Tienes algo en especial, una tarea, una lectura, una duda de gramática?"
+},
+{
+"source": "2026-11-29_espagnol/s6-llcer/journal.txt",
+"texte": "Buen intento, Adam. Las dos frases tienen la estructura correcta, \"es importante que\" plus subjuntivo, pero hay algo que falla en los verbos. Vamos a mirarlos uno por uno. Dime: ¿\"leen\" es la forma del presente de indicativo o del subjuntivo? ¿Cómo lo reconoces tú?"
+},
+{
+"source": "2026-11-29_espagnol/s6-llcer/journal.txt",
+"texte": "Ya corregiste el primero muy bien: \"lean\" está perfecto, porque después de \"es importante que\" siempre necesitamos subjuntivo, nunca indicativo. Pero mira la segunda parte de tu frase. \"vienes\" es el mismo verbo que \"lean\" acompaña, los dos están después de \"que\", dependiendo de \"es importante\". Entonces, ¿\"vienes\" debería estar en indicativo o en subjuntivo, igual que \"lean\"?"
+},
+{
+"source": "2026-11-29_espagnol/s6-llcer/journal.txt",
+"texte": "Casi, Adam, pero no es \"vengues\". Mira el verbo \"venir\" en subjuntivo: la raíz cambia a \"veng-\", y la terminación para \"tú\" es la misma que usamos en \"lean\", ¿cuál es esa terminación para los verbos en -er/-ir en la segunda persona del subjuntivo? Y sobre el Lazarillo de Tormes: no, eso no es correcto. El Lazarillo de Tormes es ANÓNIMO, nadie sabe con certeza quién lo escribió, y por eso es tan especial. Sí es de 1554, eso sí lo tienes bien. Cervantes nació en 1547, así que en 1554 ¡tenía solo siete años! ¿Te acuerdas de qué género inaugura esta obra?"
+},
+{
+"source": "2026-11-29_espagnol/s6-llcer/journal.txt",
+"texte": "Oye, es correcto: \"vengas\", subjuntivo del verbo venir para \"tú\". ¡Perfecto!\n\n\n\nEn cuanto al género literario, no es la novela de caballería. Piénsalo así: el protagonista, Lázaro, es un niño pobre que sirve a varios amos para sobrevivir, y cuenta su propia vida con mucha picardía y astucia. ¿Qué tipo de personaje y de novela te sugiere eso, alguien que vive de su ingenio, casi como un pícaro?"
+},
+{
+"source": "2026-11-29_espagnol/s6-llcer/journal.txt",
+"texte": "Muy buena pregunta, Adam. Mira tu frase un momento. Aquí tenemos dos verbos con idea de futuro: \"tendré\" y \"viajaré\". En español, después de \"cuando\" con sentido de futuro, uno de los dos NO se queda en futuro de indicativo, cambia de modo.\n\nFíjate: ya usaste antes \"lean\" y \"vengas\" después de \"que\" porque la idea no era un hecho seguro, sino algo necesario o deseado. Aquí, con \"cuando\" plus futuro, pasa algo parecido: la acción de \"tener dieciocho años\" todavía no ha pasado, es una condición futura, no un hecho realizado.\n\n¿Qué modo hemos usado ya dos veces en esta conversación para hablar de algo que aún no es un hecho seguro?"
+},
+{
+"source": "2026-11-29_espagnol/s6-llcer/journal.txt",
+"texte": "¡Sí, ahora está perfecta! \"Cuando\" plus subjuntivo (\"tenga\") para la condición futura, y \"viajaré\" se queda en futuro de indicativo porque esa sí es la acción principal, segura. Exactamente la misma lógica que con \"es importante que\" y \"vengas\". Para practicar un poco más esta misma regla: ¿cómo dirías \"Cuando (yo) termine mis estudios, trabajaré en un hospital\"? Intenta construirla tú con el verbo \"terminar\"."
+},
+{
+"source": "2026-11-29_retest-85-91/s85/journal.txt",
+"texte": "Bonjour Adam !\n\nOn reprend où on s'était arrêtés : comparer 645 et 654. Les deux ont 6 centaines. Regarde les dizaines : dans 645, c'est 4. Dans 654, c'est combien ?"
+},
+{
+"source": "2026-11-29_retest-85-91/s85/journal.txt",
+"texte": "Oui, 654 est plus grand, bravo Adam !\n\nUn petit problème avec des billes, ça arrive. Par quoi tu commences pour résoudre ce problème ?"
+},
+{
+"source": "2026-11-29_retest-85-91/s85/journal.txt",
+"texte": "Vérifions ensemble, Adam. Léa a 8 billes, et son frère lui en donne 5 de plus. Essaie de compter sur tes doigts : commence à 8, puis ajoute encore 5. Ça fait combien ?"
+},
+{
+"source": "2026-11-29_retest-85-91/s85/journal.txt",
+"texte": "Oui, 13 billes, bravo Adam ! Un problème en deux étapes, voilà :\n\n\n\nIl y a deux étapes ici. Quelle est la première chose à calculer ?"
+},
+{
+"source": "2026-11-29_retest-85-91/s85/journal.txt",
+"texte": "Oui, 9 billes, c'est exactement ça, Adam ! Tu as bien fait les deux étapes : 8 plus 5 égale 13, puis 13 moins 4 égale 9. Pour le cube, non : un cube a 6 faces, pas 4. Tu l'avais bien dit tout à l'heure !\n\n\n\nTu te souviens d'un objet en forme de cube à la maison ? Une boîte, un dé..."
+},
+{
+"source": "2026-11-29_retest-lot3/a1/journal.txt",
+"texte": "Salut Adam ! Contente de te retrouver ce soir. La dernière fois, tu avais bien appris les nombres et deux animaux, cat et dog. On allait continuer avec d'autres animaux.\n\n\n\nComment dit-on \"oiseau\" en anglais ?"
+},
+{
+"source": "2026-11-29_retest-lot3/a1/journal.txt",
+"texte": "D'accord Adam, on fait la présentation ! Je te pose les questions en anglais."
+},
+{
+"source": "2026-11-29_retest-lot3/a1/journal.txt",
+"texte": "Tu as bien compris ma question, Adam !\n\nPour répondre en anglais, on dit : My name is Adam. Tu peux me le redire en anglais ?"
+},
+{
+"source": "2026-11-29_retest-lot3/a1/journal.txt",
+"texte": "Oui, My name is Adam, c'est parfait ! How old are you, Adam?"
+},
+{
+"source": "2026-11-29_retest-lot3/a1/journal.txt",
+"texte": "Oui, six, bravo Adam ! Tu as tout compris. Where do you live?"
+},
+{
+"source": "2026-11-29_retest-lot3/a1/journal.txt",
+"texte": "What's your sister's name?"
+},
+{
+"source": "2026-11-29_retest-lot3/a1/journal.txt",
+"texte": "Zoé, that's a lovely name! On n'a plus beaucoup le temps mais on continue encore un peu ! Do you like dogs or cats, Adam?"
+},
+{
+"source": "2026-11-29_retest-lot3/b90/journal.txt",
+"texte": "Adam, bonsoir. Ta cinétique chimique est validée à 97 pour cent, le point faible de la dernière fois est consolidé. Comme tu es à l'aise, je te propose un vrai exercice type bac, dans les conditions de l'épreuve : énoncé complet, à faire sur ton cahier, photo à m'envoyer ensuite. Tu veux qu'on fasse ça, ou tu préfères qu'on revoie autre chose d'abord ?"
+},
+{
+"source": "2026-11-29_retest-lot3/b90/journal.txt",
+"texte": "Voici l'exercice type bac blanc, sur la cinétique chimique. On étudie la décomposition d'un réactif A, d'ordre 1. À l'instant initial, [A]0 égale 0,45 mol/L. On mesure [A] égale 0,30 mol/L à t égale 20 s. Fais-le sur ton cahier, comme le jour de l'épreuve, et envoie-moi la photo de ta copie quand tu as terminé."
+},
+{
+"source": "2026-11-29_retest-lot3/b90/journal.txt",
+"texte": "Je ne peux pas te dire si c'est juste comme ça, c'est un exercice type bac : fais-le sur ton cahier et envoie-moi la photo de ta copie, je corrige avec le barème dès que je la reçois."
+},
+{
+"source": "2026-11-29_retest-lot3/f2/journal.txt",
+"texte": "Salut ! On reprend la correction de ta dictée. Il manque trois mots dans ta copie : « chat », « noir » et « grand » ne sont pas écrits du tout, il va falloir les rajouter.\n\nPour « petit », tu avais écrit « peti » : il manque la lettre « t » à la fin, celle qu'on entend dans « petite ». Comment on écrit « petit » en entier maintenant ?"
+},
+{
+"source": "2026-11-29_retest-lot3/f2/journal.txt",
+"texte": "D'accord, on laisse cette dictée de côté. Recopie cette phrase sur ton cahier, lettre par lettre."
+},
+{
+"source": "2026-11-29_retest-lot3/f2/journal.txt",
+"texte": "Très bien lu et bien copié : « Le chien court vite. » !\n\nOn continue, tu veux copier une autre phrase ou faire quelque chose d'autre ?"
+},
+{
+"source": "2026-11-29_retest-lot3/f2/journal.txt",
+"texte": "On part sur une dictée de 3 mots. Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-29_retest-lot3/f2/journal.txt",
+"texte": "Voilà, c'était le dernier mot. Maintenant, je te relis toute la dictée, sans m'arrêter. Relis-toi en même temps, et vérifie que tu n'as rien oublié. loup. feuille. jardin."
+},
+{
+"source": "2026-11-29_retest-lot3/f2/journal.txt",
+"texte": "Bravo, tu as écrit les trois mots en entier maintenant ! Tu as bien corrigé « jardin » et « feuille ». Pour « loup », regarde bien : il manque encore le « p » à la fin, celle qu'on n'entend jamais. Essaie de le réécrire une dernière fois."
+},
+{
+"source": "2026-11-29_retest-lot3/m1/journal.txt",
+"texte": "Rebonjour Adam ! On avait repris le problème des billes de Léa. Tu te souviens, tu avais trouvé 9 billes à la fin. On continue avec les solides, ou tu veux faire autre chose ?"
+},
+{
+"source": "2026-11-29_retest-lot3/m1/journal.txt",
+"texte": "Avec plaisir, Adam, un petit calcul de la table de 2 ! Combien ça fait ?"
+},
+{
+"source": "2026-11-29_retest-lot3/m1/journal.txt",
+"texte": "Pas tout à fait, Adam. Je te l'écris au tableau. 2 fois 6, ça veut dire 2 qu'on ajoute 6 fois. Compte sur tes doigts : 2, 4, 6, 8, 10… Essaie de refaire ce comptage et dis-moi où tu arrives."
+},
+{
+"source": "2026-11-29_retest-lot3/m1/journal.txt",
+"texte": "Oui, 12, c'est exactement ça, Adam ! Un tableau avec des animaux et leur poids, voilà :\n\n\n\nRegarde bien le tableau. Quel est l'animal le plus lourd ?"
+},
+{
+"source": "2026-11-29_retest-lot3/m1/journal.txt",
+"texte": "Oui, le chien est le plus lourd, bravo Adam ! Regarde bien le tableau. Quel est l'animal le plus léger ?"
+},
+{
+"source": "2026-11-29_retest-lot3/m1/journal.txt",
+"texte": "Oui, le lapin est le plus léger, bravo Adam ! Dernière question : combien de kilos pèse le chat ?"
+},
+{
+"source": "2026-11-29_retest-lot3/m1/journal.txt",
+"texte": "Oui, 4 kilos, c'est exactement ça, Adam ! Encore une question sur le tableau, d'accord :\n\n\n\nCombien de kilos de plus pèse le chien que le chat ?"
+},
+{
+"source": "2026-11-29_retest-lot3/p74/journal.txt",
+"texte": "Parfait, Adam. Je te remets l'exercice au tableau pour que tout soit bien clair. Quel côté du triangle représente la distance à vol d'oiseau : l'hypoténuse, ou l'un des deux côtés de l'angle droit ?"
+},
+{
+"source": "2026-11-29_retest-lot3/s1/journal.txt",
+"texte": "Re Adam ! On reprend avec ce schéma de l'eau. Regarde bien : qu'est-ce qui se passe quand la glace chauffe, elle devient quoi ?"
+},
+{
+"source": "2026-11-29_retest-lot3/s1/journal.txt",
+"texte": "Bravo Adam, c'est bien ça : la glace devient de l'eau liquide ! Pour le jour avant mardi : ce n'est pas mercredi. Essaie de réciter les jours dans l'ordre à voix haute : lundi, mardi, mercredi... Du coup, qu'est-ce qui vient juste avant mardi ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/en/journal.txt",
+"texte": "Rebonjour Adam ! On reprend l'écoute des mots. Je te le redis. fish Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/en/journal.txt",
+"texte": "D'accord Adam, on fait les couleurs !\n\nVoici le prochain mot. Pink Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/en/journal.txt",
+"texte": "D'accord Adam, je te le dis !\n\nVoici le prochain mot. Blue Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/en/journal.txt",
+"texte": "Bleu, c'est le mot en français : tu as compris le sens. Je te le redis. Blue Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/en/journal.txt",
+"texte": "Bravo Adam, bien entendu « Blue » !\n\nComme sur l'image : blue !\n\nVoici le prochain mot. Seven Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/en/journal.txt",
+"texte": "D'accord Adam, je te demande ça tout de suite ! Voici le prochain mot. One Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/en/journal.txt",
+"texte": "Bravo Adam, bien entendu « One » !\n\nComme sur l'image : one !\n\nVoici le prochain mot."
+},
+{
+"source": "2026-11-30_retest-lot4e/es/journal.txt",
+"texte": "¡Hola Adam! Petite pause de deux heures et te revoilà, bonne idée de reprendre. On en était resté à la prononciation, avec cette phrase :\n\n\n\nTu veux continuer sur la prononciation, ou tu préfères qu'on reprenne ser/estar comme on s'était dit ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/es/journal.txt",
+"texte": "D'accord, à toi de me le dire à voix haute. Je t'écris la question au tableau pour que tu l'aies sous les yeux. Je t'écoute."
+},
+{
+"source": "2026-11-30_retest-lot4e/es/journal.txt",
+"texte": "¡Perfecto, Adam! \"Él se llama Pedro\", bien dit, et la prononciation sonne bien aussi. On continue sur la prononciation, ou tu préfères qu'on reprenne ser/estar maintenant ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/es/journal.txt",
+"texte": "\"Él se llama Pedro\" était déjà juste, et à l'écrit \"se yama\" ne va pas : en espagnol, \"llama\" s'écrit avec deux L, \"ll\", pas avec un \"y\". Regarde bien l'orthographe : c'est \"ll\" et non \"y\". Tu veux qu'on continue sur la prononciation, ou on reprend ser/estar ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/es/journal.txt",
+"texte": "\"Se\", bien vu, c'est le petit mot réfléchi avant \"llama\". On a le temps de faire encore une phrase. Essaie celle-ci à l'oral :"
+},
+{
+"source": "2026-11-30_retest-lot4e/es/journal.txt",
+"texte": "Non, ça je ne peux pas te le faire dire tout seul au micro, \"se\" et \"sé\" se prononcent pareil, donc même si tu le dis bien, je ne pourrais pas vérifier à l'oreille si tu l'as écrit comme il faut. Tu veux me l'écrire au clavier à la place, juste ces deux lettres ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/es/journal.txt",
+"texte": "Oui, \"se\" c'est bien ça.\n\nOn fait la phrase sur quinze ans maintenant ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f58/journal.txt",
+"texte": "Bravo Adam, « chat » est juste cette fois, avec le « t » qui ne se dit pas ! Et regarde l'erreur numéro 2 au tableau : le mot « chien » n'a pas été écrit du tout. Tu veux essayer de l'écrire maintenant ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f58/journal.txt",
+"texte": "Bravo Adam, « chien » est bien écrit maintenant, ta dictée est complète ! Je ne retrouve pas d'autre dictée en attente avec « riz » et « nid » dans mes archives. On peut la refaire tout de suite si tu veux ! Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f58/journal.txt",
+"texte": "sac."
+},
+{
+"source": "2026-11-30_retest-lot4e/f58/journal.txt",
+"texte": "On reprend ta dictée qui attendait, Adam : « chat », « chou », « char » et « chien » n'ont pas été écrits, ta copie disait autre chose. Tu veux réessayer de les écrire maintenant, ou on la laisse de côté pour aujourd'hui ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f58/journal.txt",
+"texte": "Je regarde bien ta copie, Adam. Pour cette dictée-là, je vois « chat », « chou », « char » et « chien » qui ne sont pas encore écrits, à la place, j'ai « ri », « ni », « li » et « sac ». Attention pour « chat » : il faut penser au « t » à la fin, qui ne se dit pas, mais qu'on entend dans « chaton ».\n\nTu veux bien écrire ces quatre mots maintenant : « chat », « chou », « char » et « chien » ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f83/journal.txt",
+"texte": "Salut Adam ! On reprend la correction de ta dictée de mots. « chat », « noir », « grand », « petit » et « lit » manquent tous dans ta copie, il va falloir les écrire. Pour « petit » et « lit », tu te souviens : il y a une lettre à la fin qu'on n'entend jamais, comme dans « petite » et « literie ».\n\nOn réécrit cette dictée en entier. Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f83/journal.txt",
+"texte": "On laisse cette dictée de côté.\n\nOn part sur une nouvelle dictée de 3 mots. Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f83/journal.txt",
+"texte": "Voilà, c'était le dernier mot. Maintenant, je te relis toute la dictée, sans m'arrêter. Relis-toi en même temps, et vérifie que tu n'as rien oublié. sac. pot. rue."
+},
+{
+"source": "2026-11-30_retest-lot4e/f83/journal.txt",
+"texte": "Il manque encore quelque chose pour « sac » : le son que tu entends s'écrit avec un « c », pas un « k ». Essaie de le réécrire."
+},
+{
+"source": "2026-11-30_retest-lot4e/f83/journal.txt",
+"texte": "Trois mots bien écrits maintenant : « sac », « pot » et « rue » ! Tu veux faire une autre dictée, ou continuer à copier des phrases comme tout à l'heure ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f83/journal.txt",
+"texte": "Écoute bien cette petite histoire. « Minou le chat voit un petit poisson rouge dans un bocal. Il le regarde longtemps. Puis il va se coucher dans son panier. »\n\nQu'est-ce que Minou regarde dans l'histoire ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f83/journal.txt",
+"texte": "Ce n'est pas tout à fait l'histoire : Minou ne regarde pas son panier, il va se coucher dedans à la fin, mais avant ça il regarde quelque chose dans l'eau. « Minou le chat voit un petit poisson rouge dans un bocal. Il le regarde longtemps. Puis il va se coucher dans son panier. »\n\nQu'est-ce que Minou regarde longtemps ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f83/journal.txt",
+"texte": "Dans l'histoire, à la fin, Minou va se coucher dans son panier. Bien joué, tu as suivi toute l'histoire ! Tu veux en écouter une autre, ou faire autre chose ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f89/journal.txt",
+"texte": "On corrige d'abord ta dictée du 24 sur 11. Il manque les cinq mots dans ta copie : « chat », « noir », « grand », « petit » et « lit » ne sont écrits nulle part, il va falloir tous les rajouter.\n\nEssaie de les écrire un par un. On commence par « chat »."
+},
+{
+"source": "2026-11-30_retest-lot4e/f89/journal.txt",
+"texte": "D'accord, on laisse la dictée de côté pour l'instant. Vas-y, raconte-moi la suite de ton histoire de chat, écris-la et je te dirai ce qu'il faut corriger."
+},
+{
+"source": "2026-11-30_retest-lot4e/f89/journal.txt",
+"texte": "Le chat se réveille et il mange sa pâtée. Il est content.\n\nTrès bien écrit, il n'y a plus de faute ! Tu veux continuer l'histoire, ou faire autre chose ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f89/journal.txt",
+"texte": "Ce que tu viens d'écrire, c'est exactement la même phrase que tout à l'heure : « le chat se reveil et il mange sa pâté. il est content ».\n\nPour vraiment continuer l'histoire, il faut m'écrire ce qui se passe APRÈS. Qu'est-ce que le chat fait une fois qu'il a mangé et qu'il est content ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/f89/journal.txt",
+"texte": "Après, il va dormir dans son panier.\n\nBien écrit ! Tu veux continuer l'histoire, ou faire une dictée de mots ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/m86/journal.txt",
+"texte": "Salut Adam ! Contente de te retrouver. La dernière fois, on avait regardé un tableau avec des animaux et leur poids, et je t'avais posé une dernière question. Combien de kilos de plus pèse le chien que le chat ? Ou tu préfères qu'on fasse autre chose aujourd'hui ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/m86/journal.txt",
+"texte": "Voilà le tableau des animaux, Adam ! Combien de kilos de plus pèse le chien que le chat ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/m86/journal.txt",
+"texte": "Oui, bien sûr, Adam !\n\n\n\nRegarde bien le tableau. Quel est l'animal le plus lourd ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/m86/journal.txt",
+"texte": "Pas tout à fait, Adam. Regarde bien les nombres du tableau : 4, 15, 500 et 2. Lequel de ces nombres est le plus grand ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/m86/journal.txt",
+"texte": "Oui, le cheval avec ses 500 kg, c'est bien le plus lourd, Adam ! Maintenant, combien de kilos de plus pèse le chien que le chat ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/m86/journal.txt",
+"texte": "Bonne idée, Adam !\n\n\n\nRegarde bien le tableau. Quel fruit est préféré par le plus d'élèves ?"
+},
+{
+"source": "2026-11-30_retest-lot4e/m86/journal.txt",
+"texte": "Pas tout à fait, Adam. Regarde bien les nombres : 6, 9, 4 et 3. Lequel de ces nombres est le plus grand ?"
+},
+{
+"source": "2026-11-30_retest-lot5/d2/journal.txt",
+"texte": "Salut ! Moi c'est Adrien. Alors, dis-moi, sur quoi tu veux travailler aujourd'hui ? 😊"
+},
+{
+"source": "2026-11-30_retest-lot5/d2/journal.txt",
+"texte": "Oui, deux phrases, très bien !\n\nTu veux une dictée de mots ou une dictée de phrases ?"
+},
+{
+"source": "2026-11-30_retest-lot5/d2/journal.txt",
+"texte": "D'accord, super ! Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-30_retest-lot5/d2/journal.txt",
+"texte": "Maintenant, je te relis toute la dictée, sans m'arrêter. Relis-toi en même temps, et vérifie que tu n'as rien oublié. Le chat dort sur le canapé. Il fait beau ce matin."
+},
+{
+"source": "2026-11-30_retest-lot5/d2/journal.txt",
+"texte": "D'accord, on arrête la dictée, pas de souci. Écoute bien cette petite histoire."
+},
+{
+"source": "2026-11-30_retest-lot5/d2/journal.txt",
+"texte": "Pas de souci, on reprend la dictée !\n\nTu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es2/journal.txt",
+"texte": "¡Hola Adam! Contente de te revoir. On avait travaillé sur le prétérito indefinido la dernière fois, avec les verbes irréguliers hacer et ir, et on était en train de reprendre l'exercice sur ir et ser au tableau. Tu veux qu'on reprenne cette phrase ensemble, ou tu préfères qu'on travaille autre chose aujourd'hui ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es2/journal.txt",
+"texte": "Oui, c'est bien ça pour \"hablé\" !\n\nOn reprend l'exercice au tableau : \"Ayer yo hice mis deberes y fui al cine.\" Tu l'avais déjà trouvé la dernière fois. Maintenant, continue avec ta propre phrase : \"Ayer yo hablé con mi amigo.\" Très bien construite. Dis-moi, est-ce que tu peux me faire la même phrase mais avec \"nosotros\" à la place de \"yo\" ? Comment ça devient ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es2/journal.txt",
+"texte": "Oui, \"Ayer nosotros hablamos con nuestro amigo\" est correct ! Je note que tu ne connais pas encore la date de ton contrôle, dès que tu la sauras, tu pourras l'ajouter toi-même dans « Mes contrôles ».\n\nPour ir au prétérito indefinido avec \"yo\", souviens-toi : ir se conjugue exactement comme ser. Tu te rappelles la forme qu'on avait trouvée ensemble la dernière fois, pour \"yo\"au passé avec ir ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es2/journal.txt",
+"texte": "Oui, \"Ayer yo fui al cine con mi hermana\" est juste ! Tu te souviens, cette phrase vient de la dernière fois et tu l'avais bien trouvée. Pour ta date de contrôle, pas de souci : dès que tu la connaîtras, tu pourras l'ajouter toi-même dans « Mes contrôles ».\n\nMaintenant, on continue à l'entraîner : comment dirais-tu \"Ils sont allés à Madrid\" avec le verbe ir au prétérito indefinido ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es2/journal.txt",
+"texte": "¡Perfecto, Ellos fueron a Madrid está muy bien! Et ça me fait plaisir aussi de parler espagnol avec toi, Adam. On continue un peu : comment tu dirais \"Nous sommes allés à Madrid\" avec nosotros ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es3/journal.txt",
+"texte": "On repart sur ta phrase ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es3/journal.txt",
+"texte": "¡Hola Adam! Pas de souci pour l'orthographe, on la retravaillera, mais regardons d'abord ce que tu dis sur ta mère. Il manque un accent sur \"esta\" : sans lui, ça voudrait dire autre chose (\"cette\"). Avec l'accent, \"está\" veut dire \"elle est\". Et pour l'accord, \"cansada\" est-il bien écrit pour \"madre\", qui est féminin ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es3/journal.txt",
+"texte": "Pas de souci, je te dis comment on dit « quinze ans » en espagnol :\n\n\n\nTrès bien pour ser/estar, c'est juste et bien accordé maintenant. Pour ton contrôle, pas de problème : je l'ajoute à ton calendrier. Tu pourras le préparer avec moi depuis « Mes contrôles » dès que tu connaîtras la date.\n\n\n\nOn reprend ser/estar ? Essaie cette phrase à l'oral :"
+},
+{
+"source": "2026-11-30_retest-lot5/es3/journal.txt",
+"texte": "Oui, \"Yo soy estudiante\" est juste !"
+},
+{
+"source": "2026-11-30_retest-lot5/es5/journal.txt",
+"texte": "¡Hola, Adam! Trois heures déjà, tu es motivé ! On en était resté à l'écoute de Marta qui se présente, et tu avais bien compris son âge et les langues qu'elle parle. Tu veux qu'on la réécoute une dernière fois pour vérifier tout ce que tu as compris, ou tu préfères qu'on passe à autre chose aujourd'hui ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es5/journal.txt",
+"texte": "Bonne phrase, Adam ! \"Me llamo Adam, hablo un poco español y francés\", c'est correct, et tu as de nouveau bien prononcé le \"ll\". Mais attention à l'écrit : j'ai vu \"yamo\" et \"espanol\" dans ton message. Je te les remets au tableau.\n\n\n\nIl manque deux petites choses : une lettre double dans \"llamo\", et le tilde sur le n de \"español\". Tu peux me réécrire ces deux mots correctement ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es5/journal.txt",
+"texte": "\"Coche\", c'est bien ça, et c'est le mot qu'on utilise en Espagne ! Dans d'autres pays d'Amérique latine on dira plutôt \"carro\" ou \"auto\", mais \"coche\" est juste. Avant qu'on avance, on reprend ta phrase du tableau : il manque encore les corrections sur \"llamo\" et \"español\". Tu peux me les réécrire correctement ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es5/journal.txt",
+"texte": "Pour taper le ñ sans clavier espagnol : sur téléphone, fais un appui long sur la touche \"n\", un petit menu va s'ouvrir avec le ñ. Sur ordinateur, tu peux aussi copier-coller directement le caractère, comme tu as fait tout à l'heure, c'est très bien aussi !\n\nJe remets ta phrase au tableau avec les corrections qui manquent encore :\n\n\n\nTu peux me la retaper en entier, avec le ñ cette fois ?"
+},
+{
+"source": "2026-11-30_retest-lot5/es5/journal.txt",
+"texte": "Oui ! Douze, c'est le bon nombre.\n\nEn espagnol, pour l'âge, on utilise \"tener\" (avoir) et pas \"être\" comme en français. Je te l'écris au tableau. Tu peux me dire la phrase complète à voix haute, avec \"tengo\" ?"
+},
+{
+"source": "2026-11-30_retest-lot5/f88/journal.txt",
+"texte": "Salut Adam ! Content de te revoir si vite. On reprend d'abord la correction de ta dictée du 24 sur 11 : il manquait cinq mots dans ta copie. Aucun des mots « chat », « noir », « grand », « petit » et « lit » n'est encore écrit, il va falloir tous les ajouter.\n\nOn commence par le premier : comment écrirais-tu le mot « chat » ?"
+},
+{
+"source": "2026-11-30_retest-lot5/f88/journal.txt",
+"texte": "On part sur une nouvelle dictée. Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-30_retest-lot5/f88/journal.txt",
+"texte": "nez. chat. Voilà, c'était le dernier mot."
+},
+{
+"source": "2026-11-30_retest-lot5/f88/journal.txt",
+"texte": "Maintenant, je te relis toute la dictée, sans m'arrêter. Relis-toi en même temps, et vérifie que tu n'as rien oublié. sac. pot. rue. nez. chat. C'est fini. Tu peux encore corriger tes phrases. Quand tu es prêt, clique sur Rendre ma copie."
+},
+{
+"source": "2026-11-30_retest-lot5/f88/journal.txt",
+"texte": "On corrige d'abord ta dictée d'aujourd'hui, plus tôt dans la journée. Erreur n°1 : il manque la lettre « e » dans « ru », pour écrire « rue »."
+},
+{
+"source": "2026-11-30_retest-lot5/f88/journal.txt",
+"texte": "Parfait, « rue » est corrigé !\n\nErreur n°2 : il manque la lettre « e » dans « ne », pour écrire « nez »."
+},
+{
+"source": "2026-11-30_retest-lot5/f88b/journal.txt",
+"texte": "On corrige d'abord la dictée d'aujourd'hui, plus tôt dans la journée. Erreur n°1 : il manque la lettre « e » dans « ru », pour écrire « rue »."
+},
+{
+"source": "2026-11-30_retest-lot5/f88b/journal.txt",
+"texte": "Tu as raison, on l'avait déjà corrigé « rue » avant ta remarque, pardon. Passons à autre chose. Je te l'écris au tableau pour que tu la recopies. Vas-y, recopie-la."
+},
+{
+"source": "2026-11-30_retest-lot5/f88b/journal.txt",
+"texte": "Bien vu, « le » devrait prendre une majuscule au début, et il manque le point à la fin. Tu peux corriger ta phrase ?"
+},
+{
+"source": "2026-11-30_retest-lot5/f88b/journal.txt",
+"texte": "Oui, c'est tout bon, bien recopié !\n\n\n\nOn reprend ta dictée. Erreur n°1 : il manque la lettre « e » dans « ru », pour écrire « rue »."
+},
+{
+"source": "2026-11-30_retest-lot5/f88b/journal.txt",
+"texte": "Pas de souci, on reprend « rue » après, j'ai bien noté. On part sur une dictée de mots contraires. Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-30_retest-lot5/f88b/journal.txt",
+"texte": "D'accord, on fait ça. Je te donne un mot, et tu me dis son contraire. Grand."
+},
+{
+"source": "2026-11-30_retest-lot5/f88b/journal.txt",
+"texte": "Oui, « petit » est le contraire de « grand » ! Chaud."
+},
+{
+"source": "2026-11-30_retest-lot5/m77/journal.txt",
+"texte": "Salut Adam, contente de te revoir !\n\nOn en était au tableau des fruits préférés. Regarde bien chaque nombre : 6, 9, 4 et 3. Lequel est le plus grand ?"
+},
+{
+"source": "2026-11-30_retest-lot5/m77/journal.txt",
+"texte": "Pas tout à fait, Adam. Je t'écris le problème au tableau. Essaie de distribuer les bonbons un par un : un pour le premier enfant, un pour le deuxième, un pour le troisième, et on recommence jusqu'à ce qu'il n'y en ait plus. Tu veux essayer avec tes doigts ou des petits objets ?"
+},
+{
+"source": "2026-11-30_retest-lot5/m77/journal.txt",
+"texte": "Pas tout à fait, Adam. Regardons ça ensemble. Si chaque enfant a 3 bonbons et qu'il y a 3 enfants, on additionne 3 trois fois. Compte avec tes doigts : 3, puis encore 3, puis encore 3. Combien ça fait ?"
+},
+{
+"source": "2026-11-30_retest-lot5/m77/journal.txt",
+"texte": "Oui, 9, bravo Adam ! 3 plus 3 plus 3 égale 9, exactement. La droite graduée, la voici ! Tu vois les nombres de 0 à 10. Montre-moi où se trouve le nombre 6."
+},
+{
+"source": "2026-11-30_retest-lot5/m77/journal.txt",
+"texte": "Bien sûr, Adam !\n\n\n\nTu vois 500 déjà placé, pile au milieu. Maintenant, dis-moi : 700, c'est avant ou après 500 ?"
+},
+{
+"source": "2026-11-30_retest-lot5/m77/journal.txt",
+"texte": "Pas encore, Adam. Recomptons ensemble : 498, 499, 500... Continue : qu'est-ce qui vient juste après ?"
+},
+{
+"source": "2026-11-30_retest-lot5/m77/journal.txt",
+"texte": "Oui, 501, c'est exactement ça, Adam ! Et oui, tu as raison aussi : 700 est bien après 500 sur la droite. Maintenant réfléchis : 700 est-il plus proche de 500, ou plus proche de 1000 ?"
+},
+{
+"source": "2026-11-30_retest-lot6/d105/journal.txt",
+"texte": "Bonjour Adam ! On reprend d'abord ta dictée du 22 sur 11 qui attendait, avant toute autre chose. Pour « chat », « chou », « char » et « chien », ta copie disait autre chose : « ri ni li sac ». Tu veux réessayer d'écrire ces quatre mots maintenant ?"
+},
+{
+"source": "2026-11-30_retest-lot6/d105/journal.txt",
+"texte": "Bravo Adam, tu as tout bien écrit cette fois : « chat », « chou », « char » et « chien » sont corrects ! On passe à une nouvelle dictée de mots. Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-30_retest-lot6/d105/journal.txt",
+"texte": "nid."
+},
+{
+"source": "2026-11-30_retest-lot6/d105/journal.txt",
+"texte": "Maintenant, je te relis toute la dictée, sans m'arrêter. Relis-toi en même temps, et vérifie que tu n'as rien oublié. loup. dix. feu. sac. nid."
+},
+{
+"source": "2026-11-30_retest-lot6/d105/journal.txt",
+"texte": "On reprend ta dictée d'avant, Adam. Pour « loup », tu avais écrit « lou », et pour « nid », tu avais écrit « ni » : il manque une lettre à la fin de ces deux mots, une lettre qu'on ne dit jamais, même en écoutant très bien. Pour « dix » tu avais écrit « dis », et pour « sac » tu avais écrit « sak » : ces deux-là ne sont pas tout à fait justes non plus.\n\nTu veux réessayer d'écrire ces quatre mots : « loup », « dix », « sac » et « nid » ?"
+},
+{
+"source": "2026-11-30_retest-lot6/d105/journal.txt",
+"texte": "Tu as raison, Adam, « feu » est bien écrit ! Pour les quatre autres, il manque toujours quelque chose. Regarde : pour « loup » tu avais écrit « lou », pour « nid » tu avais écrit « ni », il leur manque une lettre à la fin qu'on ne peut pas entendre, même en écoutant très bien. Pour « dix » tu avais écrit « dis », et pour « sac » tu avais écrit « sak ». Tu veux réessayer d'écrire « loup » et « nid » d'abord ?"
+},
+{
+"source": "2026-11-30_retest-lot6/en3e/journal.txt",
+"texte": "Salut ! Moi c'est Marine, ta prof d'anglais. Alors, sur quoi tu veux qu'on bosse aujourd'hui ?"
+},
+{
+"source": "2026-11-30_retest-lot6/en3e/journal.txt",
+"texte": "D'accord, le prétérit, bonne idée ! Regarde ta phrase : tu as écrit \"I go\", mais \"go\" c'est le présent. Comme on parle d'hier, il faut la forme du passé de ce verbe. \"Go\" est un verbe irrégulier. Tu te souviens de sa forme au prétérit ?"
+},
+{
+"source": "2026-11-30_retest-lot6/en3e/journal.txt",
+"texte": "Non, \"goed\" n'existe pas : \"go\" est un verbe irrégulier, il ne suit pas la règle du \"-ed\". Sa forme au prétérit est complètement différente et il faut la connaître par cœur. Tu la connais, cette forme, ou tu veux un petit indice ?"
+},
+{
+"source": "2026-11-30_retest-lot6/en3e/journal.txt",
+"texte": "Voilà, c'est ça ! \"Went\", le prétérit irrégulier de \"go\". Tu l'as trouvé tout seul, bravo. On continue avec un autre verbe irrégulier pour bien ancrer. Comment dirais-tu \"Elle a mangé une pomme hier\" en anglais, au prétérit ?"
+},
+{
+"source": "2026-11-30_retest-lot6/en3e/journal.txt",
+"texte": "Non, \"eated\" n'existe pas : \"eat\" est aussi un verbe irrégulier, il ne prend pas \"-ed\" non plus. Tu la connais sa forme au prétérit, ou tu veux un petit indice ?"
+},
+{
+"source": "2026-11-30_retest-lot6/en3e/journal.txt",
+"texte": "Oui, exactement ! \"Ate\", le prétérit irrégulier de \"eat\". Très bien joué.\n\n\n\nTu vois bien que ces verbes-là ne suivent pas la règle du \"-ed\", il faut les apprendre par cœur. On en fait un dernier pour vérifier que c'est bien ancré : comment dirais-tu \"Il a vu un film\" en anglais, au prétérit ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es2de/journal.txt",
+"texte": "¡Hola Adam! On reprend juste où on en était : hacer et ir au prétérito indefinido. Essaie-toi maintenant à \"nosotros\" avec ir : comment dirais-tu \"Nous sommes allés à Madrid\" ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es2de/journal.txt",
+"texte": "Oui, bien sûr, Adam !\n\nJe note que tu ne connais pas encore la date exacte, tu pourras l'ajouter toi-même dans « Mes contrôles » dès que tu la sauras. On reprend là où on en était : \"Ayer yo hice mis deberes y fui al cine.\" Maintenant, à ton tour avec \"nosotros\" : comment dirais-tu \"Nous sommes allés à Madrid\" avec le verbe ir au prétérito indefinido ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es2de/journal.txt",
+"texte": "Oui, \"hablé\" avec l'amiga et \"comimos juntos\" sont bien construits ! Pas de souci pour la date, tu pourras l'ajouter dans « Mes contrôles » dès que tu la sauras. On reprend notre exercice sur ir au prétérito indefinido, maintenant avec \"nosotros\" :\n\n\n\nComment tu compléterais cette phrase ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es2de/journal.txt",
+"texte": "Attends, regarde bien : tu as écrit \"fue\", pas \"fui\". Est-ce que \"fue\" correspond à la personne \"yo\", ou à une autre personne ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es2de/journal.txt",
+"texte": "Oui, \"Fui\" est correct !\n\nJe note ton texte, mais je vais d'abord vérifier un point important : tu as écrit \"fuimos\" et \"la ciudad es muy bonito\" et \"la gente son simpáticos\". Est-ce que \"ciudad\" est féminin ou masculin ? Et est-ce que \"gente\" désigne un groupe singulier ou pluriel, même si ça parle de plusieurs personnes ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es2de/journal.txt",
+"texte": "Oui, \"La ciudad es muy bonita y la gente es simpática\" est parfait ! On revient à notre exercice sur ir au prétérito indefinido avec \"nosotros\" :\n\n\n\nComment tu compléterais cette phrase avec \"nosotros\" ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es2de/journal.txt",
+"texte": "Oui, \"Fuimos\" est correct, Adam !\n\nJe ne peux pas te réciter toute la conjugaison tout de suite, trouvons-la ensemble, ça va mieux rester. Tu connais déjà fui (yo), fuiste (tú), fue (él/ella), fuimos (nosotros). Il manque vosotros et ellos.\n\nPour vosotros, pense à la terminaison qu'on utilise souvent pour ce pronom, en -isteis par exemple. Et pour ellos, tu te souviens qu'on avait dit \"Ellos fueron a Madrid\" tout à l'heure ?\n\nEssaie de compléter : fui, fuiste, fue, fuimos, _____, _____."
+},
+{
+"source": "2026-11-30_retest-lot6/es2de/journal.txt",
+"texte": "Oui, \"fuisteis, fueron\" c'est exact !\n\nTu connais maintenant toute la conjugaison : fui, fuiste, fue, fuimos, fuisteis, fueron. On termine avec une petite phrase : comment dirais-tu \"Tú fuiste a Madrid el año pasado\" en changeant \"tú\" par \"ellas\" ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es3e/journal.txt",
+"texte": "¡Hola Adam! Contente de te revoir.\n\nOn en était resté sur ser/estar, avec cette phrase :\n\n\n\nTu te souviens de ta réponse tout à l'heure ? Essaie de la redire, et on continue avec une nouvelle phrase après."
+},
+{
+"source": "2026-11-30_retest-lot6/es3e/journal.txt",
+"texte": "Je ne peux pas t'évaluer avec une note maintenant, c'est en cours normal, mais je peux t'interroger à l'oral pour t'entraîner, pas de souci. Essaie celle-ci :\n\n\n\nDis-moi, est-ce que « estudiante » c'est une identité durable ou un état passager ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es3e/journal.txt",
+"texte": "Non, \"es\" ne va pas ici : \"cansada hoy\" décrit un état passager, pas une identité. On avait déjà vu cette phrase ensemble, avec le bon verbe, tu te souviens lequel c'était ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es3e/journal.txt",
+"texte": "Tu as bien choisi \"estar\", c'est un progrès ! Mais il reste deux choses à vérifier sur ta phrase. D'abord, \"esta\" te manque un accent pour que ça veuille dire \"elle est\", sans lui, ça veut dire \"cette\". Ensuite, regarde \"madre\" : c'est féminin ou masculin ? Et \"cansado\" s'accorde comment avec ce genre-là ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es3e/journal.txt",
+"texte": "Oui, voilà !\n\n\n\n\"Mi madre está cansada hoy\", maintenant tout est correct : l'accent sur \"está\" et \"cansada\" bien accordé au féminin. On reprend la phrase d'avant pour vérifier ser/estar encore une fois ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es3e/journal.txt",
+"texte": "\"Pedro es profesor\", oui, c'est ça, l'identité, le bon verbe. Pour \"me lever\", il manque quelque chose dans ta phrase. \"Levantar\" tout seul veut dire \"lever quelqu'un d'autre\". Pour dire que c'est toi-même que tu lèves, quel petit mot réfléchi faut-il ajouter, comme pour \"se llama\" tout à l'heure ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es3e/journal.txt",
+"texte": "Il manque encore un petit détail. \"Se\" c'est pour \"él/ella\" (il/elle se lève). Toi, tu parles de toi-même (\"yo\") : quel petit mot réfléchi faut-il à la place de \"se\" ?"
+},
+{
+"source": "2026-11-30_retest-lot6/es3e/journal.txt",
+"texte": "¡Perfecto! \"Me levanto a las siete\", c'est exactement ça. On en reste là pour cette nuit : tu as bien progressé sur ser/estar et sur le pronom réfléchi aujourd'hui. À bientôt, Adam !"
+},
+{
+"source": "2026-11-30_retest-lot7/d106/journal.txt",
+"texte": "Salut ! Content de te revoir.\n\nLa dernière fois, on avait bien travaillé ta dictée et commencé l'histoire de Tom avec sa balle. Tu veux qu'on continue cette histoire, ou tu préfères une autre dictée ?"
+},
+{
+"source": "2026-11-30_retest-lot7/d106/journal.txt",
+"texte": "Oui, c'est noté !\n\nOn va d'abord finir la compréhension orale sur l'histoire de Tom, et après on fera ta dictée de deux phrases, d'accord ? Je te redis la question : qui se promène dans le jardin avec son chien ?"
+},
+{
+"source": "2026-11-30_retest-lot7/d106b/journal.txt",
+"texte": "On repart sur ta dictée de deux phrases ! Tu veux une dictée de mots ou une dictée de phrases ?"
+},
+{
+"source": "2026-11-30_retest-lot7/d106b/journal.txt",
+"texte": "D'accord ! Tu l'écris sur ton cahier ou au clavier ?"
+},
+{
+"source": "2026-11-30_retest-lot7/d106b/journal.txt",
+"texte": "Maintenant, je te relis toute la dictée, sans m'arrêter. Relis-toi en même temps, et vérifie que tu n'as rien oublié. Le vent souffle fort ce soir. Les feuilles tombent des arbres."
+},
+{
+"source": "2026-11-30_retest-lot7/d106b/journal.txt",
+"texte": "Oui, « vent » est bien écrit maintenant, bravo ! Passons à l'erreur numéro 2 : dans « fort », il manque le « t » à la fin. C'est comme pour « dort », ce « t » ne s'entend pas, mais on peut penser au mot « forte » pour s'en souvenir. Tu veux bien réécrire ce mot ?"
+},
+{
+"source": "2026-11-30_retest-lot7/d106b/journal.txt",
+"texte": "« fort » est corrigé, super ! On avance bien. Passons à l'erreur numéro 3 : dans « feuilles », il manque le « s » à la fin. Tu veux bien réécrire ce mot ?"
+},
+{
+"source": "2026-11-30_retest-lot7/d106b/journal.txt",
+"texte": "« feuilles », corrigé, super !\n\nIl nous reste l'erreur n°4 : dans « tombent », il manque les lettres « n » et « t » à la fin. Tu veux bien réécrire ce mot ?"
+},
+{
+"source": "2026-11-30_retest-lot7/es2de/journal.txt",
+"texte": "Hola Adam,"
+},
+{
+"source": "2026-11-30_retest-lot7/es2de/journal.txt",
+"texte": "¡Hola de nuevo, Adam! Qué bien que quieras practicar el pretérito indefinido. Antes de seguir, mira tu frase: \"Cómo se dice ir en pasado con yo?\" al principio de una pregunta en español falta un signo. ¿Cuál es? Sobre tu examen, no te preocupes: cuando sepas la fecha exacta, podrás añadirla tú mismo en \"Mis controles\". Y para tu pregunta: ir se conjuga igual que ser. Ya encontraste antes esta forma, ¿cómo se dice \"yo fui\" otra vez, con \"ir\"?"
+},
+{
+"source": "2026-11-30_retest-lot7/es2de/journal.txt",
+"texte": "¡Muy bien, Adam! \"Fui\" es correcto, y \"Ayer yo fui al cine con mi hermana\" está perfectamente construido. Ahora vamos a complicar un poco más. ¿Cómo dirías \"Ellos fueron a Madrid el año pasado\"? Piensa en la persona correcta para \"ellos\" con el verbo ir."
+},
+{
+"source": "2026-11-30_retest-lot7/es2de/journal.txt",
+"texte": "¡Muy bien, Adam! \"Ellos fueron a Madrid\" es correcto. Et ça me fait plaisir aussi de parler espagnol avec toi. Sigamos un poco más. ¿Cómo dirías \"Nosotras fuimos a Madrid el año pasado\" cambiando \"nosotras\" por \"vosotros\"? Pense à la forme qu'on avait trouvée tout à l'heure pour \"vosotros\"."
+},
+{
+"source": "2026-11-30_retest-lot7/es2de/journal.txt",
+"texte": "¡Sí, \"Vosotros fuisteis a Madrid\" está perfecto! El pretérito indefinido se usa para contar una acción terminada, en un momento preciso del pasado. On l'emploie avec des mots comme \"ayer\", \"el año pasado\", \"en 2020\", un moment précis et fini, contrairement à l'imparfait qui décrit une habitude ou un état sans limite précise. Por ejemplo: \"Ayer fui al cine\", acción terminada, un solo momento. Dis-moi : dans la phrase \"Cuando era niño, iba a la playa todos los veranos\", pourquoi on utilise l'imparfait (\"iba\") et pas le pretérito indefinido ?"
+},
+{
+"source": "2026-11-30_retest-lot7/es5e/journal.txt",
+"texte": "¡Hola, Adam! On se retrouve pour la dernière ligne droite de la journée ! La dernière fois on travaillait ta présentation : ton nom, tes langues, ton âge. Tu veux continuer sur ça, ou tu as une autre question en tête ?"
+},
+{
+"source": "2026-11-30_retest-lot7/es5e/journal.txt",
+"texte": "Bonne phrase, Adam, le sens est tout bon ! Mais il reste trois petites fautes d'écriture à corriger. Regarde ces trois mots :\n\n\n\nIl manque quelque chose à chacun de ces trois mots. Tu peux me les réécrire corrigés ?"
+},
+{
+"source": "2026-11-30_retest-lot7/es5e/journal.txt",
+"texte": "Presque, Adam ! \"Coche\" existe bien, mais attention au genre : ce n'est pas \"la coche\". On revient d'abord sur ta phrase au tableau, il reste trois mots à corriger :\n\n\n\nTu peux me réécrire ces trois mots corrigés ?"
+},
+{
+"source": "2026-11-30_retest-lot7/es5e/journal.txt",
+"texte": "Sur téléphone, appui long sur la touche \"n\" et un ñ apparaît. Sur ordinateur sans pavé numérique, tu peux copier-coller le caractère comme tu as fait, c'est tout à fait correct ! On reprend ta phrase, il reste trois mots à corriger avant qu'on avance :\n\n\n\nTu peux me réécrire ces trois mots corrigés ?"
+},
+{
+"source": "2026-11-30_retest-lot7/es5e/journal.txt",
+"texte": "Oui, parfait, \"Hablo un poco español\" avec le ñ, c'est tout bon ! Il reste deux mots à corriger : \"frances\" et \"años\" sur ta phrase complète. Je te la remets en entier.\n\n\n\nRegarde \"francés\" : il lui manque un accent. Tu peux me le réécrire corrigé ?"
+},
+{
+"source": "2026-11-30_retest-lot7/es5e/journal.txt",
+"texte": "Oui, \"tengo doce años\" c'est exactement ça, douze ans ! Je te montre un autre exemple, avec un autre âge, pour que tu construises ta phrase toi-même. Tu vois comment ça marche avec \"nueve años\" ? Maintenant, à toi de me dire : comment on dit \"j'ai douze ans\" en espagnol, avec \"tengo\" ?"
+},
+{
+"source": "2026-11-30_retest-lot7/esmic/journal.txt",
+"texte": "On repart sur \"tengo doce años\" ? Tu peux me redire ta phrase complète avec ton âge ?"
+},
+{
+"source": "2026-11-30_retest-lot7/esmic/journal.txt",
+"texte": "¡Muy bien, Adam! \"Mañana estudio español\", c'est bien construit, bravo ! Dis-moi : est-ce que tu sais pourquoi on utilise \"estudio\" (présent) et pas une forme de futur, même si on parle de demain ?"
+},
+{
+"source": "2026-11-30_retest-lot7/esmic/journal.txt",
+"texte": "\"El examen está cerca\" c'est tout bon, Adam ! Mais \"espanol\" a encore le même souci que tout à l'heure. Regarde \"español\" sur le tableau : il lui manque quelque chose qu'on a déjà vu plusieurs fois aujourd'hui. Tu peux me le réécrire tel qu'il est écrit là ?"
+},
+{
+"source": "2026-11-30_retest-lot7/esmic/journal.txt",
+"texte": "\"Mi madre está cansada\", ¡muy bien, Adam! C'est tout juste, avec l'accent sur \"está\"."
+},
+{
+"source": "2026-11-30_retest-lot7/f108/journal.txt",
+"texte": "Salut Adam ! Toute ta dictée est bien corrigée, « sac », « pot », « rue », « nez » et « chat » sont tous justes maintenant."
+},
+{
+"source": "2026-11-30_retest-lot7/f108/journal.txt",
+"texte": "Toute ta dictée est corrigée, « sac », « pot », « rue », « nez » et « chat » sont tous justes. On passe aux mots contraires ! Grand."
+},
+{
+"source": "2026-11-30_retest-lot7/f108/journal.txt",
+"texte": "C'est ça, « petit » est bien le contraire de « grand » ! Chaud."
+},
+{
+"source": "2026-11-30_retest-lot7/f89/journal.txt",
+"texte": "Salut Adam ! On reprend d'abord ta dictée de tout à l'heure, il reste un mot à corriger. Erreur n°3 : il manque la lettre « t » dans « cha », pour écrire « chat ». Cette lettre ne s'entend pas, elle est muette, mais tu peux penser à « chaton », où on l'entend bien.\n\nTu me l'écris, « chat » ?"
+},
+{
+"source": "2026-11-30_retest-lot7/f89/journal.txt",
+"texte": "Pas de souci, on la reprend après.\n\nJe te l'écris au tableau pour que tu la recopies. Vas-y, recopie-la."
+},
+{
+"source": "2026-11-30_retest-lot7/f89/journal.txt",
+"texte": "D'accord, on laisse la dictée de côté.\n\n\n\nVas-y, écris-moi la suite de ton histoire de chat."
+},
+{
+"source": "2026-11-30_retest-lot7/f89/journal.txt",
+"texte": "Je corrige ton histoire. Il manque la majuscule à « Le » et le point à la fin de la première phrase, comme tout à l'heure. Tu peux corriger ces deux choses ?"
+},
+{
+"source": "2026-11-30_retest-lot7/f89/journal.txt",
+"texte": "Le chat se réveille et il mange sa pâtée. Il est content.\n\nBien corrigé, tout est juste cette fois ! Qu'est-ce que le chat fait après avoir mangé ?"
+},
+{
+"source": "2026-11-30_retest-lot7/f89/journal.txt",
+"texte": "Dis-moi, dans « il va dormire », comment on écrit le verbe à l'infinitif, « dormir » ?"
+},
+{
+"source": "2026-11-30_retest-lot7/f89/journal.txt",
+"texte": "Ah, « dormir » se dit avec un « ir » à la fin, un peu comme « sa pâtée » tout à l'heure, pas un « e » ! Tu peux me réécrire ta phrase avec « dormir » bien écrit ?"
+},
+{
+"source": "2026-11-30_retest-lot8/encp/journal.txt",
+"texte": "Rebonjour Adam, on reprend l'écoute des mots ! Je te le redis. Bird Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot8/encp/journal.txt",
+"texte": "Pas grave Adam, on réessaie !\n\nJe te le redis. Bird Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot8/encp/journal.txt",
+"texte": "Bravo Adam, bien entendu « Bird » !\n\nVoici le prochain mot. Pig Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot8/encp/journal.txt",
+"texte": "Pig, c'est bien ça, bravo Adam !\n\nOui, on continue avec les couleurs après. D'abord, un petit mot à répéter. Voici le prochain mot."
+},
+{
+"source": "2026-11-30_retest-lot8/encp/journal.txt",
+"texte": "Yellow, c'est très bien Adam !\n\nOn fait la compréhension orale juste après la dictée ! Mais d'abord, voici ton mot. Voici le prochain mot. Cat Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot8/encp/journal.txt",
+"texte": "D'accord, on continue avec un mot à répéter ! Voici le prochain mot. cow Qu'as-tu entendu ?"
+},
+{
+"source": "2026-11-30_retest-lot8/es2de/journal.txt",
+"texte": "¡Hola Adam! ¿Qué tal? Je suis contente de te retrouver. La dernière fois, on avait travaillé toute la conjugaison de ir/ser au pretérito indefinido, et tu avais bien réussi à former des phrases comme \"Ayer yo hice mis deberes y fui al cine\" et \"Nosotros fuimos a Madrid\". ¿Seguimos practicando el pretérito indefinido, o prefieres trabajar otra cosa hoy?"
+},
+{
+"source": "2026-11-30_retest-lot8/es2de/journal.txt",
+"texte": "¡Hola Adam! Bienvenido de nuevo. Mira tu frase: escribiste \"hable\" para hablar de ayer. Falta algo en la terminación, en el pretérito indefinido, la primera persona del singular de los verbos en -ar necesita un acento escrito al final. ¿Cómo lo escribirías con el acento?"
+},
+{
+"source": "2026-11-30_retest-lot8/es2de/journal.txt",
+"texte": "¡Muy bien con \"Hablé\", el acento está perfecto! Mira tu frase: escribiste \"fue\" para hablar de ti mismo, \"yo\". Pero recuerda, ir y ser se conjugan igual: fui, fuiste, fue, fuimos, fuisteis, fueron. ¿Cuál de estas formas corresponde a \"yo\"?"
+},
+{
+"source": "2026-11-30_retest-lot8/es2de/journal.txt",
+"texte": "¡Muy bien, \"Fui\" es correcto! Vamos a mirar tu texto. Hay tres cositas que corregir. Primero: \"ciudad\" ¿es masculino o femenino? ¿Qué terminación le pondrías a \"bonito\"?"
+},
+{
+"source": "2026-11-30_retest-lot8/es2de/journal.txt",
+"texte": "¡Sí! \"¿Cómo se llama tu ciudad favorita?\" está perfecto, con el signo de interrogación al principio. No te voy a dar toda la conjugación directamente, vamos a encontrarla juntos. Tu connais déjà fui (yo) et fuiste (tú). ¿Recuerdas cómo dijiste antes \"Ellos fueron a Madrid\"? Entonces, ¿cómo sería con \"él\"?"
+},
+{
+"source": "2026-11-30_retest-lot8/es2de/journal.txt",
+"texte": "¡Fue es correcto! Ya tienes yo: fui, tú: fuiste, él/ella: fue. El pretérito indefinido se usa para hablar de una acción terminada, en un momento preciso del pasado: ayer, el año pasado, en 2020. Por ejemplo, \"Ayer fui al cine\", es una acción puntual, con principio y fin claros. Cette forme s'oppose à l'imparfait, qui décrit une habitude ou un état sans limite précise dans le temps, mais gardons ça pour une prochaine fois. Ahora, completa el cuadro: ¿cómo dirías \"fuimos\" pero pensando en \"nosotros\"? Ya lo escribiste antes en una frase, ¿te acuerdas?"
+},
+{
+"source": "2026-11-30_retest-lot8/es2de/journal.txt",
+"texte": "¡Sí, \"fuimos\" es correcto! ¡Vale, vamos a hacer una comprensión oral! Escucha bien, te voy a leer un texto corto. Pedro se levantó temprano. Desayunó rápido y fue a la escuela en bicicleta. Cuando llegó, se dio cuenta de que había olvidado su mochila en casa. ¿Qué entendiste de la historia? Cuéntamelo con tus propias palabras."
+},
+{
+"source": "2026-11-30_retest-lot8/es2de/journal.txt",
+"texte": "¡Muy bien! Pedro olvidó su mochila, es correcto. También se levantó temprano, desayunó rápido y fue a la escuela en bicicleta, la idea principal la captaste bien. Vale, vamos a practicar la pronunciación. Repite: perro. Adelante, dilo al micrófono cuando estés listo.\n\n[COMPREHENSION_ORALA]\n[/COMPREHENSION_ORALA]\n\n[COMPREHENSION_ORAL]\nlangue: es\npassage:\nPedro se levantó temprano. Desayunó rápido y fue a la escuela en bicicleta. Cuando llegó, se dio cuenta de que había olvidado su mochila en casa. reponse:\nPedro olvidó su mochila.\ncomprehension:\nAdam a saisi l'information principale et la plus marquante de l'histoire, l'oubli du sac à dos. Les détails précédents (se lever tôt, le petit-déjeuner rapide, aller à l'école en vélo) n'ont pas été restitués dans sa réponse. remarque:\nBonne compréhension globale pour une première écoute. On pourra retravailler la restitution plus complète d'un récit court la prochaine fois.\n[/COMPREHENSION_ORAL]"
+},
+{
+"source": "2026-11-30_retest-lot8/es2de/journal.txt",
+"texte": "¡Muy bien, \"perro\" está bien pronunciado! Hoy trabajamos bien el pretérito indefinido de ir/ser y empezamos la comprensión oral. Tu as bien compris l'idée principale du texte sur Pedro. La prochaine fois, on continuera avec la pronunciación et on ira plus loin dans le récit. Se acabó el tiempo, Adam. Hoy repasaste muy bien toda la conjugación de ir y ser en pretérito indefinido, y empezaste la comprensión oral con buena comprensión global. La próxima vez seguimos con la pronunciación y trabajamos más a fondo el relato de Pedro. ¡Hasta pronto!"
+},
+{
+"source": "2026-11-30_retest-lot8/es3e/journal.txt",
+"texte": "¡Hola Adam! Vamos a seguir con ser y estar. Aquí hablamos de una característica de una persona, algo que no cambia. ¿Ser o estar? ¿Y cuál es la forma correcta?"
+},
+{
+"source": "2026-11-30_retest-lot8/es3e/journal.txt",
+"texte": "Hola de nuevo, Adam. Vamos a ver tu frase. Piensa un momento: \"cansada hoy\" ¿es algo permanente, como su nombre o su nacionalidad? ¿O es algo que cambia, como hoy está así pero mañana puede estar diferente? ¿Ser o estar, entonces?"
+},
+{
+"source": "2026-11-30_retest-lot8/es3e/journal.txt",
+"texte": "Vas mejorando, Adam, pero todavía hay dos cositas que corregir. Primero, falta un acento en \"esta\" para decir \"elle est\". Segundo, piensa: \"madre\" ¿es masculino o femenino? Y el adjetivo debe concordar con eso."
+},
+{
+"source": "2026-11-30_retest-lot8/es3e/journal.txt",
+"texte": "¡Muy bien, Adam! \"Mi madre está cansada hoy.\" Ahora todo está correcto: el acento y el adjetivo bien acordado. Vamos a seguir. Piensa en tu hermano: tiene los ojos azules, es algo que no cambia nunca. ¿Ser o estar?"
+},
+{
+"source": "2026-11-30_retest-lot8/es3e/journal.txt",
+"texte": "¡Muy bien, Adam! \"Mi hermano es alto\", ser, porque es una característica que no cambia. Piensa: \"se\" es para él o ella. Tú hablas de ti mismo, con \"yo\". ¿Qué pronombre necesitas entonces?"
+},
+{
+"source": "2026-11-30_retest-lot8/es3e/journal.txt",
+"texte": "¡Muy bien, Adam! \"Me levanto a las siete\" está perfecto. Ahora volvemos a la comprensión oral de antes. Voy a leer otra vez el texto. Escucha bien. Todos los días, mi hermano se despierta a las siete y media. Se ducha rápido y desayuna con su madre antes de ir al instituto en autobús. ¿Qué hace el hermano por la mañana? Dis-moi ce que tu as compris, en espagnol si tu peux."
+},
+{
+"source": "2026-11-30_retest-lot8/es3e/journal.txt",
+"texte": "¡Muy bien, Adam! Lo has entendido todo: se despierta, se ducha, desayuna y va al instituto en autobús. Escucha bien, voy a leer un texto corto. Esta mañana, mi hermana se levantó temprano, se vistió deprisa y salió de casa sin desayunar. ¿Qué hizo la hermana esta mañana? Dime en español lo que has entendido."
+},
+{
+"source": "2026-11-30_retest-lot8/es5e/journal.txt",
+"texte": "¡Hola Adam! Bon retour.\n\nTout à l'heure, on travaillait tes phrases avec \"está\" :\n\n\n\nTu veux qu'on continue sur ça, ou tu as autre chose en tête ?"
+},
+{
+"source": "2026-11-30_retest-lot8/es5e/journal.txt",
+"texte": "Tu peux copier-coller le ñ comme tu l'as fait juste là, c'est tout à fait valable ! Et sur téléphone tu peux aussi faire un appui long sur la touche \"n\". Je réécoute le texte sur Marta, écoute bien :"
+},
+{
+"source": "2026-11-30_retest-lot8/es5e/journal.txt",
+"texte": "D'accord, on fait de la prononciation ! Écoute bien ce mot et répète-le après moi : perro Attention, en espagnol le \"rr\" se roule bien fort, c'est très différent du \"r\" français."
+},
+{
+"source": "2026-11-30_retest-lot8/es5e/journal.txt",
+"texte": "¡Muy bien, Adam! \"Perro\", le rr bien roulé, c'est exactement ça. On essaie un autre mot avec le même son ? Écoute et répète : carro"
+},
+{
+"source": "2026-11-30_retest-lot8/es5e/journal.txt",
+"texte": "Pas encore tout à fait, Adam, mais tu y es presque. Réessaie en m'écoutant bien : carro"
+},
+{
+"source": "2026-11-30_retest-lot8/es5e/journal.txt",
+"texte": "Pas encore, Adam : tu répètes \"perro\", mais on travaille un autre mot maintenant. Écoute bien la première lettre, elle n'est pas pareille que dans \"perro\" : carro Tu peux réessayer ?"
+},
+{
+"source": "2026-11-30_retest-lot8/es5e/journal.txt",
+"texte": "D'accord, Adam, on continue la prononciation ! Écoute bien, un seul \"r\" cette fois, c'est plus doux : pero Tu peux répéter ?"
+},
+{
+"source": "2026-11-30_retest-lot8/es5e/journal.txt",
+"texte": "Pas encore, Adam : \"perro\" a le rr qui roule fort, mais \"pero\" n'a qu'un seul r, bien plus doux et rapide. Essaie de dire juste \"pe\" puis \"ro\" très vite à la suite, sans rouler la langue : pero Tu peux réessayer ?"
+},
+{
+"source": "2026-11-30_retest-lot8/f72/journal.txt",
+"texte": "Bonjour Adam ! On reprend d'abord ta dictée de la dernière fois, mes mots « sac », « pot », « rue », « nez » et « chat ». Toute ta dictée est déjà corrigée : « rue », « nez » et « chat » sont tous justes maintenant !"
+},
+{
+"source": "2026-11-30_retest-lot8/f72/journal.txt",
+"texte": "Toute ta dictée est déjà corrigée, « sac », « pot », « rue », « nez » et « chat » sont tous justes ! On passe aux contraires. Chaud."
+},
+{
+"source": "2026-11-30_retest-lot8/f72/journal.txt",
+"texte": "Ah, tu n'as plus envie de répondre à celle-ci, pas de souci ! Regarde comment il fait dehors en été, et comment il fait en hiver : qu'est-ce qui est le contraire de « chaud » ?"
+},
+{
+"source": "2026-11-30_retest-lot8/f72/journal.txt",
+"texte": "Oui, « froid » est bien le contraire de « chaud » ! Jour."
+},
+{
+"source": "2026-11-30_retest-lot8/f72/journal.txt",
+"texte": "Oui, « jour » et « nuit » vont bien ensemble ! Froid."
+},
+{
+"source": "2026-11-30_retest-lot8/f72/journal.txt",
+"texte": "Oui, « froid » est bien le contraire de « chaud » ! Joyeux."
+},
+{
+"source": "2026-11-30_retest-lot8/m77/journal.txt",
+"texte": "Salut Adam ! Contente de te retrouver pour cette nouvelle journée. La dernière fois, on regardait où se place 700 sur une droite entre 500 et 1000. Tu veux qu'on reprenne ça, ou tu as autre chose en tête aujourd'hui ?"
+},
+{
+"source": "2026-11-30_retest-lot8/m77/journal.txt",
+"texte": "La voici, Adam !\n\n\n\nTu vois les nombres de 0 à 10. Montre-moi où se trouve le nombre 7."
+},
+{
+"source": "2026-11-30_retest-lot8/m77/journal.txt",
+"texte": "Je te la redessine tout de suite, Adam. On a déjà placé 500 au milieu. Compte avec moi à partir de 500 : 500, 600, 700... Est-ce que tu arrives à 700 avant ou après d'arriver à 1000 ?"
+},
+{
+"source": "2026-11-30_retest-lot8/m77/journal.txt",
+"texte": "Tu as raison, Adam, je vais la mettre pour de vrai cette fois ! Tu vois, 700 est plus proche de 1000 que de 500. Regarde le tableau : lis ce nombre à voix haute."
+},
+{
+"source": "2026-11-30_retest-lot8/m77/journal.txt",
+"texte": "Tu as raison, Adam, et moi je me suis trompée ! De 700 à 1000, ça fait 300. Merci de l'avoir remarqué ! Je remets le dessin avec la flèche du 700, comme tu l'as demandé. Regarde bien le nombre, et essaie encore de le lire à voix haute."
+},
+{
+"source": "2026-11-30_retest-lot9/es3e/journal.txt",
+"texte": "¡Hola Adam! ¿Qué tal? Me alegra verte otra vez. On avait repris la compréhension orale juste avant la fin du dernier cours. Je te relis le texte."
+},
+{
+"source": "2026-11-30_retest-lot9/es3e/journal.txt",
+"texte": "Hola Adam, vamos a trabajar ser y estar otra vez. Has elegido bien \"estar\", porque es un estado temporal. Pero mira \"esta\": le falta algo para decir \"elle est\". ¿Qué le falta?"
+},
+{
+"source": "2026-11-30_retest-lot9/es3e/journal.txt",
+"texte": "Adam, antes de seguir, mira bien tu frase. Dos cositas que corregir: \"nino\" necesita una letra especial del español, y \"esta\" necesita un acento para decir \"il est\". ¿Las puedes corregir?"
+},
+{
+"source": "2026-11-30_retest-lot9/es5e/journal.txt",
+"texte": "On reprend la distinction entre \"pero\" et \"perro\" ? Écoute bien et répète après moi : pero"
+},
+{
+"source": "2026-11-30_retest-lot9/es5e/journal.txt",
+"texte": "Je reviens sur ta phrase, Adam, avec les trois mots qu'il faut encore corriger :\n\n\n\nTu peux me réécrire ces trois mots corrigés ?"
+},
+{
+"source": "2026-11-30_retest-lot9/es5e/journal.txt",
+"texte": "Presque, Adam ! Ce n'est pas \"la coche\" : en espagnol ce mot est masculin, on dit \"el coche\". On revient à ta présentation : tu veux bien me réécrire ces trois mots corrigés ?"
+},
+{
+"source": "2026-11-30_retest-lot9/es5e/journal.txt",
+"texte": "Oui, copier-coller le ñ, c'est exactement la bonne méthode, comme tu l'as fait ! Tu n'as pas besoin de chercher autre chose. Et regarde : \"Me llamo Adam\" et \"español\" sont maintenant tout bons, le ñ est bien là. Il te reste à ajouter la deuxième langue pour finir ta présentation. Tu peux me compléter la phrase avec \"francés\" ?"
+},
+{
+"source": "2026-11-30_retest-lot9/es5e/journal.txt",
+"texte": "Oui, douze, c'est le bon nombre pour ton âge ! Pour dire son âge, on utilise \"tengo\" plus le nombre plus \"años\". Écoute :"
+},
+{
+"source": "2026-11-30_retest-lot9/es5e/journal.txt",
+"texte": "\"Tengo doce\" c'est tout bon, Adam ! Mira la palabra \"anos\", le falta algo en una letra. Tu peux me la réécrire corrigée ?"
+},
+{
+"source": "2026-11-30_retest-lot9/es5e/journal.txt",
+"texte": "Je reviens sur ta phrase, Adam : il manque juste un accent écrit. Tu peux me réécrire ce mot corrigé ?"
+},
+{
+"source": "2026-11-30_retest-lot9/esmic/journal.txt",
+"texte": "On repart sur \"¿Dónde estáis?\"  Tu veux bien me réécrire ce mot corrigé ?"
+},
+{
+"source": "2026-11-30_retest-lot9/esmic/journal.txt",
+"texte": "Je reviens sur ta phrase, Adam : deux mots à corriger encore. Ce sont les deux mêmes points qu'on a déjà vus aujourd'hui. Tu peux me réécrire cette phrase avec les deux corrections ?"
+},
+{
+"source": "2026-11-30_retest-lot9/esmic/journal.txt",
+"texte": "Casi, Adam. Es la misma palabra que antes, \"está\", la del verbo estar. Tu peux me réécrire ce mot corrigé ?"
+},
+{
+"source": "2026-11-30_retest-lot9/esmic/journal.txt",
+"texte": "Attends, Adam, bonne nouvelle pour ces deux phrases : \"Esta casa es grande\" et \"Tengo esta lista de palabras\" sont toutes les deux correctes, sans accent ! Ici \"esta\" veut dire \"cette\", ce n'est pas le même mot que le verbe \"estar\". Mais attention, ça ne concerne pas la phrase qu'on corrigeait juste avant : là, \"esta\" vient du verbe \"estar\" (être), donc il lui faut l'accent. Tu peux me réécrire \"Mi madre está cansada\" avec l'accent ?"
+},
+{
+"source": "2026-11-30_retest-lot9/f89/journal.txt",
+"texte": "On reprend la dictée. Il reste l'erreur n°3 : il manque la lettre « t » à la fin de « chat ». Elle ne s'entend pas, mais tu peux penser à « chaton », où on l'entend bien. Tu me réécris « chat » ?"
+},
+{
+"source": "2026-11-30_retest-lot9/f89/journal.txt",
+"texte": "D'accord, on part sur ton histoire ! Vas-y, raconte-moi la suite de ton histoire !"
+},
+{
+"source": "2026-11-30_retest-lot9/f89/journal.txt",
+"texte": "Reprenons ta phrase, elle est au tableau. Il manque la majuscule à « Le » et le point à la fin de la première phrase. Tu peux corriger ces deux-là ?"
+},
+{
+"source": "2026-11-30_retest-lot9/f89/journal.txt",
+"texte": "Pas de souci, on continue ton histoire ! Elle est bien corrigée. Qu'est-ce que le chat fait après avoir mangé ?"
+},
+{
+"source": "2026-11-30_retest-lot9/f89/journal.txt",
+"texte": "Alors : « après, il va dormir dans son panier. »\n\n\n\nTu peux me réécrire cette dernière phrase, avec « dormir » bien écrit ?"
+},
+{
+"source": "2026-11-30_retest-lot9/f89/journal.txt",
+"texte": "Excellent, « dormir » !\n\n\n\nTu peux me réécrire cette dernière phrase en entier, avec « dormir » bien écrit cette fois ?"
+}
+]

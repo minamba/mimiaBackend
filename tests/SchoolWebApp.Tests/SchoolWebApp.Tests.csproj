@@ -34,4 +34,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- Banc de rejeu du corpus (30/11/2026) : copie du corpus réel, lue par CorpusRejeu/CorpusRejeuTests.cs. -->
+  <ItemGroup>
+    <None Include="CorpusRejeu\corpus\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
