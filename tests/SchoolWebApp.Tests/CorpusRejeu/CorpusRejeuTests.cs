@@ -111,6 +111,8 @@ namespace SchoolWebApp.Tests.CorpusRejeu
                     + "✗ « espanol » : il manque un signe sur une lettre\n✗ « frances » : il manque un accent écrit\n[/ARDOISE]\n¿Lo corriges?"),
             };
             Ecrire("FormeJusteGarde.accueil-mots-en-attente.prof", Profs.Value, m => Filtre(Garde(accueil, null, true), m.Texte));
+            // #95 KO lot 15 : les mêmes mots en attente PENDANT la séance (l'élève vient de répondre « No sé. »).
+            Ecrire("FormeJusteGarde.seance-mots-en-attente.prof", Profs.Value, m => Filtre(Garde(accueil, "No sé.", false), m.Texte));
             foreach (var (nom, eleve, ardoise) in new[]
             {
                 ("yo-se", "Yo se ducho por la mañana.", "Yo se ducho por la mañana.\n✗ « se » : ce pronom ne va pas avec « yo »"),

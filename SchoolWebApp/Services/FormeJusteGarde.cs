@@ -386,12 +386,21 @@ namespace SchoolWebApp.Api.Services
             // « Volvemos a la frase… », « Una pista… », « Ayer comió bien tu padre » sont gardés, même dans un [ES]) ; seul un
             // PASSAGE À ÉCOUTER annoncé (« écoute bien : [ES]Hola, me llamo Marta…[/ES] ») ou un texte modèle est exempté,
             // sauf la phrase qui parle de SA phrase.
-            var ecoute = _accueil && PassageAEcouter(phrase);
-            foreach (var g in _gardes.Where(g => Present(phrase, g.Juste)))
+            // #95 KO lot 15 (CAUSE PROFONDE) : la même règle inversée vaut PENDANT la séance. La liste des tournures de
+            // correction (EnCorrection) laissait fuir les formulations naturelles : « Compte les syllabes … pour sábado et
+            // película », « Mi madre está cansada, c'est bien parti ». Exemptés : écoute annoncée, [DICTEE], et les mots
+            // courants hors correction (« ¿Cómo está tu hermano? »).
+            var ecoute = PassageAEcouter(phrase);
+            var presents = _gardes.Where(g => Present(phrase, g.Juste)).ToList();
+            foreach (var g in presents)
             {
                 if (_toujours.Contains(g.Juste) || EnCorrection(phrase, g.Tape, g.Juste, _textesEleve)) trouves.Add(g);
-                // Audit espagnol 2 (D12) : à l'accueil, la forme juste d'un mot en attente sort même reformulée.
-                else if (_accueil && !ecoute && !MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
+                // Audit espagnol 2 (D12) + #95 lot 15 : la forme juste d'un mot en attente sort même reformulée.
+                else if (!ecoute && !dictee && !MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
+                // #95 lot 15 : un mot courant (« está », « sábado ») CITÉ dans une phrase française (« pour sábado et… »), ou
+                // dans SA phrase reprise corrigée de PLUSIEURS mots (« Mi madre está cansada » après « esta cansado »).
+                else if (!ecoute && !dictee && (CiteEnFrancais(phrase, g.Juste)
+                    || EnCorrection(SansLesAutres(phrase, presents, g), g.Tape, g.Juste, _textesEleve))) { trouves.Add(g); accueilSeul++; }
             }
             // Audit espagnol 2 (D10) : la série des pronoms (« tú te duchas, él se ducha ») tant qu'un ✗ de pronom attend.
             if (_pronom is { } p && SeriePronoms().Matches(phrase).Count >= 2 && !trouves.Any(t => t.Tape == p.Tape))
@@ -413,6 +422,42 @@ namespace SchoolWebApp.Api.Services
                 : $"Regarde encore {Liste(tapes)} : il manque quelque chose à ces mots.";
             // La phrase suivante porte son propre blanc de tête (les fins de phrase tombent juste après la ponctuation).
             return blanc + indice + finDeLigne;
+        }
+
+        /// <summary>
+        /// #95 KO lot 15 : mots qui n'existent qu'en FRANÇAIS. Une forme juste qui en touche un (« pour sábado et película »,
+        /// « le mot está », « sábado dans ta phrase ») est un mot DONT ON PARLE (citation), pas un mot de la conversation
+        /// espagnole (« ¿Cómo está tu hermano? », « el sábado fui al cine »).
+        /// </summary>
+        [GeneratedRegex(@"^(?:pour|et|des|du|dans|sur|avec|est|ou|au|aux|ton|ta|tes|mot|mots|puis|mais|donc|quand|aussi|très|ce|cette|il|elle|je|on|sa|ses|qui|écris|écrit|regarde|pense|comme|vers|chez|car|sans|leur|leurs)$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex MotFrancais();
+
+        /// <summary>#95 KO lot 15 : la forme juste a-t-elle un mot seulement français juste avant ou juste après ?</summary>
+        internal static bool CiteEnFrancais(string phrase, string juste)
+        {
+            var texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
+            foreach (Match m in MotEntier(juste).Matches(texte))
+            {
+                var avant = Regex.Match(texte[..m.Index], @"(\p{L}+)['’]?[^\p{L}]*$");
+                var apres = Regex.Match(texte[(m.Index + m.Length)..], @"^[\s«»""“”*:,]*(\p{L}+)");
+                if ((avant.Success && MotFrancais().IsMatch(avant.Groups[1].Value))
+                    || (apres.Success && MotFrancais().IsMatch(apres.Groups[1].Value))) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// #95 KO lot 15 : la phrase où les AUTRES formes justes présentes sont remises comme il les avait tapées, pour
+        /// reconnaître SA phrase corrigée de plusieurs mots (« Mi madre está cansada » ← « Mi madre esta cansado »).
+        /// </summary>
+        private static string SansLesAutres(string phrase, IEnumerable<(string Tape, string Juste, string Indice)> presents,
+            (string Tape, string Juste, string Indice) g)
+        {
+            foreach (var a in presents)
+                if (!string.Equals(a.Juste, g.Juste, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(a.Juste))
+                    phrase = MotEntier(a.Juste).Replace(phrase, a.Tape);
+            return phrase;
         }
 
         private static string Liste(List<string> tapes) =>

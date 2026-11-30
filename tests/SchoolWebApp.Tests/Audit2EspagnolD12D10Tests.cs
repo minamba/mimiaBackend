@@ -62,10 +62,11 @@ namespace SchoolWebApp.Tests
         [Fact]
         public void D12_hors_accueil_la_regle_reste_celle_d_EnCorrection()
         {
-            // Pendant la séance, « comió » dans une phrase sans rapport avec sa correction passe (règle v2 d'Omar inchangée).
+            // #95 KO lot 15 (cause profonde) : la règle inversée vaut AUSSI pendant la séance. « comió » en attente ne sort
+            // plus, même dans un exemple (il donnait la réponse) : la forme tapée est remise, la phrase gardée.
             var garde = FormeJusteGarde.Pour(FilD12, "No sé.")!;
             const string s = "Mira este ejemplo: Ana comió una manzana.";
-            Assert.Equal(s, Filtrer(garde, s));
+            Assert.Equal("Mira este ejemplo: Ana comio una manzana.", Filtrer(garde, s));
         }
 
         [Theory]
