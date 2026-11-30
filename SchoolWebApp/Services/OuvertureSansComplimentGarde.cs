@@ -13,8 +13,8 @@ namespace SchoolWebApp.Api.Services
     /// <para>
     /// Décision du coordinateur : seule l'OUVERTURE est retirée ; le compliment ciblé sur le sens qui suit reste
     /// (« Muy bien contado, me gusta tu fin de semana. » → « Me gusta tu fin de semana. »). Une exclamation qui n'est qu'un
-    /// compliment (« ¡Muy bien, Léa! ») part entière ; un bloc de voix vidé ([ES][/ES]) est retiré. [ARDOISE], [FICHE],
-    /// [RAPPORT] et [DICTEE] sont intacts. « Muy bien » au milieu d'une phrase, dans une question (« ¿Muy bien? ») ou suivi
+    /// compliment (« ¡Muy bien, Léa! ») part entière ; un bloc de voix vidé ([ES][/ES]) est retiré. Tous les blocs
+    /// techniques ([ARDOISE], [FICHE], [RAPPORT], [DICTEE], [COMPREHENSION_ORALE]…) sont intacts (v2). « Muy bien » au milieu d'une phrase, dans une question (« ¿Muy bien? ») ou suivi
     /// d'autre chose qu'une ponctuation (« Bien que… », « Muy bien que preguntes ») n'est pas touché.
     /// </para>
     /// Activée seulement hors accueil, pour un message tapé (pas au micro) où le code voit des fautes d'espagnol.
@@ -61,7 +61,17 @@ namespace SchoolWebApp.Api.Services
             return Rendre(reste, true);
         }
 
-        private static readonly string[] Blocs = ["ARDOISE", "FICHE", "RAPPORT", "DICTEE"];
+        // #118 v2 (🟠 d'Ismail) : TOUS les blocs techniques [NOM]…[/NOM] sont intacts ([COMPREHENSION_ORALE], [CONTROLE_NOTIONS],
+        // [EVALUATION…], [RELECTURE]…), pas seulement les 4 premiers. Les balises de langue ([ES], [EN]…) et [VOIX] restent
+        // traitées. Les balises SEULES (sans fermeture) ne protègent rien : elles sont listées ici ; une balise inconnue
+        // protège jusqu'à sa fermeture ou la fin du message (sens sûr : rien n'est retiré).
+        private static readonly HashSet<string> BalisesSeules = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "VOIX", "FIN_SEANCE", "TABLEAU_EFFACE", "DEMANDE_DOCUMENT", "DEBUT_EVALUATION", "SUPPORT_EVALUATION",
+            "RETRAIT_PROPOSE", "TYPE_DICTEE", "CORRECTION_TERMINEE", "CONVERSATION", "EXERCICE_LECTURE", "DICTEE_ABANDONNEE",
+            "EVALUATION_ABANDONNEE", "CHOIX_EXERCICE_SONS", "ALERTE_ADULTE", "TYPE_SUPPORT", "SUPPORT_SON", "SUPPORT_ECRIT",
+            "LU_A_VOIX_HAUTE", "MAJUSCULES",
+        };
 
         private string Rendre(string morceau, bool dernier)
         {
@@ -102,14 +112,18 @@ namespace SchoolWebApp.Api.Services
 
         private static (int Indice, string? Nom) ProchainBloc(string texte, int depuis)
         {
-            var meilleur = (-1, (string?)null);
-            foreach (var nom in Blocs)
+            for (var m = BaliseDeBloc().Match(texte, depuis); m.Success; m = m.NextMatch())
             {
-                var o = texte.IndexOf($"[{nom}]", depuis, StringComparison.OrdinalIgnoreCase);
-                if (o >= 0 && (meilleur.Item1 < 0 || o < meilleur.Item1)) meilleur = (o, nom);
+                var nom = m.Groups["n"].Value;
+                if (!BalisesSeules.Contains(nom)) return (m.Index, nom);
             }
-            return meilleur;
+            return (-1, null);
         }
+
+        // Balise de bloc technique : nom en MAJUSCULES de 3 caractères ou plus (les balises de langue en ont 2) ; les 4
+        // blocs historiques restent reconnus quelle que soit la casse.
+        [GeneratedRegex(@"\[(?<n>(?-i:[A-Z][A-Z0-9_]{2,})|(?i:ARDOISE|FICHE|RAPPORT|DICTEE))\]")]
+        private static partial Regex BaliseDeBloc();
 
         /// <summary>Retire les ouvertures de compliment d'un texte hors blocs (plusieurs à la suite : « ¡Muy bien! ¡Bravo! »).</summary>
         internal string Neutraliser(string texte)
@@ -177,11 +191,22 @@ namespace SchoolWebApp.Api.Services
             return texte;
         }
 
-        // Début de phrase : début du texte, après . ! ? … : une fin de ligne, une balise ou un guillemet fermant. Le compliment,
-        // un participe éventuel (« Muy bien contado »), un prénom éventuel (« ¡Muy bien, Léa! »), puis OBLIGATOIREMENT une
-        // ponctuation (! . , : —) : « Bien que… », « Muy bien que preguntes », « ¿Muy bien? » ne sont pas des ouvertures.
-        [GeneratedRegex(@"(?<=(?:^|[.!?…:\n\]»])[ \t]*)(?<ex>¡[ \t]*)?(?:muy\s+bien|bien\s+hecho|qu[eé]\s+bien|buen\s+trabajo|tr[eè]s\s+bien|bien\s+jou[eé]|bon\s+travail|bravo|bien|perfect[oa]|parfait|excelente|excellent|genial|g[eé]nial|estupend[oa]|fenomenal|fant[aá]stic[oa]|fantastique|super)(?:\s+(?:contado|dicho|escrito|hecho|pensado|visto|intentado|trabajado|redactado|explicado|jou[eé]|[eé]crit|racont[eé]))?(?:[ \t]*,[ \t]*(?-i:\p{Lu})[\p{L}-]*)?(?<fin>[ \t]*(?:!+|\.(?!\.)|,|:|—|–)[ \t]*)", RegexOptions.IgnoreCase)]
+        // Début de phrase : début du texte, après . ! … une fin de ligne ou une balise. Le compliment, un participe éventuel
+        // (« Muy bien contado »), un prénom éventuel (« ¡Muy bien, Léa! »), puis OBLIGATOIREMENT une ponctuation (! . , : —) :
+        // « Bien que… », « Muy bien que preguntes », « ¿Muy bien? » ne sont pas des ouvertures.
+        // #118 v2 (🟠 d'Ismail) : un « (Muy) bien » qui RÉPOND est de l'espagnol modèle, pas un compliment : jamais après
+        // « : », « ? » ou un guillemet (« ¿Cómo estás? Bien, gracias. », « respondes: Bien, gracias »), jamais suivi de
+        // « gracias » ou de « ¿y tú? / ¿y usted? » (« ¡Hola! Bien, gracias, ¿y tú? »). Les adjectifs (genial, super,
+        // fantástico, estupendo, fenomenal, excelente) ne partent que suivis de « ! » ou de « , » + prénom : « Genial, la
+        // película. » parle du film.
+        [GeneratedRegex(@"(?<=(?:^|[.!…\n\]])[ \t]*)(?<ex>¡[ \t]*)?(?:(?:muy\s+bien|bien\s+hecho|qu[eé]\s+bien|buen\s+trabajo|tr[eè]s\s+bien|bien\s+jou[eé]|bon\s+travail|bravo|bien|perfect[oa]|parfait)" + Participe + "(?:" + Prenom + ")?" + Fin
+            + @"|(?:excelente|excellent|genial|g[eé]nial|estupend[oa]|fenomenal|fant[aá]stic[oa]|fantastique|super)" + Participe + "(?:" + Prenom + Fin + @"|(?<fin>[ \t]*!+[ \t]*)))"
+            + @"(?![ \t]*(?:muchas\s+)?gracias(?!\p{L})|[ \t]*¿?[ \t]*y\s+(?:t[uú]|usted|ustedes|vos)(?!\p{L}))", RegexOptions.IgnoreCase)]
         private static partial Regex Ouverture();
+
+        private const string Participe = @"(?:\s+(?:contado|dicho|escrito|hecho|pensado|visto|intentado|trabajado|redactado|explicado|jou[eé]|[eé]crit|racont[eé]))?";
+        private const string Prenom = @"[ \t]*,[ \t]*(?-i:\p{Lu})[\p{L}-]*";
+        private const string Fin = @"(?<fin>[ \t]*(?:!+|\.(?!\.)|,|:|—|–)[ \t]*)";
 
         [GeneratedRegex(@"\[(?<t>[A-Za-z]{2}|VOIX|voix)\][ \t]*\[/\k<t>\][ \t]*")]
         private static partial Regex BlocDeVoixVide();

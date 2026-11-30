@@ -84,6 +84,55 @@ namespace SchoolWebApp.Tests
         public void Hors_ouverture_ou_dans_un_bloc_garde_rien_ne_change(string sortie) =>
             Assert.Equal(sortie, Garder(sortie));
 
+        // #118 v2 (🟠 d'Ismail) : l'espagnol MODÈLE donné par la prof (réplique, salutation, texte d'écoute) reste intact,
+        // en morceaux de 1, 7 et 5000 caractères.
+        public static TheoryData<string, int> EspagnolModele()
+        {
+            var cas = new[]
+            {
+                "[ES]¡Hola! Bien, gracias, ¿y tú?[/ES]",
+                "[ES]Si te preguntan «¿Qué tal?», respondes: Bien, gracias.[/ES]",
+                "[ES]¿Cómo estás? Bien, gracias. Ahora mira tu frase.[/ES]",
+                "[COMPREHENSION_ORALE][ES]¿Qué tal? Bien, gracias.[/ES][/COMPREHENSION_ORALE]",
+                "[ES]Genial, la película. Pero mira la palabra.[/ES]",
+                "[ES]Muy bien, gracias. ¿Y tú?[/ES]",
+                "[ES]¿Qué tal? —Bien.[/ES]",
+                "[ES]Bien, ¿y usted?[/ES]",
+                "[ES]Él dice «Bien.» y se va.[/ES]",
+                "[CONTROLE_NOTIONS]¡Muy bien! Bien.[/CONTROLE_NOTIONS]",
+                "[EVALUATION]Bravo. Muy bien.[/EVALUATION]",
+                "[RELECTURE]¡Perfecto! Bien.[/RELECTURE]",
+            };
+            var data = new TheoryData<string, int>();
+            foreach (var c in cas) foreach (var t in new[] { 1, 7, 5000 }) data.Add(c, t);
+            return data;
+        }
+
+        [Theory]
+        [MemberData(nameof(EspagnolModele))]
+        public void V2_espagnol_modele_et_blocs_techniques_intacts(string sortie, int taille)
+        {
+            var garde = OuvertureSansComplimentGarde.Depuis(Agent, MessageAdam, accueil: false)!;
+            var (rendu, retraits) = Passer(garde, sortie, taille);
+            Assert.Equal(sortie, rendu);
+            Assert.Equal(0, retraits);
+        }
+
+        [Theory]
+        // Toujours retirés en v2 : adjectifs suivis de « ! » ou de « , » + prénom ; compliment avant un bloc technique ou
+        // après une balise seule ; le compliment hors bloc à côté d'un bloc technique.
+        [InlineData("[ES]¡Genial! Mira la palabra.[/ES]", "[ES]Mira la palabra.[/ES]")]
+        [InlineData("[ES]Genial, Adam. Mira la palabra.[/ES]", "[ES]Mira la palabra.[/ES]")]
+        [InlineData("[ES]¡Fantástico! Pero mira.[/ES]", "[ES]Pero mira.[/ES]")]
+        [InlineData("[TABLEAU_EFFACE]\n\n[ES]¡Muy bien! Mira tu frase.[/ES]", "[TABLEAU_EFFACE]\n\n[ES]Mira tu frase.[/ES]")]
+        [InlineData("[ES]¡Muy bien! Escucha.[/ES] [COMPREHENSION_ORALE]Bien, gracias.[/COMPREHENSION_ORALE]", "[ES]Escucha.[/ES] [COMPREHENSION_ORALE]Bien, gracias.[/COMPREHENSION_ORALE]")]
+        [InlineData("[ES]¡Hola, Adam! Muy bien, mira tu frase.[/ES]", "[ES]¡Hola, Adam! Mira tu frase.[/ES]")]
+        public void V2_ouvertures_toujours_retirees(string sortie, string attendu)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 })
+                Assert.Equal(attendu.Trim(), Garder(sortie, taille: taille).Trim());
+        }
+
         [Theory]
         // Pas de faute tapée vue par le code, accueil, micro, autre matière : pas de garde.
         [InlineData(Agent, "El sábado fui al cine y vi una película con mis amigos.", false)]
