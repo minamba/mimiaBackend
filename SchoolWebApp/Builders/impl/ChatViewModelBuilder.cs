@@ -5410,6 +5410,15 @@ namespace SchoolWebApp.Api.Builders.impl
             {
                 var resultat = await bilan.Task;
 
+                // #113 : une balise de bilan mal écrite (« [COMPREHENSION_ORAL] ») reprend son vrai nom AVANT les
+                // lecteurs (archive pour le parent) et le texte persisté ; un bloc vide est retiré. Voir BalisesMalEcrites.
+                resultat = resultat with { TexteComplet = BalisesMalEcrites.Corriger(resultat.TexteComplet, out var balisesCorrigees) };
+                if (balisesCorrigees > 0)
+                {
+                    _logger.LogInformation("Balise de bilan mal ecrite corrigee ({Nombre}) (conversation {ConversationId}).",
+                        balisesCorrigees, conversationId);
+                }
+
                 // La gomme rejoint le texte PERSISTÉ, pas seulement le flux
                 // envoyé au client : c'est en relisant l'historique que
                 // `tableauAuto` retrouve le dernier geste sur le tableau, et
