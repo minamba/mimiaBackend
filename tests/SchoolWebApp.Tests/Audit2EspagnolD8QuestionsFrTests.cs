@@ -87,6 +87,39 @@ namespace SchoolWebApp.Tests
             Assert.Empty(LangueEtrangereAuTour.FautesTapeesEspagnol("¿Qué es un médico?"));
         }
 
+        // v2 (🟠 d'Ismail) : message mixte SANS point — seul le mot cité sort, la faute de la réponse reste.
+        [Theory]
+        [InlineData("Fui al cine el sabado, comment on dit film en espagnol ?", "sabado")]
+        [InlineData("Ayer comi con mi familia, comment on dit dessert ?", "comi")]
+        [InlineData("Mi padre es medico, c'est quoi doctor ?", "medico")]
+        [InlineData("El sabado fui al cine c'est quoi pelicula", "sabado")]
+        [InlineData("el sabado fui al cine comment on dit film", "sabado")]
+        [InlineData("Comment on dit film, fui al cine el sabado", "sabado")]
+        [InlineData("je sais pas ce que ça veut dire mais el sabado fui al cine", "sabado")]
+        [InlineData("El sabado fui al cine, c'est quoi une pelicula ?", "sabado")]
+        public void Message_mixte_sans_point_la_faute_de_la_reponse_reste(string message, string faute)
+        {
+            var fautes = LangueEtrangereAuTour.FautesTapeesEspagnol(message);
+            Assert.Contains(fautes, f => f.Tape == faute);
+            Assert.True(LangueEtrangereAuTour.FautesTapees(Agent, message, false));
+            Assert.Contains("[ÉCRIT DE L'ÉLÈVE", Fait(message) ?? "");
+        }
+
+        [Fact]
+        public void Message_mixte_sans_point_le_mot_cite_seul_sort()
+        {
+            var fautes = LangueEtrangereAuTour.FautesTapeesEspagnol("El sabado fui al cine c'est quoi pelicula");
+            Assert.Contains(fautes, f => f.Tape == "sabado");
+            Assert.DoesNotContain(fautes, f => f.Tape == "pelicula");
+        }
+
+        [Theory]
+        [InlineData("Comment on traduit pelicula ?")]
+        [InlineData("c koi un medico")]
+        [InlineData("c quoi pelicula ?")]
+        public void Tournures_ajoutees_traduit_et_c_koi(string message) =>
+            Assert.False(LangueEtrangereAuTour.FautesTapees(Agent, message, false));
+
         [Fact]
         public void Message_mixte_la_reponse_espagnole_reste_jugee_le_mot_de_la_question_non()
         {

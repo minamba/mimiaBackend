@@ -836,20 +836,41 @@ namespace SchoolWebApp.Api.Services
         {
             var fautes = FautesEspagnol(message);
             if (fautes.Count == 0) return fautes;
-            var phrases = Regex.Split(Dit(message!), @"(?<=[.!?\n])");
+            // v2 (🟠 d'Ismail) : on ne retire QUE le mot cité, jamais toute la phrase (« Fui al cine el sabado, comment on
+            // dit film ? » : sabado reste une faute). Mot cité = 1er mot après la tournure (articles, « quoi »… sautés),
+            // ou le mot seul devant elle dans sa phrase (« pelicula ça veut dire quoi », « medico, ça s'écrit comment ? »).
+            var texte = Dit(message!);
+            var positionsCitees = new HashSet<int>();
+            var debut = 0;
+            foreach (var p in Regex.Split(texte, @"(?<=[.!?\n])"))
+            {
+                var mots = Regex.Matches(p, @"\p{L}+").ToList();
+                foreach (Match t in QuestionEnFrancaisSurUnMot().Matches(p))
+                {
+                    var apres = mots.FirstOrDefault(m => m.Index >= t.Index + t.Length && !MotsAutourDeLaQuestion.Contains(m.Value));
+                    if (apres != null) positionsCitees.Add(debut + apres.Index);
+                    var avant = mots.Where(m => m.Index + m.Length <= t.Index && !MotsAutourDeLaQuestion.Contains(m.Value)).ToList();
+                    if (avant.Count == 1) positionsCitees.Add(debut + avant[0].Index);
+                }
+                debut += p.Length;
+            }
+            if (positionsCitees.Count == 0) return fautes;
             var cites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var ailleurs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var p in phrases)
-            {
-                var mots = Regex.Matches(p, @"\p{L}+").Select(m => m.Value);
-                if (QuestionEnFrancaisSurUnMot().IsMatch(p)) cites.UnionWith(mots); else ailleurs.UnionWith(mots);
-            }
-            if (cites.Count == 0) return fautes;
+            foreach (Match m in Regex.Matches(texte, @"\p{L}+"))
+                (positionsCitees.Contains(m.Index) ? cites : ailleurs).Add(m.Value);
             return fautes.Where(f => f.Pourquoi.StartsWith("genre") || !cites.Contains(f.Tape) || ailleurs.Contains(f.Tape)).ToList();
         }
 
+        /// <summary>Mots sautés pour trouver le mot cité autour de la tournure (articles, liaison, restes de la tournure).</summary>
+        private static readonly HashSet<string> MotsAutourDeLaQuestion = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "un", "une", "le", "la", "les", "l", "el", "los", "las", "du", "de", "des", "d", "mot", "ce", "quoi", "koi",
+            "e", "que", "qu", "ça", "ca", "veut", "dire", "c", "est", "en", "espagnol",
+        };
+
         /// <summary>Question en français sur le sens ou l'écriture d'un mot (avec ou sans « ? »).</summary>
-        [GeneratedRegex(@"(?<!\p{L})(?:c['’]est\s+quoi|qu['’]est[\s-]ce\s+qu|(?:ça|ca|cela)\s+veut\s+dire|veut\s+dire\s+quoi|que\s+veut\s+dire|(?:ça|ca)\s+signifie|signifie\s+quoi|que\s+signifie|comment\s+(?:on\s+)?(?:dit|[ée]crit|[ée]crire|prononce)|comment\s+dit-on|comment\s+(?:ça|ca)\s+(?:se\s+dit|s['’][ée]crit|se\s+prononce)|comment\s+s['’][ée]crit|(?:ça|ca)\s+(?:se\s+dit|s['’][ée]crit)\s+comment|on\s+(?:dit|[ée]crit)\s+comment|se\s+traduit)(?!\p{L})", RegexOptions.IgnoreCase)]
+        [GeneratedRegex(@"(?<!\p{L})(?:c['’]est\s+quoi|c\s+(?:koi|quoi)|c['’]est\s+koi|comment\s+(?:on\s+)?tradui(?:t|re)|qu['’]est[\s-]ce\s+qu|(?:ça|ca|cela)\s+veut\s+dire|veut\s+dire\s+quoi|que\s+veut\s+dire|(?:ça|ca)\s+signifie|signifie\s+quoi|que\s+signifie|comment\s+(?:on\s+)?(?:dit|[ée]crit|[ée]crire|prononce)|comment\s+dit-on|comment\s+(?:ça|ca)\s+(?:se\s+dit|s['’][ée]crit|se\s+prononce)|comment\s+s['’][ée]crit|(?:ça|ca)\s+(?:se\s+dit|s['’][ée]crit)\s+comment|on\s+(?:dit|[ée]crit)\s+comment|se\s+traduit)(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex QuestionEnFrancaisSurUnMot();
 
         /// <summary>La précision à joindre au rappel « commence par Oui » d'un cours de langue étrangère (null sinon).</summary>
