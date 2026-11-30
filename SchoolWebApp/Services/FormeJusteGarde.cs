@@ -1,0 +1,211 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using DomainMessage = SchoolWebApp.Domain.Models.Message;
+
+namespace SchoolWebApp.Api.Services
+{
+    /// <summary>
+    /// #95 KO lot 11 (5e réouverture) : GARANTIE PAR LE CODE, quel que soit le modèle. Aucune forme juste d'un mot
+    /// encore à corriger par l'élève ne sort : ni dans le texte, ni au tableau, ni dans la voix. Retest d'Adam :
+    /// « Es la misma palabra que "estáis" » (estais pas encore corrigé) et, à l'accueil, « On repart sur "llamo",
+    /// "español" et "francés" ? ». Les consignes (faits) le disaient déjà depuis le lot 7 ; le modèle les a enfreintes.
+    /// <para>
+    /// Mots gardés : les mots ✗ du tableau affiché (<see cref="LangueEtrangereAuTour.TableauAffiche"/>) que l'élève n'a
+    /// pas réécrits justes depuis (<see cref="LangueEtrangereAuTour.MotsEncoreACorriger"/>, sa réponse du tour comprise),
+    /// et les fautes qu'il vient de taper (<see cref="LangueEtrangereAuTour.FautesEspagnol"/>). Un mot qu'il vient de
+    /// corriger n'est pas gardé : le professeur peut valider avec sa forme juste.
+    /// </para>
+    /// Hors tableau, une phrase qui contient une forme juste gardée est remplacée par un indice sans la réponse
+    /// (« Regarde encore « estais » : il manque un accent écrit. ») ; au tableau et dans une balise, la forme juste est
+    /// remplacée par la forme tapée (le tableau montre sa phrase telle qu'il l'a écrite). Cours d'espagnol tapé
+    /// seulement : une réponse venue du micro se juge au son (Min's), la garde ne s'active pas.
+    /// </summary>
+    public sealed partial class FormeJusteGarde
+    {
+        private readonly IReadOnlyList<(string Tape, string Juste, string Indice)> _gardes;
+        private readonly StringBuilder _attente = new();
+        private readonly HashSet<string> _indicesDonnes = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Nombre de phrases ou de mots remplacés par le code dans ce flux.</summary>
+        public int Remplacements { get; private set; }
+
+        /// <summary>Les mots tapés gardés (pour le journal et les tests).</summary>
+        public IReadOnlyList<string> MotsGardes => _gardes.Select(g => g.Tape).Distinct().ToList();
+
+        internal FormeJusteGarde(IReadOnlyList<(string Tape, string Juste, string Indice)> gardes) => _gardes = gardes;
+
+        /// <summary>
+        /// La garde du tour, ou null (rien à garder). <paramref name="messageEnvoye"/> = le message du tour envoyé au modèle
+        /// (réponse de l'élève puis faits du code, séparés par une ligne vide) ; <paramref name="accueil"/> : pas de réponse.
+        /// </summary>
+        public static FormeJusteGarde? Depuis(string? agentSlug, IEnumerable<DomainMessage>? historique, string? messageEnvoye, bool accueil)
+        {
+            if (Prompts.PromptsPedagogiques.LangueDe(agentSlug) != "es") return null;
+            if (!string.IsNullOrEmpty(messageEnvoye) && messageEnvoye.Contains("[DIT AU MICRO", StringComparison.OrdinalIgnoreCase)) return null;
+            var reponse = accueil ? null : ReponseDeLEleve(messageEnvoye);
+            return Pour(historique?.Select(m => (m.Role, (string?)m.Contenu)) ?? [], reponse);
+        }
+
+        /// <summary>Le cœur testable : fil d'avant (rôle, contenu) + réponse tapée du tour (null à l'accueil).</summary>
+        internal static FormeJusteGarde? Pour(IEnumerable<(string Role, string? Contenu)> historique, string? reponse)
+        {
+            var gardes = new List<(string, string, string)>();
+            var (porteur, depuis) = LangueEtrangereAuTour.TableauAffiche(historique);
+            if (porteur is not null)
+            {
+                var reste = LangueEtrangereAuTour.MotsEncoreACorriger(porteur, reponse, depuis);
+                foreach (var (tape, justes, indice) in LangueEtrangereAuTour.CroixDuTableau(LangueEtrangereAuTour.DernierTableau(porteur)))
+                    if (reste.Contains(tape))
+                        foreach (var j in justes) Ajouter(gardes, tape, j, indice);
+            }
+            foreach (var f in LangueEtrangereAuTour.FautesEspagnol(reponse))
+                if (!f.Pourquoi.StartsWith("il manque le ¿"))
+                    Ajouter(gardes, f.Tape, f.Juste, LangueEtrangereAuTour.IndiceSansReponse(f));
+            return gardes.Count > 0 ? new FormeJusteGarde(gardes) : null;
+        }
+
+        private static void Ajouter(List<(string, string, string)> gardes, string tape, string juste, string indice)
+        {
+            if (string.IsNullOrWhiteSpace(juste) || string.Equals(tape, juste, StringComparison.OrdinalIgnoreCase)) return;
+            if (gardes.Any(g => string.Equals(g.Item2, juste, StringComparison.OrdinalIgnoreCase))) return;
+            gardes.Add((tape, juste, string.IsNullOrWhiteSpace(indice) ? "il manque quelque chose" : indice));
+        }
+
+        /// <summary>La réponse de l'élève = le message envoyé jusqu'au premier fait du code (« \n\n[ »).</summary>
+        internal static string? ReponseDeLEleve(string? messageEnvoye)
+        {
+            if (string.IsNullOrWhiteSpace(messageEnvoye) || messageEnvoye.TrimStart().StartsWith('[')) return null;
+            var fin = messageEnvoye.IndexOf("\n\n[", StringComparison.Ordinal);
+            return fin >= 0 ? messageEnvoye[..fin] : messageEnvoye;
+        }
+
+        public string Passer(string? fragment)
+        {
+            if (string.IsNullOrEmpty(fragment)) return string.Empty;
+            _attente.Append(fragment);
+            var texte = _attente.ToString();
+            var sur = PointSur(texte);
+            if (sur <= 0) return string.Empty;
+            _attente.Remove(0, sur);
+            return Rendre(texte[..sur]);
+        }
+
+        public string Terminer()
+        {
+            var reste = _attente.ToString();
+            _attente.Clear();
+            return reste.Length == 0 ? string.Empty : Rendre(reste);
+        }
+
+        /// <summary>
+        /// Jusqu'où le texte peut partir : à la fin d'un [ARDOISE] fermé, juste avant un [ARDOISE] encore ouvert, ou à la
+        /// dernière fin de phrase hors tableau. Jamais au milieu d'un tableau.
+        /// </summary>
+        internal static int PointSur(string texte)
+        {
+            var sur = 0;
+            var i = 0;
+            while (i <= texte.Length)
+            {
+                var o = texte.IndexOf("[ARDOISE]", i, StringComparison.OrdinalIgnoreCase);
+                var zoneFin = o < 0 ? texte.Length : o;
+                foreach (var f in Fins(texte[i..zoneFin])) sur = Math.Max(sur, i + f);
+                if (o < 0) break;
+                sur = Math.Max(sur, o);
+                var c = texte.IndexOf("[/ARDOISE]", o, StringComparison.OrdinalIgnoreCase);
+                if (c < 0) break;
+                i = c + "[/ARDOISE]".Length;
+                sur = Math.Max(sur, i);
+            }
+            return sur;
+        }
+
+        private string Rendre(string morceau)
+        {
+            var sortie = new StringBuilder();
+            var i = 0;
+            foreach (Match a in Ardoise().Matches(morceau))
+            {
+                sortie.Append(RendreTexte(morceau[i..a.Index]));
+                sortie.Append(Substituer(a.Value));
+                i = a.Index + a.Length;
+            }
+            var reste = morceau[i..];
+            var ouvert = reste.IndexOf("[ARDOISE]", StringComparison.OrdinalIgnoreCase);
+            if (ouvert >= 0) sortie.Append(RendreTexte(reste[..ouvert])).Append(Substituer(reste[ouvert..]));
+            else sortie.Append(RendreTexte(reste));
+            return sortie.ToString();
+        }
+
+        private string RendreTexte(string texte)
+        {
+            if (texte.Length == 0) return texte;
+            var sortie = new StringBuilder();
+            var debut = 0;
+            foreach (var fin in Fins(texte).Append(texte.Length).Distinct())
+            {
+                if (fin <= debut) continue;
+                sortie.Append(RendrePhrase(texte[debut..fin]));
+                debut = fin;
+            }
+            return sortie.ToString();
+        }
+
+        private string RendrePhrase(string phrase)
+        {
+            var trouves = _gardes.Where(g => Present(phrase, g.Juste)).ToList();
+            if (trouves.Count == 0) return phrase;
+            // Une balise ([ES]…, [VOIX]…) dans la phrase : on n'y coupe rien, on remet la forme tapée.
+            if (phrase.Contains('[') || phrase.Contains(']')) return Substituer(phrase);
+            Remplacements++;
+            var blanc = phrase[..(phrase.Length - phrase.TrimStart().Length)];
+            var finDeLigne = phrase[phrase.TrimEnd().Length..];
+            var tapes = trouves.Select(g => g.Tape).Distinct(StringComparer.OrdinalIgnoreCase).Where(t => _indicesDonnes.Add(t)).ToList();
+            if (tapes.Count == 0) return finDeLigne.Contains('\n') ? finDeLigne : string.Empty;
+            var indice = tapes.Count == 1
+                ? $"Regarde encore « {tapes[0]} » : {trouves.First(g => g.Tape == tapes[0]).Indice.TrimEnd('.', ' ')}."
+                : $"Regarde encore {Liste(tapes)} : il manque quelque chose à ces mots.";
+            return blanc + indice + (finDeLigne.Length > 0 ? finDeLigne : " ");
+        }
+
+        private static string Liste(List<string> tapes) =>
+            string.Join(", ", tapes.Take(tapes.Count - 1).Select(t => $"« {t} »")) + $" et « {tapes[^1]} »";
+
+        /// <summary>La forme juste remplacée par la forme tapée (majuscule initiale gardée).</summary>
+        private string Substituer(string texte)
+        {
+            foreach (var (tape, juste, _) in _gardes)
+            {
+                texte = MotEntier(juste).Replace(texte, m =>
+                {
+                    Remplacements++;
+                    return char.IsUpper(m.Value[0]) ? char.ToUpper(tape[0]) + tape[1..] : char.ToLower(tape[0]) + tape[1..];
+                });
+            }
+            return texte;
+        }
+
+        private static bool Present(string texte, string juste) => MotEntier(juste).IsMatch(texte);
+
+        private static Regex MotEntier(string mot) =>
+            new($@"(?<!\p{{L}}){Regex.Escape(mot)}(?!\p{{L}})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>Fins de phrase (indice juste après), hors guillemets « ».</summary>
+        private static IEnumerable<int> Fins(string texte)
+        {
+            var dansCitation = 0;
+            for (var i = 0; i < texte.Length; i++)
+            {
+                var c = texte[i];
+                if (c == '«') dansCitation++;
+                else if (c == '»' && dansCitation > 0) dansCitation--;
+                else if (c == '\n') yield return i + 1;
+                else if (dansCitation == 0 && c is '.' or '!' or '?' or '…' && i + 1 < texte.Length && char.IsWhiteSpace(texte[i + 1]))
+                    yield return i + 1;
+            }
+        }
+
+        [GeneratedRegex(@"\[ARDOISE\].*?\[/ARDOISE\]", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+        private static partial Regex Ardoise();
+    }
+}

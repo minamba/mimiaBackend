@@ -228,6 +228,12 @@ namespace SchoolWebApp.Api.Services
             // déclarée fausse pour un mot facultatif (« on dit « hablo un poco de español » ») — voir AutrePhraseJusteGarde.
             var phraseJuste = AutrePhraseJusteGarde.Depuis(messageEleve);
 
+            // #95 KO lot 11 (5e réouverture) : GARANTIE PAR LE CODE — aucune forme juste d'un mot ✗ que l'élève n'a pas encore
+            // corrigé ne sort (texte, tableau, voix, accueil compris), quel que soit le modèle. Voir FormeJusteGarde.
+            var formeJuste = tache == TypeTache.Dialogue
+                ? FormeJusteGarde.Depuis(conversation.AgentSlug, historique, messageEleve, accueil != TypeAccueil.Aucun)
+                : null;
+
             // KO retest #77 lot 10 : « plus proche de … » vérifié par le code (voir ProcheDe), en maths seulement. Contexte :
             // le message de l'élève et le dernier message du prof (bornes « entre / avant-après », nombre placé).
             var dernierDuProf = historique.LastOrDefault(m => m.Role == "assistant")?.Contenu ?? "";
@@ -263,6 +269,7 @@ namespace SchoolWebApp.Api.Services
                 {
                     var redresse = droite.Passer(bloc.Text);
                     if (phraseJuste is not null) redresse = phraseJuste.Passer(redresse);
+                    if (formeJuste is not null) redresse = formeJuste.Passer(redresse);
                     if (proche is not null) redresse = proche.Passer(redresse);
                     if (garde is not null) redresse = garde.Passer(redresse);
                     if (redresse.Length == 0) continue;
@@ -282,6 +289,13 @@ namespace SchoolWebApp.Api.Services
                 if (phraseJuste.Corrigees > 0)
                     _logger.LogInformation("Faute inventee sur une phrase juste remplacee par le code ({Nombre}) (conversation {ConversationId}).",
                         phraseJuste.Corrigees, conversation.Id);
+            }
+            if (formeJuste is not null)
+            {
+                finDuTableau = formeJuste.Passer(finDuTableau) + formeJuste.Terminer();
+                if (formeJuste.Remplacements > 0)
+                    _logger.LogInformation("Forme juste d'un mot a corriger retiree par le code ({Nombre}, mots {Mots}) (conversation {ConversationId}).",
+                        formeJuste.Remplacements, string.Join(",", formeJuste.MotsGardes), conversation.Id);
             }
             if (proche is not null) finDuTableau = proche.Passer(finDuTableau) + proche.Terminer();
             if (garde is not null) finDuTableau = garde.Passer(finDuTableau) + garde.Terminer();

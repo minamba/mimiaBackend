@@ -4891,6 +4891,7 @@ namespace SchoolWebApp.Api.Builders.impl
             // à dire ». Hors contrôle noté. Null (aucun jeton) quand rien ne s'applique.
             if (!controleOuvert)
             {
+                var tableauAffiche = LangueEtrangereAuTour.TableauAffiche(historique.Select(m => (m.Role, (string?)m.Contenu)));
                 var faitLangue = LangueEtrangereAuTour.Fait(contexte.Conversation.AgentSlug, contexte.Eleve.NiveauCode,
                     accueil ? null : contenu,
                     // #95 KO lot 9 : à l'accueil, le dernier TABLEAU de la séance d'avant (3 derniers messages du
@@ -4901,7 +4902,9 @@ namespace SchoolWebApp.Api.Builders.impl
                         : null)
                     ?? historique.LastOrDefault(m => m.Role == "assistant" && !string.IsNullOrWhiteSpace(m.Contenu))?.Contenu,
                     historique.Where(m => m.Role == "user").TakeLast(12).Select(m => m.Contenu),
-                    venuDuMicro, accueil);
+                    venuDuMicro, accueil,
+                    // #95 KO lot 11 : le tableau affiché (dernier [ARDOISE] récent) et ce que l'élève a réécrit depuis.
+                    tableauAffiche.Porteur, tableauAffiche.ReponsesDepuis);
                 if (faitLangue is not null) declencheur += "\n\n" + faitLangue;
             }
 

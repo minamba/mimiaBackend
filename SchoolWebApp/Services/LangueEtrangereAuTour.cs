@@ -351,28 +351,79 @@ namespace SchoolWebApp.Api.Services
         /// <paramref name="message"/> (tous si message est null : accueil), tels qu'IL les a écrits. Le professeur
         /// redonnait « francés » (mot oublié dans sa réponse) et « ¿Dónde estáis? » (accueil) au lieu de les faire chercher.
         /// </summary>
-        public static IReadOnlyList<string> MotsEncoreACorriger(string? dernierDuProfesseur, string? message)
+        public static IReadOnlyList<string> MotsEncoreACorriger(string? dernierDuProfesseur, string? message,
+            IEnumerable<string?>? reponsesDepuisLeTableau = null)
         {
             var reste = new List<string>();
             if (DernierTableau(dernierDuProfesseur) is not { } tableau) return reste;
-            var dit = string.IsNullOrWhiteSpace(message) ? string.Empty : Dit(message);
-            foreach (Match m in LigneCroix().Matches(tableau))
+            // #95 KO lot 11 : un mot réécrit juste dans une réponse D'AVANT (depuis ce tableau) est corrigé, même si le
+            // professeur l'a laissé au tableau. « Me llamo Adam. Hablo un poco español. » puis « y francés » seul : le
+            // professeur répétait « trois mots qui attendent » (le code ne regardait que le dernier message).
+            var reponses = (reponsesDepuisLeTableau ?? []).Append(message).Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => Dit(r!)).ToList();
+            foreach (var (tape, justes, _) in CroixDuTableau(tableau))
             {
-                var tape = m.Groups["t"].Value.Trim();
-                if (tape.Length == 0 || reste.Contains(tape)) continue;
-                // Corrigé = la forme juste connue du code est dans sa réponse et la forme fausse n'y est plus.
-                // v2 (Ismail) : « esta »/« estas » ne sont fautifs que selon le mot qui suit (#111/#94) : la forme juste se
-                // cherche aussi dans la phrase du tableau qui porte le mot (contexte), pas seulement sur le mot seul.
-                var justes = FautesEspagnol(tape)
-                    .Concat(tableau.Split('\n').Where(l => !l.Contains('✗'))
-                        .SelectMany(l => FautesEspagnol(l))
-                        .Where(f => string.Equals(f.Tape, tape, StringComparison.OrdinalIgnoreCase)))
-                    .Select(f => f.Juste).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                bool Contient(string s) => s.Length > 0 && Regex.IsMatch(dit, $@"(?<!\p{{L}}){Regex.Escape(s.TrimStart('¿').TrimEnd('?').Trim())}(?!\p{{L}})", RegexOptions.IgnoreCase);
-                var corrige = justes.Count > 0 && justes.All(j => Contient(j)) && !Contient(tape);
+                if (reste.Contains(tape)) continue;
+                // Corrigé = dans la DERNIÈRE réponse qui en parle, la forme juste connue du code y est et la forme fausse n'y est plus.
+                var corrige = false;
+                foreach (var dit in reponses)
+                {
+                    bool Contient(string s) => s.Length > 0 && Regex.IsMatch(dit, $@"(?<!\p{{L}}){Regex.Escape(s.TrimStart('¿').TrimEnd('?').Trim())}(?!\p{{L}})", RegexOptions.IgnoreCase);
+                    if (justes.Count > 0 && justes.All(Contient) && !Contient(tape)) corrige = true;
+                    else if (Contient(tape)) corrige = false;
+                }
                 if (!corrige) reste.Add(tape);
             }
             return reste;
+        }
+
+        /// <summary>
+        /// Les mots ✗ d'un tableau, tels que l'élève les a écrits, avec leurs formes justes connues du code et l'indice de la
+        /// ligne ✗. v2 (Ismail) : « esta »/« estas » ne sont fautifs que selon le mot qui suit (#111/#94) : la forme juste se
+        /// cherche aussi dans la phrase du tableau qui porte le mot ; #95 KO lot 11 : à défaut, la forme du verbe estar.
+        /// </summary>
+        public static IReadOnlyList<(string Tape, IReadOnlyList<string> Justes, string Indice)> CroixDuTableau(string? tableau)
+        {
+            var croix = new List<(string, IReadOnlyList<string>, string)>();
+            if (string.IsNullOrEmpty(tableau)) return croix;
+            var phrases = tableau.Split('\n').Where(l => !l.Contains('✗')).ToList();
+            foreach (var ligne in tableau.Split('\n'))
+            {
+                var m = LigneCroix().Match(ligne);
+                if (!m.Success) continue;
+                var tape = m.Groups["t"].Value.Trim();
+                if (tape.Length == 0 || croix.Any(c => c.Item1 == tape)) continue;
+                var justes = FautesEspagnol(tape)
+                    .Concat(phrases.SelectMany(l => FautesEspagnol(l)).Where(f => string.Equals(f.Tape, tape, StringComparison.OrdinalIgnoreCase)))
+                    .Where(f => !f.Pourquoi.StartsWith("il manque le ¿"))
+                    .Select(f => f.Juste).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (justes.Count == 0 && tape.ToLowerInvariant() is "esta" or "estas")
+                    justes.Add((char.IsUpper(tape[0]) ? "Est" : "est") + (tape.Length == 4 ? "á" : "ás"));
+                var deuxPoints = ligne.IndexOf(':', m.Index + m.Length);
+                var indice = deuxPoints >= 0 ? ligne[(deuxPoints + 1)..].Trim() : string.Empty;
+                croix.Add((tape, justes, indice));
+            }
+            return croix;
+        }
+
+        /// <summary>
+        /// #95 KO lot 11 : le message du professeur qui porte le tableau AFFICHÉ (le dernier [ARDOISE] des
+        /// <paramref name="profondeur"/> derniers messages du professeur) et les réponses de l'élève écrites depuis. Un
+        /// message du professeur sans [ARDOISE] ne change pas le tableau à l'écran : avant, le tour suivant perdait toute la
+        /// correction en cours.
+        /// </summary>
+        public static (string? Porteur, IReadOnlyList<string?> ReponsesDepuis) TableauAffiche(
+            IEnumerable<(string Role, string? Contenu)> historique, int profondeur = 4)
+        {
+            var liste = historique.ToList();
+            var vus = 0;
+            for (var i = liste.Count - 1; i >= 0 && vus < profondeur; i--)
+            {
+                if (liste[i].Role != "assistant" || string.IsNullOrWhiteSpace(liste[i].Contenu)) continue;
+                vus++;
+                if (DernierTableau(liste[i].Contenu) is null) continue;
+                return (liste[i].Contenu, liste.Skip(i + 1).Where(m => m.Role == "user").Select(m => m.Contenu).ToList());
+            }
+            return (null, []);
         }
 
         /// <summary>Le dernier tableau du professeur (ou le message de l'élève) contient un exercice à trous.</summary>
@@ -544,8 +595,12 @@ namespace SchoolWebApp.Api.Services
         /// = ses messages d'avant (pour qu'une demande « plus en espagnol » tienne toute la séance).
         /// </summary>
         public static string? Fait(string? agentSlug, string? niveau, string? message, string? dernierDuProfesseur,
-            IEnumerable<string?>? historiqueEleve, bool ditAuMicro, bool accueil = false)
+            IEnumerable<string?>? historiqueEleve, bool ditAuMicro, bool accueil = false,
+            string? porteurDuTableau = null, IEnumerable<string?>? reponsesDepuisLeTableau = null)
         {
+            // #95 KO lot 11 : le tableau À L'ÉCRAN (dernier [ARDOISE] récent) porte la correction en cours, même si le
+            // dernier message du professeur n'en a pas.
+            var tableauProf = porteurDuTableau ?? dernierDuProfesseur;
             var langue = PromptsPedagogiques.LangueDe(agentSlug);
             if (langue is null || langue == "fr") return null;
             var nom = NomDeLaLangue.GetValueOrDefault(langue, "la langue");
@@ -660,7 +715,7 @@ namespace SchoolWebApp.Api.Services
             // 5. #95 KO lot 7 : une correction EN COURS (lignes ✗ au dernier tableau) et il répond. Le professeur réécrivait
             // toute la phrase corrigée (« Hablo un poco español y francés. ») alors qu'il n'avait corrigé qu'un mot.
             var correctionEnCours = !accueil && !apprendre && !string.IsNullOrWhiteSpace(message) && !PasseAAutreChose(message)
-                && DernierTableau(dernierDuProfesseur) is { } tableau && tableau.Contains('✗');
+                && DernierTableau(tableauProf) is { } tableau && tableau.Contains('✗');
             if (correctionEnCours)
             {
                 if (sb.Length > 0) sb.Append("\n\n");
@@ -670,7 +725,7 @@ namespace SchoolWebApp.Api.Services
                     + "entière corrigée. S'il se trompe encore, donne un indice de plus (la règle, un autre mot qui suit la "
                     + "même règle), jamais la forme juste à recopier.");
                 // #95 KO lot 9 : « Hablo un poco español. » (sans « y frances ») → « complète avec "francés" ».
-                var reste = MotsEncoreACorriger(dernierDuProfesseur, message);
+                var reste = MotsEncoreACorriger(tableauProf, message, reponsesDepuisLeTableau);
                 if (reste.Count > 0)
                     sb.Append($" Encore à corriger par lui : {string.Join(", ", reste.Select(t => $"« {t} »"))}. S'il ne les a "
                         + "pas réécrits (oubliés ou laissés de côté), redemande-les en les citant EXACTEMENT comme ci-dessus, "
@@ -681,12 +736,12 @@ namespace SchoolWebApp.Api.Services
                 // « ¡Perfecto! » sans [ARDOISE] : le tableau a gardé sa phrase fausse et sa ligne ✗ jusqu'à la fin.
                 // « remplace seulement ce qu'il vient de corriger » ne suffisait pas : le code le dit, au tour même.
                 if (reste.Count == 0 && (langue != "es" || ditAuMicro || FautesEspagnol(message).Count == 0)
-                    && EssaiSurLeTableau(message!, DernierTableau(dernierDuProfesseur)!) is not false)
+                    && EssaiSurLeTableau(message!, DernierTableau(tableauProf)!) is not false)
                     sb.Append("\n\n").Append(ToutCorrige);
                 // #100 KO lot 10 : on attend la phrase du tableau et il écrit UNE AUTRE phrase dans la langue (« Me llamo
                 // Adam. Hablo un poco español. » + une question sur le ñ) : « redemande-les » l'emportait, sa phrase n'était
                 // jamais jugée. Le code la cite et fixe l'ordre : verdict, réponse à sa question, retour au tableau.
-                else if (langue == "es" && !ditAuMicro && reste.Count > 0 && AutrePhraseDansLaLangue(message, DernierTableau(dernierDuProfesseur)!) is { } autre)
+                else if (langue == "es" && !ditAuMicro && reste.Count > 0 && AutrePhraseDansLaLangue(message, DernierTableau(tableauProf)!) is { } autre)
                     sb.Append("\n\n").Append(JugerLAutrePhraseDAbord(autre, nom, FautesEspagnol(autre).Count == 0));
             }
 
@@ -712,7 +767,7 @@ namespace SchoolWebApp.Api.Services
                     + "forme qu'il devait encore trouver ou corriger, même si le compte rendu de la dernière séance la "
                     + "contient : redonne la consigne en français (« tu te souviens comment on dit ton âge ? »).");
                 // #95 KO lot 9 : « On repart sur "¿Dónde estáis?" ? Tu veux bien me réécrire ce mot corrigé ? ».
-                var reste = MotsEncoreACorriger(dernierDuProfesseur, null);
+                var reste = MotsEncoreACorriger(tableauProf, null, reponsesDepuisLeTableau);
                 if (reste.Count > 0)
                     sb.Append($" Il lui restait à corriger : {string.Join(", ", reste.Select(t => $"« {t} »"))}. Pour y revenir, "
                         + "cite-les EXACTEMENT comme ci-dessus (tels qu'il les a écrits) et demande-lui ce qui manque ; "
