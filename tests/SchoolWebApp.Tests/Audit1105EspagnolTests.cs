@@ -206,8 +206,45 @@ namespace SchoolWebApp.Tests
         [InlineData("Yo se como se llama.")]
         [InlineData("Yo me levanto a las siete.")]
         [InlineData("Él se levanta a las siete.")]
+        // v2 (🟠 Ismail) : pronoms compléments justes et français « tu me + verbe ».
+        [InlineData("Tu me poses une question ?")]
+        [InlineData("tu me donnes un mot en espagnol ?")]
+        [InlineData("Est-ce que tu me corriges ?")]
+        [InlineData("Tu me demandes quoi exactement ?")]
+        [InlineData("Yo te quiero mucho.")]
+        [InlineData("yo te llamo mañana")]
+        [InlineData("Tú me ayudas mucho.")]
+        [InlineData("Tú me gustas.")]
         public void B3_pas_de_faute_de_pronom(string message) =>
             Assert.DoesNotContain(LangueEtrangereAuTour.FautesEspagnol(message), x => x.Pourquoi.StartsWith("pronom"));
+
+        // ------------------------------------------------ v2 (🟠 Ismail) : C3 sans faux positifs français
+
+        [Theory]
+        [InlineData("Ayer fui al cine entre las cinco y las seis.")]
+        [InlineData("Je suis parti en Espagne. Ayer fui a la playa.")]
+        [InlineData("J'ai pas senti la différence. Ayer comí paella.")]
+        [InlineData("On a dormi dans un abri. Ayer fui al cine.")]
+        [InlineData("Il a subi une opération, ayer.")]
+        [InlineData("Je suis sali, ayer fui al parque.")]
+        public void C3_v2_pas_de_faux_positif_francais_ni_preposition(string message) =>
+            Assert.DoesNotContain(LangueEtrangereAuTour.FautesEspagnol(message), x => x.Pourquoi.StartsWith("passé"));
+
+        [Fact]
+        public void C3_v2_sentio_jamais_corrige_en_sentio_accentue() =>
+            Assert.DoesNotContain(LangueEtrangereAuTour.FautesEspagnol("Ayer ella sentio frío."), x => x.Juste == "sentió");
+
+        [Theory]
+        [InlineData("Ayer yo entre en la clase.", "entre", "entré")]
+        [InlineData("Ayer mi hermano partio a Madrid.", "partio", "partió")]
+        [InlineData("Ayer abrio la puerta.", "abrio", "abrió")]
+        [InlineData("Ayer subio al autobús.", "subio", "subió")]
+        public void C3_v2_formes_restantes_toujours_vues(string message, string tape, string juste) =>
+            Assert.Contains(LangueEtrangereAuTour.FautesEspagnol(message), x => x.Tape == tape && x.Juste == juste);
+
+        [Fact]
+        public void B3_v2_yo_se_levanto_toujours_vu() =>
+            Assert.Contains(LangueEtrangereAuTour.FautesEspagnol("Yo se levanto a las siete."), x => x.Tape == "se" && x.Juste == "me");
 
         [Fact]
         public void B3_tu_se_levantas_vu() =>

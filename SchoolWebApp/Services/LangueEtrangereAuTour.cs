@@ -66,8 +66,16 @@ namespace SchoolWebApp.Api.Services
             "conoc", "volv", "part", "ocurr", "sent", "promet", "respond", "romp", "mov", "cog", "barr", "cos", "tem",
         ];
 
+        /// <summary>
+        /// Audit 1105 v2 : formes exclues. parti, senti, subi, abri, sali sont aussi des mots FRANÇAIS (le message tapé
+        /// est lu en entier, français compris) ; « sentio » donnerait « sentió », or le passé de sentir est « sintió ».
+        /// </summary>
+        private static readonly HashSet<string> PasseErIrExclus = new(StringComparer.OrdinalIgnoreCase)
+        { "parti", "senti", "subi", "abri", "sali", "sentio" };
+
         private static readonly Dictionary<string, string> PasseErIrSansAccent =
             RadicauxPasseErIr.SelectMany(r => new[] { (r + "i", r + "í"), (r + "io", r + "ió") })
+                .Where(p => !PasseErIrExclus.Contains(p.Item1))
                 .ToDictionary(p => p.Item1, p => p.Item2, StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
@@ -94,16 +102,19 @@ namespace SchoolWebApp.Api.Services
         /// <summary>
         /// Audit 1105 (C3) : après un marqueur du passé, le même verbe en -ar SANS « yo » devant (« ayer hable con… ») et la
         /// 3e personne après él (accentué : « el » est l'article de « el trabajo ») / ella / usted (« ayer ella hablo » → habló). Jamais après « yo » (« yo hablo » est juste).
+        /// v2 : pas de « entr » sans « yo » (« entre » est aussi la préposition : « entre las cinco y las seis »).
         /// </summary>
-        [GeneratedRegex(@"(?<!(?<!\p{L})yo\s+)(?<!\p{L})(?<v>(?:habl|cant|trabaj|estudi|jug|mir|escuch|tom|compr|viaj|visit|llam|lleg|pas|cocin|bail|nad|camin|ayud|termin|gan|bes|dibuj|cen|desayun|lav|limpi|prepar|habit|mand|necesit|olvid|pens|regres|sac|us|vot|entr|esper|ech)e)(?!\p{L})|(?<!\p{L})(?:él|ella|usted)\s+(?<v>(?:habl|cant|trabaj|estudi|jug|mir|escuch|tom|compr|viaj|visit|llam|lleg|cocin|bail|nad|camin|ayud|termin|gan|dibuj|cen|desayun|lav|limpi|prepar|mand|necesit|olvid|pens|regres|sac|vot|entr|esper|ech)o)(?!\p{L})", RegexOptions.IgnoreCase)]
+        [GeneratedRegex(@"(?<!(?<!\p{L})yo\s+)(?<!\p{L})(?<v>(?:habl|cant|trabaj|estudi|jug|mir|escuch|tom|compr|viaj|visit|llam|lleg|pas|cocin|bail|nad|camin|ayud|termin|gan|bes|dibuj|cen|desayun|lav|limpi|prepar|habit|mand|necesit|olvid|pens|regres|sac|us|vot|esper|ech)e)(?!\p{L})|(?<!\p{L})(?:él|ella|usted)\s+(?<v>(?:habl|cant|trabaj|estudi|jug|mir|escuch|tom|compr|viaj|visit|llam|lleg|cocin|bail|nad|camin|ayud|termin|gan|dibuj|cen|desayun|lav|limpi|prepar|mand|necesit|olvid|pens|regres|sac|vot|entr|esper|ech)o)(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex PasseArSansAccent();
 
         /// <summary>
-        /// Audit 1105 (B3) : « yo se levanto », « yo te llamo » (verbe à la 1re personne en -o) ; « tú se/me levantas » (-as/-es).
+        /// Audit 1105 (B3) : « yo se levanto » (verbe à la 1re personne en -o) ; « tú se levantas » (-as/-es).
+        /// v2 : SEULEMENT « se ». « yo te quiero », « tú me ayudas » sont justes (pronom complément) et « tu me donnes »
+        /// est du français : le message tapé est lu en entier.
         /// « yo sé nadar » (sé tapé sans accent) est suivi d'un infinitif, jamais d'un -o ; les mots en -o qui ne sont pas des
         /// verbes (como, cuando, todo…) sont exclus.
         /// </summary>
-        [GeneratedRegex(@"(?<!\p{L})(?:(?<yo>yo)\s+(?<p>se|te)\s+(?!(?:como|cuando|donde|todo|algo|mucho|poco|eso|esto|nada|muy|lo|no)(?!\p{L}))\p{L}{2,}o|t[uú]\s+(?<p>se|me)\s+(?!(?:mas|es|tres|antes|después|despues)(?!\p{L}))\p{L}{2,}[ae]s)(?!\p{L})", RegexOptions.IgnoreCase)]
+        [GeneratedRegex(@"(?<!\p{L})(?:(?<yo>yo)\s+(?<p>se)\s+(?!(?:como|cuando|donde|todo|algo|mucho|poco|eso|esto|nada|muy|lo|no)(?!\p{L}))\p{L}{2,}o|t[uú]\s+(?<p>se)\s+(?!(?:mas|es|tres|antes|después|despues)(?!\p{L}))\p{L}{2,}[ae]s)(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex PronomReflechi();
 
         /// <summary>Noms dont le genre piège un francophone : nom → article défini juste.</summary>
