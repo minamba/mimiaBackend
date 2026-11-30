@@ -61,6 +61,23 @@ namespace SchoolWebApp.Tests
             Assert.Equal(entier, Filtrer(FormeJusteGarde.Pour(fil, "Mi madre esta cansada.")!, sortie, 3));
         }
 
+        [Theory]
+        [InlineData(10_000)]
+        [InlineData(1)]
+        public void Banc_sonnet5_appel2_sortie_exacte_esta_glisse_dans_le_texte(int taille)
+        {
+            var fil = Fil(("user", "Mi madre está cansada."), ("assistant", "¡Muy bien, Adam! Está correcto. [ARDOISE]\nMi madre está cansada.\nestar : un état passager\n[/ARDOISE]\nAhora, pregúntame dónde estamos."),
+                ("user", "¿Dónde estais?"), ("assistant", ProfEstais));
+            var garde = FormeJusteGarde.Pour(fil, "Mi madre esta cansada.")!;
+            const string sortie = "¡Casi, Adam! Esta frase está casi bien, pero hay una falta: mira el mismo verbo que antes.\n\n[ARDOISE]\n"
+                + "Mi madre esta cansada.\n✗ « esta » : il manque un accent écrit\n[/ARDOISE]\n\n¿Recuerdas qué le falta a esta palabra? "
+                + "Es la misma que has corregido hace un momento.";
+            var filtre = Filtrer(garde, sortie, taille);
+            Assert.DoesNotContain("está", filtre);
+            Assert.StartsWith("¡Casi, Adam! Regarde encore « esta » : il manque un accent écrit.", filtre);
+            Assert.EndsWith("Es la misma que has corregido hace un momento.", filtre);
+        }
+
         // ---------------------------------------------------------------- KO 2 : accueil « llamo », « español », « francés »
 
         [Fact]
