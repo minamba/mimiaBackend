@@ -1,0 +1,171 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SchoolWebApp.Api.Services
+{
+    /// <summary>
+    /// « PLUS PROCHE DE … » VÉRIFIÉ PAR LE CODE — KO retest #77 lot 10 (Adam, 30/11/2026, CE1, Nora, droite 0 / 500 /
+    /// 1000). Le dessin est juste (flèche du 700 entre 500 et 1000), mais Nora dit deux fois le contraire : « j'ai mis la
+    /// flèche sur 700, entre 500 et 1000, bien plus proche de 1000 », puis « … plus proche de 1000. Maintenant, dis-moi :
+    /// est-ce que 700 est plus proche de 500 ou plus proche de 1000 ? » (200 d'écart contre 300). Déjà au lot 8 : « Tu vois,
+    /// 700 est plus proche de 1000 que de 500. » Le modèle se trompe sur une comparaison de distances : le code la calcule.
+    ///
+    /// <see cref="Corriger"/> (et son <see cref="Filtre"/> de flux, phrase par phrase) : une AFFIRMATION « plus proche /
+    /// plus près de A » (pas une question, pas un choix « … ou plus proche de B ») dont l'autre borne B est connue
+    /// (« que de B », sinon « entre A et B » ou « avant A … après B » dans la réponse, le message de l'élève ou le message
+    /// d'avant du prof), et dont le nombre placé N (strictement entre A et B, lu dans ce même contexte) est en fait plus
+    /// proche de B. Si UN SEUL nombre N possible rend la phrase vraie (ou à égale distance), rien ne bouge. Correction :
+    ///   - « …, bien plus proche de 1000 » (incise après une virgule) → incise retirée (la réponse n'est pas donnée) ;
+    ///   - « 700 est plus proche de 1000 que de 500 » → bornes échangées ;
+    ///   - sinon « plus proche de 1000 » → « plus proche de 500 ».
+    /// <see cref="Fait"/> : quand l'ÉLÈVE affirme « N est plus près de A que de B », le verdict calculé part au prof.
+    /// </summary>
+    public static partial class ProcheDe
+    {
+        private const string Nombre = @"(?:\d{1,3}(?:[  ]\d{3})+|\d+)(?!\d)";
+
+        [GeneratedRegex(@"(?<incise>,\s*(?:(?:et\s+)?(?:donc|bien|beaucoup|nettement|un\s+peu|encore|tout|plutôt|plutot|elle\s+est|il\s+est|c'est|c’est)\s+)*)?plus\s+(?:proche|pr[eè]s)\s+(?:de\s+|du\s+|d'|d’)(?<a>" + Nombre + @")(?:\s+que\s+(?:de\s+|du\s+|d'|d’)(?<b>" + Nombre + @"))?(?!\s*(?:,\s*)?ou\b)", RegexOptions.IgnoreCase)]
+        private static partial Regex Affirmation();
+
+        [GeneratedRegex(@"entre\s+(?:le\s+)?(?<x>" + Nombre + @")\s+et\s+(?:le\s+)?(?<y>" + Nombre + @")", RegexOptions.IgnoreCase)]
+        private static partial Regex Entre();
+
+        [GeneratedRegex(@"(?:avant|apr[eè]s)\s+(?:le\s+)?(?<x>" + Nombre + @")[^.?!\n]{0,40}?(?:avant|apr[eè]s)\s+(?:le\s+)?(?<y>" + Nombre + @")", RegexOptions.IgnoreCase)]
+        private static partial Regex AvantApres();
+
+        [GeneratedRegex(Nombre)]
+        private static partial Regex Nombres();
+
+        [GeneratedRegex(@"(?<n>" + Nombre + @")\s*(?:,\s*)?(?:il\s+|elle\s+)?(?:est|c'est|c’est|se\s+trouve)?\s*(?:bien\s+)?plus\s+(?:proche|pr[eè]s)\s+(?:de\s+|du\s+|d'|d’)(?<a>" + Nombre + @")\s+que\s+(?:de\s+|du\s+|d'|d’)(?<b>" + Nombre + @")", RegexOptions.IgnoreCase)]
+        private static partial Regex AffirmationComplete();
+
+        private static long Valeur(string s) => long.Parse(Regex.Replace(s, @"\D", ""), CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// La phrase corrigée (ou telle quelle). <paramref name="contexte"/> = ce qui entoure la phrase : la réponse déjà
+        /// écrite, le message de l'élève, le message d'avant du prof (bornes « entre / avant-après » et nombres placés).
+        /// </summary>
+        public static string Corriger(string phrase, string contexte = "")
+        {
+            if (phrase.TrimEnd().EndsWith('?') || !Affirmation().IsMatch(phrase)) return phrase;
+            var tout = contexte + "\n" + phrase;
+            var paires = Entre().Matches(tout).Concat(AvantApres().Matches(tout))
+                .Select(m => (X: Valeur(m.Groups["x"].Value), Y: Valeur(m.Groups["y"].Value))).ToList();
+            var nombres = Nombres().Matches(tout).Select(m => Valeur(m.Value)).Distinct().ToList();
+
+            return Affirmation().Replace(phrase, m =>
+            {
+                var a = Valeur(m.Groups["a"].Value);
+                long? b = m.Groups["b"].Success ? Valeur(m.Groups["b"].Value) : null;
+                b ??= paires.Where(p => p.X == a ^ p.Y == a).Select(p => (long?)(p.X == a ? p.Y : p.X)).LastOrDefault();
+                if (b is not { } autre || autre == a) return m.Value;
+
+                var (bas, haut) = (Math.Min(a, autre), Math.Max(a, autre));
+                var places = nombres.Where(n => n > bas && n < haut).ToList();
+                // Un seul nombre placé possible qui rend la phrase vraie (ou à égale distance) : rien ne bouge.
+                if (places.Count == 0 || places.Any(n => Math.Abs(n - a) <= Math.Abs(n - autre))) return m.Value;
+
+                if (m.Groups["b"].Success)
+                {
+                    var g = m.Groups;
+                    return m.Value[..(g["a"].Index - m.Index)] + g["b"].Value
+                        + m.Value[(g["a"].Index - m.Index + g["a"].Length)..(g["b"].Index - m.Index)] + g["a"].Value
+                        + m.Value[(g["b"].Index - m.Index + g["b"].Length)..];
+                }
+                if (m.Groups["incise"].Success && m.Groups["incise"].Value.TrimStart().StartsWith(',')) return string.Empty;
+                var ga = m.Groups["a"];
+                return m.Value[..(ga.Index - m.Index)] + autre.ToString(CultureInfo.InvariantCulture) + m.Value[(ga.Index - m.Index + ga.Length)..];
+            });
+        }
+
+        /// <summary>
+        /// Quand l'élève affirme « N est plus près de A que de B » (N strictement entre A et B), le verdict calculé ; null sinon.
+        /// </summary>
+        public static string? Fait(string? messageDeLEleve)
+        {
+            if (string.IsNullOrWhiteSpace(messageDeLEleve)) return null;
+            var m = AffirmationComplete().Match(messageDeLEleve);
+            if (!m.Success) return null;
+            long n = Valeur(m.Groups["n"].Value), a = Valeur(m.Groups["a"].Value), b = Valeur(m.Groups["b"].Value);
+            if (n <= Math.Min(a, b) || n >= Math.Max(a, b)) return null;
+            long da = Math.Abs(n - a), db = Math.Abs(n - b);
+            var plusProche = da < db ? a : db < da ? b : (long?)null;
+            var verdict = plusProche is null
+                ? $"{n} est exactement au milieu : à {da} de {a} et à {db} de {b}."
+                : $"{n} est à {da} de {a} et à {db} de {b} : {n} est plus proche de {plusProche}. L'élève a {(plusProche == a ? "RAISON" : "TORT")}.";
+            return $"\n\n[Vérifié par l'application (distances calculées) : {verdict} Si tu as dit le contraire avant, reconnais "
+                + "ton erreur simplement. Ne dis rien de faux sur ces distances.]";
+        }
+
+        /// <summary>
+        /// Le filtre du flux : retient la phrase en cours (jusqu'à « . ! ? » suivi d'un blanc, ou un saut de ligne), puis la
+        /// rend corrigée par <see cref="Corriger"/>. Même texte que <see cref="Corriger"/> phrase par phrase, quelle que soit
+        /// la découpe.
+        /// </summary>
+        public sealed class Filtre(string contexte)
+        {
+            private readonly StringBuilder _attente = new();
+            private readonly StringBuilder _deja = new();
+
+            public int Corrigees { get; private set; }
+
+            public string Passer(string? fragment)
+            {
+                if (string.IsNullOrEmpty(fragment)) return string.Empty;
+                _attente.Append(fragment);
+                var texte = _attente.ToString();
+                var fin = DerniereFin(texte);
+                if (fin < 0) return string.Empty;
+                _attente.Remove(0, fin);
+                return Rendre(texte[..fin]);
+            }
+
+            public string Terminer()
+            {
+                var reste = _attente.ToString();
+                _attente.Clear();
+                return reste.Length == 0 ? string.Empty : Rendre(reste);
+            }
+
+            private string Rendre(string morceau)
+            {
+                var sortie = new StringBuilder();
+                foreach (var phrase in Phrases(morceau))
+                {
+                    var corrigee = Corriger(phrase, contexte + "\n" + _deja);
+                    if (corrigee != phrase) Corrigees++;
+                    sortie.Append(corrigee);
+                    _deja.Append(corrigee);
+                }
+                return sortie.ToString();
+            }
+
+            /// <summary>Indice juste après la dernière fin de phrase complète (blanc qui suit compris), ou -1.</summary>
+            private static int DerniereFin(string texte)
+            {
+                for (var i = texte.Length - 1; i >= 0; i--)
+                {
+                    if (texte[i] == '\n') return i + 1;
+                    if (texte[i] is '.' or '!' or '?' or '…' && i + 1 < texte.Length && char.IsWhiteSpace(texte[i + 1])) return i + 1;
+                }
+                return -1;
+            }
+
+            /// <summary>Découpe en phrases (chaque phrase garde sa ponctuation ; les blancs vont avec la phrase suivante).</summary>
+            private static IEnumerable<string> Phrases(string texte)
+            {
+                var debut = 0;
+                for (var i = 0; i < texte.Length; i++)
+                {
+                    var finDePhrase = texte[i] == '\n'
+                        || (texte[i] is '.' or '!' or '?' or '…' && (i + 1 == texte.Length || char.IsWhiteSpace(texte[i + 1])));
+                    if (!finDePhrase) continue;
+                    yield return texte[debut..(i + 1)];
+                    debut = i + 1;
+                }
+                if (debut < texte.Length) yield return texte[debut..];
+            }
+        }
+    }
+}

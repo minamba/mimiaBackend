@@ -184,7 +184,10 @@ namespace SchoolWebApp.Api.Services
                         exercices.Contains(PromptsPedagogiques.ExerciceLangue.Dictee)
                             && PromptsPedagogiques.LangueDe(conversation.AgentSlug) is not null,
                         historique,
-                        messageEleve),
+                        messageEleve)
+                    // KO retest #77 lot 10 : « 700 est plus près de 500 que de 1000, non ? » — le verdict calculé
+                    // (voir ProcheDe.Fait). Seulement quand l'élève affirme une proximité entre trois nombres.
+                    + (conversation.AgentSlug == "agent-maths" ? ProcheDe.Fait(messageEleve) : null),
                 piecesHistorique,
                 pointage);
 
@@ -225,6 +228,20 @@ namespace SchoolWebApp.Api.Services
             // déclarée fausse pour un mot facultatif (« on dit « hablo un poco de español » ») — voir AutrePhraseJusteGarde.
             var phraseJuste = AutrePhraseJusteGarde.Depuis(messageEleve);
 
+            // KO retest #77 lot 10 : « plus proche de … » vérifié par le code (voir ProcheDe), en maths seulement. Contexte :
+            // le message de l'élève et le dernier message du prof (bornes « entre / avant-après », nombre placé).
+            var dernierDuProf = historique.LastOrDefault(m => m.Role == "assistant")?.Contenu ?? "";
+            var proche = conversation.AgentSlug == "agent-maths"
+                ? new ProcheDe.Filtre(messageEleve + "\n" + dernierDuProf)
+                : null;
+
+            // KO retest #72 lot 10 : « oui » au mot donné n'est jamais validé, garanti par le code (voir OuiSansReponseGarde).
+            // Seulement quand le fait nommé est parti dans les consignes de ce tour.
+            var garde = CalculAuTableau.MotDonneDuFait(messageEleve) is { } motDonne
+                ? new OuiSansReponseGarde(motDonne.Cite, motDonne.Mot, OuiSansReponseGarde.JeuDesContraires(
+                    historique.Where(m => m.Role == "assistant").TakeLast(3).Select(m => (string?)m.Contenu)))
+                : null;
+
             await foreach (var evenement in _client.Messages.CreateStreaming(parameters, cancellationToken: ct))
             {
                 if (evenement.TryPickStart(out var debut))
@@ -244,6 +261,8 @@ namespace SchoolWebApp.Api.Services
                 {
                     var redresse = droite.Passer(bloc.Text);
                     if (phraseJuste is not null) redresse = phraseJuste.Passer(redresse);
+                    if (proche is not null) redresse = proche.Passer(redresse);
+                    if (garde is not null) redresse = garde.Passer(redresse);
                     if (redresse.Length == 0) continue;
                     texte.Append(redresse);
                     yield return new FragmentReponse(redresse);
@@ -261,6 +280,18 @@ namespace SchoolWebApp.Api.Services
                 if (phraseJuste.Corrigees > 0)
                     _logger.LogInformation("Faute inventee sur une phrase juste remplacee par le code ({Nombre}) (conversation {ConversationId}).",
                         phraseJuste.Corrigees, conversation.Id);
+            }
+            if (proche is not null) finDuTableau = proche.Passer(finDuTableau) + proche.Terminer();
+            if (garde is not null) finDuTableau = garde.Passer(finDuTableau) + garde.Terminer();
+            if (proche is { Corrigees: > 0 })
+            {
+                _logger.LogInformation("Proximite corrigee par le code ({Nombre}) (conversation {ConversationId}).",
+                    proche.Corrigees, conversation.Id);
+            }
+            if (garde is not null && (garde.Remplacement is not null || garde.QuestionAjoutee))
+            {
+                _logger.LogInformation("Oui sans reponse : {Action} (conversation {ConversationId}).",
+                    garde.Remplacement is not null ? "reponse remplacee par le code" : "question du code ajoutee", conversation.Id);
             }
             if (finDuTableau.Length > 0)
             {

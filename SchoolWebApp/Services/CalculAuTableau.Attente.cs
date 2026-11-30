@@ -252,9 +252,34 @@ namespace SchoolWebApp.Api.Services
         /// aucun « ? » nulle part, aucune question indirecte (« dis-moi si… », « est-ce que… » sans « ? »), aucun choix
         /// (« oui ou non », « vrai ou faux », « par oui »), aucune proposition conditionnelle (« si tu es d'accord… »).
         /// </summary>
-        private static bool SansAucuneQuestion(string message) =>
-            !message.Contains('?') && !message.Contains('？')
-            && !QuestionSansPointDInterrogation().IsMatch(Normaliser(message));
+        private static bool SansAucuneQuestion(string message)
+        {
+            // KO retest #72 lot 10 (Adam, 30/11/2026) : « Oui, « froid »… ! [ARDOISE] grand → petit / chaud → froid /
+            // joyeux → ? [/ARDOISE] Un autre contraire : joyeux. » → « oui » → validé. Le « ? » d'une CASE À TROUVER au
+            // tableau (« joyeux → ? ») n'est pas une question à laquelle « oui » répond : il éteignait le fait.
+            var sansCases = Balises().Replace(message, b => CaseATrouver().Replace(b.Value, ""));
+            return !sansCases.Contains('?') && !sansCases.Contains('？')
+                && !QuestionSansPointDInterrogation().IsMatch(Normaliser(message));
+        }
+
+        /// <summary>Le « ? » d'une case à trouver au tableau, en fin de ligne après « → / -> / = / : » (« joyeux → ? »).</summary>
+        [GeneratedRegex(@"(?m)(?<=(?:→|->|=>|=|:)[ \t]*)[?？]+(?=[ \t]*\r?$)")]
+        private static partial Regex CaseATrouver();
+
+        /// <summary>
+        /// KO retest #72 lot 10 : le mot donné et le message de l'élève lus dans le fait nommé (« … NE RÉPOND À AUCUNE
+        /// QUESTION et ce n'est PAS une réponse pour « joyeux » … »), ou null. Sert au garde de la réponse
+        /// (<see cref="OuiSansReponseGarde"/>), branché là où part le prompt, sans toucher au builder.
+        /// </summary>
+        public static (string Cite, string Mot)? MotDonneDuFait(string? consignes)
+        {
+            if (string.IsNullOrEmpty(consignes)) return null;
+            var m = FaitDuMotDonne().Match(consignes);
+            return m.Success ? (m.Groups["cite"].Value, m.Groups["mot"].Value) : null;
+        }
+
+        [GeneratedRegex(@"\[« (?<cite>[^»\]]*) » NE RÉPOND À AUCUNE QUESTION et ce n'est PAS une réponse pour « (?<mot>[^»\]]+) »")]
+        private static partial Regex FaitDuMotDonne();
 
         [GeneratedRegex(@"(?<![a-z])(?:(?:dis|dites|demande|indique|ecris|explique|montre)\s+(?:moi\s+|nous\s+)?si|est ce qu|oui ou|ou non|ou pas|vrai ou faux|par oui|par non|si tu)(?![a-z])")]
         private static partial Regex QuestionSansPointDInterrogation();
