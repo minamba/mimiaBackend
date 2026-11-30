@@ -162,6 +162,13 @@ namespace SchoolWebApp.Tests
             Assert.Contains("TELLE QU'ELLE EST ÉCRITE ICI (lettres, accents, ñ compris)", rappel);
             Assert.Contains("ne la redemande pas", rappel);
             Assert.False(ReponseCourte.Concerne(MessageAdam, ProfReecrire));
+            // CORRIGER d'Omar : dite au micro, elle se juge au SON — aucune consigne « telle qu'écrite ».
+            var auMicro = ReponseCourte.RappelAvecQuestion(reponse!, venuDuMicro: true);
+            Assert.Contains("« Me llamo Adam. Hablo un poco español »", auMicro);
+            Assert.DoesNotContain("TELLE QU'ELLE EST ÉCRITE", auMicro);
+            Assert.DoesNotContain("TAPÉE", auMicro);
+            Assert.Contains("COMMENCE par « Oui »", auMicro);
+            Assert.Contains("Puis réponds au reste", auMicro);
         }
 
         [Theory]

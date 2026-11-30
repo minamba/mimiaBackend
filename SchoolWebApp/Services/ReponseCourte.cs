@@ -150,13 +150,18 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"(?<!\.)\.(?!\.|\d)|!|\?|¿|\n")]
         private static partial Regex PremiereFin();
 
-        /// <summary>Le rappel quand la réponse courte est suivie d'une question (<see cref="ReponseAvantQuestion"/>).</summary>
-        public static string RappelAvecQuestion(string reponse) =>
+        /// <summary>Le rappel quand la réponse courte est suivie d'une question (<see cref="ReponseAvantQuestion"/>).
+        /// « Juge-la telle qu'elle est écrite » : réponse TAPÉE seulement. Venue du micro (dit au micro ou verdict de voix
+        /// reçu), elle se juge au SON : un mot juste mal transcrit n'est jamais compté faux (Min's, CORRIGER d'Omar #100).</summary>
+        public static string RappelAvecQuestion(string reponse, bool venuDuMicro = false) =>
             "[UNE PHRASE COURTE, PUIS UNE QUESTION OU AUTRE CHOSE : « " + reponse + " ». SI cette phrase répond à la "
             + "question de TON DERNIER message, donne D'ABORD ton verdict, jugé à neuf sur elle (pas sur un tour précédent) : "
             + "si elle est juste, COMMENCE par « Oui » — jamais « pas tout à fait », « presque » ou « non » devant une "
-            + "réponse juste. Juge-la TELLE QU'ELLE EST ÉCRITE ICI (lettres, accents, ñ compris) : si elle est juste, ne la "
-            + "redemande pas. Si ce n'est pas une réponse (salut, il n'a pas compris, il demande de l'aide), ne juge rien. "
+            + "réponse juste. "
+            + (venuDuMicro ? string.Empty
+                : "Elle est TAPÉE : juge-la TELLE QU'ELLE EST ÉCRITE ICI (lettres, accents, ñ compris) ; si elle est juste, "
+                  + "ne la redemande pas. ")
+            + "Si ce n'est pas une réponse (salut, il n'a pas compris, il demande de l'aide), ne juge rien. "
             + "Puis réponds au reste.]";
 
         /// <summary>Le professeur commence par « Pas tout à fait » puis dit « tu as raison » : à relever dans les logs.</summary>

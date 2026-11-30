@@ -4515,7 +4515,7 @@ namespace SchoolWebApp.Api.Builders.impl
                     && ReponseCourte.ReponseAvantQuestion(contenu, dernierDuProfesseur) is { } reponseAvantQuestion)
                     declencheur += "\n\n" + (fautesTapees
                         ? LangueEtrangereAuTour.PasDeOuiSurUneFaute
-                        : ReponseCourte.RappelAvecQuestion(reponseAvantQuestion) + suffixeLangue);
+                        : ReponseCourte.RappelAvecQuestion(reponseAvantQuestion, venuDuMicro) + suffixeLangue);
             }
 
             // TAPER LE Ñ (signalement #100) — voir ClavierEspagnol : professeurs d'espagnol seulement, sur ces tours-là.
