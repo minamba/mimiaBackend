@@ -1,4 +1,4 @@
-using SchoolWebApp.Api.Services;
+﻿using SchoolWebApp.Api.Services;
 using SchoolWebApp.Api.Services.Voix;
 
 namespace SchoolWebApp.Tests
@@ -65,8 +65,10 @@ namespace SchoolWebApp.Tests
         {
             var fait = LangueEtrangereAuTour.Fait(Agent, "CINQUIEME",
                 "Mañana estudio espanol porque el examen esta cerca.", null, null, true) ?? "";
-            Assert.Contains("« esta » pour « está »", fait);
-            Assert.Contains("« espanol » pour « español »", fait);
+            // #95 KO lot 9 : les mots transcrits sont nommés SANS leur forme juste (le professeur la recopiait).
+            Assert.Contains("« espanol », « esta » sans ses accents", fait);
+            Assert.DoesNotContain("está", fait);
+            Assert.DoesNotContain("español", fait);
         }
 
         [Fact]

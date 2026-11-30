@@ -4870,7 +4870,13 @@ namespace SchoolWebApp.Api.Builders.impl
             {
                 var faitLangue = LangueEtrangereAuTour.Fait(contexte.Conversation.AgentSlug, contexte.Eleve.NiveauCode,
                     accueil ? null : contenu,
-                    historique.LastOrDefault(m => m.Role == "assistant" && !string.IsNullOrWhiteSpace(m.Contenu))?.Contenu,
+                    // #95 KO lot 9 : à l'accueil, le dernier TABLEAU de la séance d'avant (3 derniers messages du
+                    // professeur), pas son mot de clôture : il porte les mots ✗ qui restaient à corriger.
+                    (accueil
+                        ? historique.Where(m => m.Role == "assistant" && !string.IsNullOrWhiteSpace(m.Contenu)).TakeLast(3)
+                            .LastOrDefault(m => LangueEtrangereAuTour.DernierTableau(m.Contenu) is not null)?.Contenu
+                        : null)
+                    ?? historique.LastOrDefault(m => m.Role == "assistant" && !string.IsNullOrWhiteSpace(m.Contenu))?.Contenu,
                     historique.Where(m => m.Role == "user").TakeLast(12).Select(m => m.Contenu),
                     venuDuMicro, accueil);
                 if (faitLangue is not null) declencheur += "\n\n" + faitLangue;

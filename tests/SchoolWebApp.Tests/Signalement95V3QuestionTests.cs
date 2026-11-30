@@ -1,4 +1,4 @@
-using SchoolWebApp.Api.Services;
+﻿using SchoolWebApp.Api.Services;
 using Xunit;
 
 namespace SchoolWebApp.Tests
@@ -35,7 +35,7 @@ namespace SchoolWebApp.Tests
         public void Question_de_vocabulaire_inchangee(string message)
         {
             var f = Fait(message);
-            Assert.Contains("C'est une question : commence par « presque » et corrige l'article", f);
+            Assert.Contains("C'est une question : commence par « presque », dis que l'article ne va pas et fais-le chercher", f);
             Assert.DoesNotContain("EXACTEMENT ces lignes", f);
             Assert.DoesNotContain("el coche", f);
         }

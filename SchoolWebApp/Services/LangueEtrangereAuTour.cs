@@ -343,6 +343,32 @@ namespace SchoolWebApp.Api.Services
             return ardoises.Count > 0 ? ardoises[^1].Groups["c"].Value : null;
         }
 
+        [GeneratedRegex(@"✗\s*«\s*(?<t>[^»]+?)\s*»")]
+        private static partial Regex LigneCroix();
+
+        /// <summary>
+        /// #95 KO lot 9 : les mots marqués ✗ au dernier tableau que l'élève n'a PAS encore réécrits justes dans
+        /// <paramref name="message"/> (tous si message est null : accueil), tels qu'IL les a écrits. Le professeur
+        /// redonnait « francés » (mot oublié dans sa réponse) et « ¿Dónde estáis? » (accueil) au lieu de les faire chercher.
+        /// </summary>
+        public static IReadOnlyList<string> MotsEncoreACorriger(string? dernierDuProfesseur, string? message)
+        {
+            var reste = new List<string>();
+            if (DernierTableau(dernierDuProfesseur) is not { } tableau) return reste;
+            var dit = string.IsNullOrWhiteSpace(message) ? string.Empty : Dit(message);
+            foreach (Match m in LigneCroix().Matches(tableau))
+            {
+                var tape = m.Groups["t"].Value.Trim();
+                if (tape.Length == 0 || reste.Contains(tape)) continue;
+                // Corrigé = la forme juste connue du code est dans sa réponse et la forme fausse n'y est plus.
+                var justes = FautesEspagnol(tape).Select(f => f.Juste).ToList();
+                bool Contient(string s) => s.Length > 0 && Regex.IsMatch(dit, $@"(?<!\p{{L}}){Regex.Escape(s.TrimStart('¿').TrimEnd('?').Trim())}(?!\p{{L}})", RegexOptions.IgnoreCase);
+                var corrige = justes.Count > 0 && justes.All(j => Contient(j)) && !Contient(tape);
+                if (!corrige) reste.Add(tape);
+            }
+            return reste;
+        }
+
         /// <summary>Le dernier tableau du professeur (ou le message de l'élève) contient un exercice à trous.</summary>
         public static bool TrousEnCours(string? message, string? dernierDuProfesseur)
         {
@@ -443,14 +469,18 @@ namespace SchoolWebApp.Api.Services
                     if (QuestionDeVocabulaire(message!, fautes))
                     {
                         // Une QUESTION de vocabulaire (« c'est bien la coche ? ») : il demande, on lui répond.
-                        sb.Append(". C'est une question : commence par « presque » et corrige l'article. Ne valide pas une "
-                            + "forme fausse. C'est un message écrit : ne parle pas de sa prononciation.]");
+                        // #95 KO lot 9 (🟡) : « on dit "el coche" » donnait l'article sans le laisser chercher.
+                        sb.Append(". C'est une question : commence par « presque », dis que l'article ne va pas et fais-le "
+                            + "chercher (la terminaison ne dit pas toujours le genre) ; n'écris pas l'article juste avant "
+                            + "qu'il l'ait proposé. Ne valide pas une forme fausse. C'est un message écrit : ne parle pas "
+                            + "de sa prononciation.]");
                     }
                     else
                     {
                         sb.Append(". Ne valide PAS ce qu'il a écrit tant qu'elles y sont, même si le sens est bon. Dis ce qui "
                             + "est juste, puis NOMME chaque mot fautif sans jamais écrire sa forme juste : ni dans ton texte, "
-                            + "ni à l'ardoise, ni dans la voix, ni glissée dans ta question. Ton bloc "
+                            + "ni à l'ardoise, ni dans la voix, ni glissée dans ta question, même si ce mot a déjà été "
+                            + "corrigé plus tôt (dis seulement que c'est le même mot que tout à l'heure). Ton bloc "
                             + "[ARDOISE] de ce message contient EXACTEMENT ces lignes (aucune phrase corrigée, aucune "
                             + "phrase qu'il n'a pas encore écrite) :\n---\n");
                         sb.Append(TableauDesFautes(message, fautes));
@@ -473,9 +503,12 @@ namespace SchoolWebApp.Api.Services
                 if (perdus.Count > 0)
                 {
                     sb.Append("[DIT AU MICRO, PAS TAPÉ — la transcription a écrit ");
-                    sb.Append(string.Join(", ", perdus.Select(f => $"« {f.Tape} » pour « {f.Juste} »")));
-                    sb.Append(" : ce n'est PAS une faute de l'élève. Ne relève aucun accent, ñ ni ¿, ne lui demande pas de "
-                        + "réécrire ces mots : juge le SON.]");
+                    // #95 KO lot 9 : « pour « está » » donnait la forme juste au professeur, qui la recopiait
+                    // (« Es la misma palabra que antes, "está" », puis « réécris "Mi madre está cansada" avec l'accent »).
+                    sb.Append(string.Join(", ", perdus.Select(f => $"« {f.Tape} »")));
+                    sb.Append(" sans ses accents, son ñ ou son ¿ : ce n'est PAS une faute de l'élève. N'en parle pas, ne "
+                        + "réécris pas ces mots avec leurs accents, ne lui demande pas de les réécrire (ni maintenant ni "
+                        + "plus tard) : juge le SON.]");
                 }
             }
 
@@ -540,7 +573,14 @@ namespace SchoolWebApp.Api.Services
                     + "lui-même (forme juste + règle en une ligne). Chaque mot ✗ qu'il n'a pas encore réécrit juste reste au "
                     + "tableau tel qu'il l'a écrit, avec sa ligne ✗ et sans sa forme juste ; ne réécris pas sa phrase "
                     + "entière corrigée. S'il se trompe encore, donne un indice de plus (la règle, un autre mot qui suit la "
-                    + "même règle), jamais la forme juste à recopier.]");
+                    + "même règle), jamais la forme juste à recopier.");
+                // #95 KO lot 9 : « Hablo un poco español. » (sans « y frances ») → « complète avec "francés" ».
+                var reste = MotsEncoreACorriger(dernierDuProfesseur, message);
+                if (reste.Count > 0)
+                    sb.Append($" Encore à corriger par lui : {string.Join(", ", reste.Select(t => $"« {t} »"))}. S'il ne les a "
+                        + "pas réécrits (oubliés ou laissés de côté), redemande-les en les citant EXACTEMENT comme ci-dessus, "
+                        + "jamais avec la lettre ou l'accent qui manque, ni dans « complète avec … ».");
+                sb.Append(']');
             }
 
             // 5 bis. #104 KO lot 8 : après une bonne réponse, la forme juste s'écrivait SEULE au tableau (« Mi madre está
@@ -563,7 +603,14 @@ namespace SchoolWebApp.Api.Services
                 if (sb.Length > 0) sb.Append("\n\n");
                 sb.Append("[REPRISE DE SÉANCE : ne cite jamais (au tableau, dans ton texte, dans la voix) une phrase ou une "
                     + "forme qu'il devait encore trouver ou corriger, même si le compte rendu de la dernière séance la "
-                    + "contient : redonne la consigne en français (« tu te souviens comment on dit ton âge ? »).]");
+                    + "contient : redonne la consigne en français (« tu te souviens comment on dit ton âge ? »).");
+                // #95 KO lot 9 : « On repart sur "¿Dónde estáis?" ? Tu veux bien me réécrire ce mot corrigé ? ».
+                var reste = MotsEncoreACorriger(dernierDuProfesseur, null);
+                if (reste.Count > 0)
+                    sb.Append($" Il lui restait à corriger : {string.Join(", ", reste.Select(t => $"« {t} »"))}. Pour y revenir, "
+                        + "cite-les EXACTEMENT comme ci-dessus (tels qu'il les a écrits) et demande-lui ce qui manque ; "
+                        + "jamais leur forme corrigée, ni dans ta question.");
+                sb.Append(']');
             }
 
             return sb.Length > 0 ? sb.ToString() : null;
