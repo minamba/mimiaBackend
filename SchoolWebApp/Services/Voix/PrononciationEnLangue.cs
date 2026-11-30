@@ -87,12 +87,19 @@ namespace SchoolWebApp.Api.Services.Voix
         /// espagnol 2, D7 (banc du 30/11, 3e) : « Repite después de mí: [ES]Mi hermano tiene quince años.[/ES] » n'était pas lu.</summary>
         private const string Liaison =
             @"(?:\s*-?\s*(?:le|la|les|lo|bien|apr[èe]s\s+moi|conmigo|despu[ée]s\s+de\s+m[ií]|after\s+me|ce\s+mot|cette\s+phrase|le\s+mot|la\s+phrase|encore|une\s+fois|maintenant"
-            + @"|en\s+m['’]\s*[ée]coutant|en\s+[ée]coutant"
-            // #114 KO lot 14 (3e) : la même chose en espagnol (« [ES]Repite esta palabra:[/ES] [ES]perro[/ES] »).
-            + @"|esta\s+palabra|la\s+palabra|esta\s+frase|otra\s+vez|despacio|t[uú]|en\s+voz\s+alta))*[\s:!.,]*";
+            + @"|en\s+m['’]\s*[ée]coutant|en\s+[ée]coutant))*[\s:!.,]*";
+
+        /// <summary>
+        /// #114 KO lot 14 (3e) : les liaisons espagnoles (« [ES]Repite esta palabra:[/ES] [ES]perro[/ES] », « [ES]Repítela tú.[/ES]
+        /// [ES]perro[/ES] »), mêlées librement à <see cref="Liaison"/>. Constante à part pour ne pas toucher aux lignes de
+        /// <see cref="Liaison"/> que modifie aussi l'audit espagnol 2 (D7) : les deux branches se fusionnent sans conflit.
+        /// Chaque tour de boucle consomme un mot espagnol (jamais de tour vide).
+        /// </summary>
+        private const string LiaisonAvecEspagnol =
+            Liaison + @"(?:\s*-?\s*(?:esta\s+palabra|la\s+palabra|esta\s+frase|otra\s+vez|despacio|t[uú]|en\s+voz\s+alta)" + Liaison + ")*";
 
         /// <summary>« Répète : [ES]el coche[/ES] » : la balise de l'espagnol JUSTE APRÈS l'ordre (« Repite:[/ES] [ES]perro[/ES] » aussi).</summary>
-        [GeneratedRegex(@"\b" + Ordre + Liaison + @"(?:\[/ES\][\s:]*)?\[ES\](?<texte>.*?)\[/ES\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+        [GeneratedRegex(@"\b" + Ordre + LiaisonAvecEspagnol + @"(?:\[/ES\][\s:]*)?\[ES\](?<texte>.*?)\[/ES\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
         private static partial Regex OrdrePuisBalise();
 
         /// <summary>

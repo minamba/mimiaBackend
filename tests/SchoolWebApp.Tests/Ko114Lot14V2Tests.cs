@@ -31,6 +31,8 @@ namespace SchoolWebApp.Tests
         [InlineData("[ES]¡Muy bien![/ES] [ES]Ahora repítelo tú.[/ES] [ES]carro[/ES]", "carro")]
         [InlineData("[ES]¡Perfecto![/ES] [ES]Ahora repite tú.[/ES]\n[ES]la jirafa[/ES]", "la jirafa")]
         [InlineData("[ES]Vamos.[/ES] [ES]Pronuncia tú:[/ES] [ES]jirafa[/ES]", "jirafa")]
+        [InlineData("[ES]Muy bien, Adam.[/ES]\n\n[ES]Repite tú, despacio.[/ES]\n\n[ES]perro[/ES]", "perro")]   // 🟡 6 d'Ismail (virgule après tú)
+        [InlineData("[ES]Repite, tú, otra vez, despacio:[/ES] [ES]carro[/ES]", "carro")]
         [InlineData("[ES]Casi.[/ES] [ES]perro[/ES] [ES]Repítela otra vez, marcando bien la erre.[/ES]", "perro")]
         [InlineData("[ES]perro[/ES] [ES]Repítela, como si vibrara la lengua.[/ES]", "perro")]
         [InlineData("[ES]el perro[/ES] [ES]Repítelo, fijándote en la erre.[/ES]", "el perro")]
@@ -40,7 +42,6 @@ namespace SchoolWebApp.Tests
 
         // Régression de 793f785 : la balise qui précède l'ordre était prise comme mot à dire (compliment, consigne, phrase).
         [Theory]
-        [InlineData("[ES]Muy bien, Adam.[/ES]\n\n[ES]Repite tú, despacio.[/ES]\n\n[ES]perro[/ES]")]
         [InlineData("[ES]¡Muy bien, Adam![/ES]\n[ES]Ahora repítelo tú.[/ES]")]
         [InlineData("[ES]No es «soy», es «estoy».[/ES]\n[ES]Repítelo.[/ES]")]
         [InlineData("[ES]Hoy vamos a trabajar los animales.[/ES]\n[ES]Repite conmigo.[/ES]")]
