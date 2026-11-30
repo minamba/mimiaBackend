@@ -156,14 +156,19 @@ namespace SchoolWebApp.Api.Services
         public static (long N, long A, long B)? AffirmationDeLEleve(string? message, string contexte = "")
         {
             if (string.IsNullOrWhiteSpace(message)) return null;
+            // CORRIGER d'Ismail (lot 13 v2, point 2) : l'élève qui CONTESTE ou RAPPORTE (« tu as dit que… », « pourquoi tu
+            // dis que… », « c'est faux », « tu t'es trompée ») n'affirme rien : null (ni fait ni garde).
+            if (Rapporte().IsMatch(Normaliser(message))) return null;
             var m = AffirmationComplete().Match(message);
             if (m.Success)
             {
+                if (Conteste(message, m) || Inexact(message, m.Groups["n"], m.Groups["a"], m.Groups["b"])) return null;
                 long n = Valeur(m.Groups["n"].Value), a = Valeur(m.Groups["a"].Value), b = Valeur(m.Groups["b"].Value);
                 return n > Math.Min(a, b) && n < Math.Max(a, b) ? (n, a, b) : null;
             }
             foreach (Match s in AffirmationSimple().Matches(message))
             {
+                if (Conteste(message, s) || Inexact(message, s.Groups["n"], s.Groups["a"])) return null;
                 long n = Valeur(s.Groups["n"].Value), a = Valeur(s.Groups["a"].Value);
                 foreach (var source in new[] { message, contexte })
                 {
@@ -175,6 +180,29 @@ namespace SchoolWebApp.Api.Services
             }
             return null;
         }
+
+        // CORRIGER d'Ismail (lot 13 v2, point 2) : négation AVANT l'affirmation, dans la même proposition (« Ce n'est pas
+        // vrai que 700… », « Je crois pas que 700… »). « Non, 700 est… » et « …, non ? » restent des affirmations.
+        private static bool Conteste(string message, Match m)
+        {
+            var avant = message[..m.Index];
+            var coupure = avant.LastIndexOfAny(['.', '!', '?', '\n', ',', ';', ':', '—', '–', '(']);
+            return Nie().IsMatch(Normaliser(avant[(coupure + 1)..]));
+        }
+
+        // CORRIGER d'Ismail (lot 13 v2, point 1) : un nombre de l'affirmation qui fait partie d'un décimal (« 2,5 »,
+        // « 7.5 », sans espace : « 700, plus près » reste lu) ou qui porte un signe (« -6 », « −6 », « moins 6 ») : on ne
+        // lit rien plutôt que de compter sur un nombre tronqué.
+        private static bool Inexact(string message, params Group[] nombres) => nombres.Any(g =>
+        {
+            int i = g.Index, j = g.Index + g.Length;
+            return (i >= 2 && message[i - 1] is ',' or '.' && char.IsDigit(message[i - 2]))
+                || (j + 1 < message.Length && message[j] is ',' or '.' && char.IsDigit(message[j + 1]))
+                || SigneAvant().IsMatch(message[..i]);
+        });
+
+        [GeneratedRegex(@"(?:[-−]\s?|(?<!\p{L})moins\s+)$", RegexOptions.IgnoreCase)]
+        private static partial Regex SigneAvant();
 
         /// <summary>
         /// GARANTIE DU CODE — KO retest #77 lot 13 (Adam, 30/11/2026, CE1, Nora). L'élève affirme le FAUX : « Mais 700 est
