@@ -29,6 +29,10 @@ namespace SchoolWebApp.Tests
         [InlineData("Escucha: [ES]carro[/ES]\n\n¡Ahora tú!", "carro")]
         [InlineData("Voici le mot : [ES]perro[/ES]\n\nÀ toi, répète-le !", "perro")]
         [InlineData("Voici le mot : [ES]perro[/ES]. À toi, prononce-le bien !", "perro")]
+        // Réponses EXACTES de Lucía au banc vrai modèle (claude-sonnet-5, 30/11) : les consignes suivantes restent jugées.
+        [InlineData("Pas tout à fait, Adam, on réessaie tranquillement.\n\n[ARDOISE]\ncarro\n[/ARDOISE]\n\nÉcoute encore une fois, le rr vibre bien : [ES]carro[/ES]\n\nAllez, à toi, essaie encore une fois !", "carro")]
+        [InlineData("Parfait, ce r roulé est tout à fait réussi !\n\nOn continue avec un autre mot, un peu plus long cette fois.\n\n[ARDOISE]\ncarro\n[/ARDOISE]\n\nÉcoute : [ES]carro[/ES]\n\nÀ toi de le répéter !", "carro")]
+        [InlineData("Bien joué !\n\n[ARDOISE]\ncarro\n[/ARDOISE]\n\nÉcoute : [ES]carro[/ES]\n\nÀ toi de répéter !", "carro")]
         public void A_toi_apres_le_mot(string parole, string attendu) =>
             Assert.Equal(attendu, PrononciationEnLangue.CibleADire(parole, "es"));
 

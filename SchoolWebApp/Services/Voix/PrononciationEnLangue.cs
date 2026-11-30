@@ -107,7 +107,7 @@ namespace SchoolWebApp.Api.Services.Voix
         /// "carro" ! », « À toi, c'est ton dernier essai ! »). Ne vaut demande que si le professeur vient de faire ÉCOUTER le mot
         /// ou si la suite est un ordre de redire (voir <see cref="EcouteAvant"/>, <see cref="SuiteDeRedire"/>).
         /// </summary>
-        [GeneratedRegex(@"\[ES\](?<texte>[^\[]*?)\[/ES\][\s.,:!]*(?:[àa]\s+toi|[àa]\s+ton\s+tour|¡?\s*te\s+toca|¡?\s*ahora\s+t[uú])(?:\s*[,:]\s*(?<suite>[^?\n.!¿]{1,60}))?\s*[!.]*\s*$",
+        [GeneratedRegex(@"\[ES\](?<texte>[^\[]*?)\[/ES\][\s.,:!]*(?:(?:allez|alors|vas-y|bon|et\s+maintenant|maintenant|venga|vamos)\s*[,!]?\s*)?(?:[àa]\s+toi|[àa]\s+ton\s+tour|¡?\s*te\s+toca|¡?\s*ahora\s+t[uú])(?:\s*[,:]\s*(?<suite>[^?\n.!¿]{1,60}))?\s*[!.]*\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
         private static partial Regex BalisePuisATon();
 
