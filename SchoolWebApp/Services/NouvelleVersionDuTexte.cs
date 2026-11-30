@@ -101,7 +101,12 @@ namespace SchoolWebApp.Api.Services
         private static partial Regex RefusDeCorrection();
 
         // La dictée, la copie et l'écoute ont leur propre correction (tableau numéroté, CopieAuTableau, DetecteurExercicesLangue).
-        [GeneratedRegex(@"dict[ée]e|\bcopie|[ée]coute", RegexOptions.IgnoreCase)]
+        // #89 v2 (Ismail) : seulement quand c'est l'OBJET de la correction, dans la même phrase — « corrige ma dictée »,
+        // « les fautes de ma copie », « ma dictée, tu peux la corriger », « une copie à corriger ». Pas une phrase de
+        // clôture : « On laisse la dictée. Je l'écris et tu m'aides à corriger. » reste une demande.
+        [GeneratedRegex(@"(?:\bcorrig\w*|\bcorrection|\bfautes)[^.!?;\n]{0,25}?(?:dict[ée]e|\bcopie|[ée]coute)"
+            + @"|(?:dict[ée]e|\bcopie|[ée]coute)\w*(?:[^.!?;\n]{0,25}?\b(?:la|le|les|l['’])\s*|\s+à\s+)corrig",
+            RegexOptions.IgnoreCase)]
         private static partial Regex AutreCorrection();
 
         private static bool DemandeLaCorrection(string? message)

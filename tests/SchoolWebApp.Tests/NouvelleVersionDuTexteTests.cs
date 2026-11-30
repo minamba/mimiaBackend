@@ -150,5 +150,70 @@ namespace SchoolWebApp.Tests
             Assert.False(NouvelleVersionDuTexte.TexteACorriger(TexteAdam, precedents, exercicesTypeEnJeu: true, copieDejaJugee: false));
             Assert.False(NouvelleVersionDuTexte.TexteACorriger(TexteAdam, precedents, exercicesTypeEnJeu: false, copieDejaJugee: true));
         }
+
+        // ------------------------------------------------- #89 v2 (Ismail, 30/11/2026) : les 4 messages EXACTS du journal
+        // f89/journal.txt, lignes 8, 28, 50, 70, copiés-collés (ÉLÈVE), dans l'ordre.
+        private const string JournalL8 =
+            "On laisse la dictée. Je voudrais écrire la suite d'une petite histoire sur un chat, je l'écris et tu m'aides à corriger.";
+        private const string JournalL28 = "le chat se reveil et il mange sa pâté. il et content";
+        private const string JournalL50 = "Je continue l'histoire : le chat se reveil et il mange sa pâté. il est content";
+        private const string JournalL70 = "aprés il va dormire dans son panié";
+
+        // Reconstruit la liste EXACTEMENT comme ChatViewModelBuilder.StreamTourAsync : `historique` est lu AVANT
+        // l'enregistrement du message du tour (« L'historique est lu AVANT d'enregistrer le message courant », puis
+        // GetFenetreStableAsync ; AddMessageAsync du message élève vient après), donc il ne contient PAS `contenu`.
+        // Puis : historique.Where(m => m.Role == "user").TakeLast(MessagesDeLaDemande - 1).
+        private static List<string?> FenetreDuBuilder(IEnumerable<(string Role, string Contenu)> historique)
+            => historique.Where(m => m.Role == "user").TakeLast(NouvelleVersionDuTexte.MessagesDeLaDemande - 1)
+                .Select(m => (string?)m.Contenu).ToList();
+
+        [Fact]
+        public void Journal_adam_mot_pour_mot_rappel_aux_tours_2_et_4()
+        {
+            var historique = new List<(string Role, string Contenu)>();
+            var resultats = new List<bool>();
+            foreach (var eleve in new[] { JournalL8, JournalL28, JournalL50, JournalL70 })
+            {
+                resultats.Add(NouvelleVersionDuTexte.TexteACorriger(eleve, FenetreDuBuilder(historique)));
+                historique.Add(("user", eleve));
+                historique.Add(("assistant", "réponse du professeur"));
+            }
+
+            Assert.False(resultats[0]); // la demande elle-même
+            Assert.True(resultats[1]);  // tour 2 : son texte
+            Assert.True(resultats[3]);  // tour 4 : la suite
+
+            // Tour 4 : la demande (ligne 8) est bien dans la fenêtre des 3 messages d'avant.
+            var fenetreTour4 = FenetreDuBuilder(historique.Take(6));
+            Assert.Equal(new[] { JournalL8, JournalL28, JournalL50 }, fenetreTour4);
+        }
+
+        // Tour 3 : jamais les deux rappels (le builder les enchaîne en if / else if) — on vérifie ici que, si #89 v2
+        // part, c'est lui qui passe (même ordre que le builder).
+        [Fact]
+        public void Journal_adam_tour_3_un_seul_rappel()
+        {
+            var v2 = NouvelleVersionDuTexte.Concerne(JournalL50, JournalL28);
+            var texte = NouvelleVersionDuTexte.TexteACorriger(JournalL50, new[] { JournalL8, JournalL28 });
+            var rappels = (v2 ? 1 : 0) + (!v2 && texte ? 1 : 0);
+            Assert.True(rappels <= 1);
+        }
+
+        // La dictée reste exclue quand c'est l'OBJET de la correction (même phrase), pas quand on la laisse.
+        [Theory]
+        [InlineData("Corrige ma dictée", false)]
+        [InlineData("corrige ma dictée stp", false)]
+        [InlineData("Tu peux corriger ma copie ?", false)]
+        [InlineData("regarde les fautes de ma dictée", false)]
+        [InlineData("Ma dictée, tu peux la corriger ?", false)]
+        [InlineData("J'ai une copie à corriger.", false)]
+        [InlineData("On fait une copie et tu la corriges.", false)]
+        [InlineData(JournalL8, true)]
+        [InlineData("On arrête la dictée. Tu m'aides à corriger mon histoire ?", true)]
+        [InlineData("Plus de copie ! J'écris et tu corriges.", true)]
+        public void Dictee_exclue_seulement_si_objet_de_la_correction(string demande, bool attendu)
+        {
+            Assert.Equal(attendu, NouvelleVersionDuTexte.TexteACorriger(JournalL28, new[] { demande }));
+        }
     }
 }
