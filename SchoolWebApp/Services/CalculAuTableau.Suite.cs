@@ -149,7 +149,14 @@ namespace SchoolWebApp.Api.Services
         /// 22/11/2026, conv. de test 941 : la question était perdue au 3e essai, ni verdict ni réponse protégée).
         /// </summary>
         [GeneratedRegex(@"(?<!\p{L})(?:(?<!(?:fait|font|donne|donnent|c['’]est|ça\s+sera|ce\s+sera)\s+)combien|combien\s+d(?:e|['’])|dizaines?|centaines?|unit[ée]s?|pairs?|impairs?|multiples?|plus\s+(?:grand|petit)|lettres?|jours?|mois|heures?|minutes?|ans)(?!\p{L})"
-            + @"|\d\s*[+\-−–×x*:÷=]\s*\d", RegexOptions.IgnoreCase)]
+            + @"|\d\s*[+\-−–×x*:÷=]\s*\d"
+            // KO retest #77 (Adam, 30/11/2026) : « 700, il est avant ou après 500 ? », « Est-ce que 700 vient après 500 ? »
+            // demandent de COMPARER deux nombres (droite graduée), pas le nombre qui suit 500 : l'élève « Après. Mets la
+            // flèche du 700… » était jugé FAUX (attendu 501). Un choix « avant ou après » ou un nombre sujet de « vient /
+            // est / se trouve » devant « avant / après N » n'est pas une question de suite.
+            + @"|(?<!\p{L})(?:avant\s+ou\s+apr[eè]s|apr[eè]s\s+ou\s+avant)(?!\p{L})"
+            + @"|(?<![\d,])\d{1,4}\s*,?\s+(?:(?:il|elle)\s+)?(?:vient|est|se\s+trouve|arrive|se\s+place|va)(?:-t)?(?:-(?:il|elle))?\s+(?:(?:bien|plutôt|plutot|donc)\s+)?(?:avant|après|apres)(?!\p{L})",
+            RegexOptions.IgnoreCase)]
         private static partial Regex PasUneSuite();
 
         /// <summary>

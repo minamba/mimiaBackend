@@ -159,9 +159,24 @@ namespace SchoolWebApp.Api.Services
             // d'évaluation du corpus réel (« … tu es prête à y aller maintenant ? » suivi de [DEBUT_EVALUATION], mesure v3 du
             // 25/11). Défaut connu, déclaré : un mot de contexte (« ton contrôle de vendredi ») éteint aussi le fait.
             if (ExerciceAvecSesRegles().IsMatch(Normaliser(Balises().Replace(dernier, " ")))) return null;
-            if (DerniereQuestionDAttente(dernier) is not { } question) return null;
 
             var cite = Regex.Replace(Pictogrammes().Replace(dit, " ").Replace("«", "").Replace("»", ""), @"\s+", " ").Trim();
+
+            // KO retest #72 (Adam, 30/11/2026) : « D'accord, on fait ça. Je te donne un mot, et tu me dis son contraire.
+            // Grand. » → « oui » → « Oui, « petit » est le contraire de « grand » ! ». Le message ne pose AUCUNE question
+            // (ni « ? », ni au tableau, ni question indirecte « dis-moi si… », ni choix « oui ou non / vrai ou faux ») :
+            // un « oui » seul n'y répond à rien.
+            if (SansAucuneQuestion(dernier))
+            {
+                return $"[« {cite} » NE RÉPOND À AUCUNE QUESTION : ton dernier message n'en posait pas. Ce n'est la réponse à "
+                    + "rien, donc ne valide rien, ne dis ni « oui, … ! » ni « bravo », ne donne aucune réponse à sa place et ne "
+                    + "fais pas comme s'il avait trouvé quelque chose. Si tu attendais une réponse (un mot, un calcul…), "
+                    + "redemande-la clairement (« Quel est le contraire de … ? ») et attends ; si c'était une explication (ou "
+                    + "une histoire, une lecture), continue-la.]";
+            }
+
+            if (DerniereQuestionDAttente(dernier) is not { } question) return null;
+
             return $"[« {cite} » RÉPOND SEULEMENT À TA QUESTION « {question} » : ce n'est la réponse à rien, donc ne valide rien, "
                 + "ne dis ni « oui, … ! » ni « bravo », ne donne aucune réponse à sa place et ne fais pas comme s'il avait "
                 + "trouvé quelque chose. Fais ce que tu as annoncé : si c'est un exercice, pose-le en entier (dis-lui clairement "
@@ -217,6 +232,18 @@ namespace SchoolWebApp.Api.Services
                 ? question
                 : null;
         }
+
+        /// <summary>
+        /// KO retest #72 : le message (texte dit ET tableau) ne pose aucune question à laquelle « oui » pourrait répondre :
+        /// aucun « ? » nulle part, aucune question indirecte (« dis-moi si… », « est-ce que… » sans « ? »), aucun choix
+        /// (« oui ou non », « vrai ou faux », « par oui »), aucune proposition conditionnelle (« si tu es d'accord… »).
+        /// </summary>
+        private static bool SansAucuneQuestion(string message) =>
+            !message.Contains('?') && !message.Contains('？')
+            && !QuestionSansPointDInterrogation().IsMatch(Normaliser(message));
+
+        [GeneratedRegex(@"(?<![a-z])(?:(?:dis|dites|demande|indique|ecris|explique|montre)\s+(?:moi\s+|nous\s+)?si|est ce qu|oui ou|ou non|ou pas|vrai ou faux|par oui|par non|si tu)(?![a-z])")]
+        private static partial Regex QuestionSansPointDInterrogation();
 
         /// <summary>Une question fermée en « est-ce que / est-ce qu' » (normalisée : « est ce qu… »).</summary>
         private static bool EstCeQue(string phrase) => Normaliser(phrase).StartsWith("est ce qu", StringComparison.Ordinal);
