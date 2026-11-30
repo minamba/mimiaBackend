@@ -417,10 +417,10 @@ namespace SchoolWebApp.Api.Services
             // correction (EnCorrection) laissait fuir les formulations naturelles : « Compte les syllabes … pour sábado et
             // película », « Mi madre está cansada, c'est bien parti ». Exemptés : écoute annoncée, [DICTEE], et les mots
             // courants hors correction (« ¿Cómo está tu hermano? »).
+            // #95 v3 (🔴 d'Omar) : l'écoute n'exempte QUE les branches de la règle inversée ci-dessous. D10 (_toujours),
+            // EnCorrection et SA phrase restent appliqués : « Escucha: se escribe « película » », « Répète après moi : [ES]
+            // <sa phrase corrigée> » ou « Escucha: yo me ducho » donneraient la réponse.
             var ecoute = PassageAEcouter(phrase);
-            // #95 v2 (🟠 1b/1c d'Omar) : un passage à écouter ou une cible à répéter DANS une balise de voix est lu tel quel
-            // par la synthèse : jamais réécrit, même s'il reprend sa phrase (modèle de répétition imposé par D7).
-            if (ecoute && BaliseEcoute().IsMatch(phrase)) return phrase;
             var presents = _gardes.Where(g => Present(phrase, g.Juste)).ToList();
             foreach (var g in presents)
             {
@@ -438,6 +438,10 @@ namespace SchoolWebApp.Api.Services
                     || presents.Any(a => !string.IsNullOrEmpty(a.Juste) && !MotsCourants.Contains(a.Juste))
                     || EnCorrection(SansLesAutres(phrase, presents, g), g.Tape, g.Juste, _textesEleve))) { trouves.Add(g); accueilSeul++; }
             }
+            // #95 v3 : un passage écouté qui CORRIGE (SA phrase reprise, « se escribe « película » ») garde toutes les formes
+            // en attente qu'il contient : « Répète après moi : [ES]El sábado vi una película.[/ES] » ne donne pas « película ».
+            if (ecoute && trouves.Any(t => !_toujours.Contains(t.Juste)))
+                foreach (var g in presents.Where(g => !trouves.Contains(g))) trouves.Add(g);
             // Audit espagnol 2 (D10) : la série des pronoms (« tú te duchas, él se ducha ») tant qu'un ✗ de pronom attend.
             if (_pronom is { } p && SeriePronoms().Matches(phrase).Count >= 2 && !trouves.Any(t => t.Tape == p.Tape))
                 trouves.Add((p.Tape, string.Empty, p.Indice));

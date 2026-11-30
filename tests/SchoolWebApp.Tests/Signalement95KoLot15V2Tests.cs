@@ -67,11 +67,20 @@ namespace SchoolWebApp.Tests
 
         [Theory]
         [InlineData("Repite después de mí: [ES]Vi una película con mis amigos.[/ES]")]
-        [InlineData("Répète après moi : [ES]El sábado vi una película.[/ES]")]
-        [InlineData("Écoute et répète : [ES]El sábado vi una película.[/ES]")]
         public void Modele_de_repetition_D7_jamais_reecrit(string sortie)
         {
             Assert.Equal(sortie, Filtrer(FormeJusteGarde.Pour(Fil2de, "No sé.")!, sortie));
+        }
+
+        // #95 v3 (🔴 d'Omar) : test inversé. Un passage écouté qui reprend SA phrase corrigée donne la réponse : gardé.
+        [Theory]
+        [InlineData("Répète après moi : [ES]El sábado vi una película.[/ES]")]
+        [InlineData("Écoute et répète : [ES]El sábado vi una película.[/ES]")]
+        public void Passage_ecoute_qui_reprend_sa_phrase_est_garde(string sortie)
+        {
+            var r = Filtrer(FormeJusteGarde.Pour(Fil2de, "No sé.")!, sortie);
+            Assert.DoesNotContain("sábado", r);
+            Assert.DoesNotContain("película", r);
         }
 
         [Fact]
