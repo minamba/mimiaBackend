@@ -4564,6 +4564,18 @@ namespace SchoolWebApp.Api.Builders.impl
                     declencheur += "\n\n" + rappelDuVerdict;
             }
 
+            // SA QUESTION À LUI, PUIS TA QUESTION EN ATTENTE (audit espagnol 2, D6/D14) — voir QuestionEnAttente : pour tous
+            // les professeurs. Pas pendant un contrôle noté, ni s'il change d'exercice, ni dans un exercice de sons du code.
+            if (!controleOuvert && !change && !enExerciceDeSons && !LecteurAuRevoir.DitAuRevoir(contenu)
+                && QuestionEnAttente.Concerne(contenu, historique.LastOrDefault(m => m.Role == "assistant"
+                    && !string.IsNullOrWhiteSpace(m.Contenu)
+                    && !m.Contenu!.TrimStart().StartsWith("[FICHE]", StringComparison.OrdinalIgnoreCase)
+                    && !m.Contenu.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase))?.Contenu) is { } questionEnAttente)
+            {
+                declencheur += "\n\n" + QuestionEnAttente.Fait(questionEnAttente);
+                _logger.LogInformation("Question de l'eleve pendant une question en attente (conversation {ConversationId}).", conversationId);
+            }
+
             // TAPER LE Ñ (signalement #100) — voir ClavierEspagnol : professeurs d'espagnol seulement, sur ces tours-là.
             if (ClavierEspagnol.Concerne(contexte.Conversation.AgentSlug, contenu))
                 declencheur += "\n\n" + ClavierEspagnol.FaitPour(contenu);

@@ -294,5 +294,25 @@ namespace SchoolWebApp.Tests.CorpusRejeu
             Ecrire("NouvelleVersionDuTexte.DicteeMiseDeCote.nouvelle-dictee-apres.eleve", Eleves.Value,
                 m => Ferme((true, accueil), (false, m.Texte), (true, dicte), (false, "sac pot ru"), (true, comparaison), (false, "rue")));
         }
+
+        // ------------------------------------------------------------------ audit espagnol 2, D6/D14 : question en attente
+
+        /// <summary>
+        /// D6/D14 : QuestionEnAttente (lu par réflexion : « absent » dans les versions qui ne l'ont pas). « .eleve » : chaque
+        /// message élève face à une question d'exercice en attente (maths, langue) ; « .prof » : la question en attente lue
+        /// dans chaque message prof, face à une question de l'élève fixe.
+        /// </summary>
+        [Fact]
+        public void QuestionEnAttente_instantane()
+        {
+            var type = typeof(ReponseCourte).Assembly.GetType("SchoolWebApp.Api.Services.QuestionEnAttente");
+            var concerne = type?.GetMethod("Concerne", BindingFlags.Public | BindingFlags.Static);
+            object? Q(string eleve, string prof) => concerne is null ? "absent" : concerne.Invoke(null, [eleve, prof]);
+            Ecrire("QuestionEnAttente.Concerne.maths.eleve", Eleves.Value, m => Q(m.Texte, Question));
+            Ecrire("QuestionEnAttente.Concerne.espagnol.eleve", Eleves.Value,
+                m => Q(m.Texte, "¡Sí, muy bien! Y ahora : comment dit-on « vert » en espagnol ?"));
+            Ecrire("QuestionEnAttente.Concerne.prof", Profs.Value,
+                m => Q("Attends, pourquoi on dit « el agua » alors que agua c'est féminin ?", m.Texte));
+        }
     }
 }
