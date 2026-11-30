@@ -77,7 +77,9 @@ namespace SchoolWebApp.Tests
             // LOT 5 (30/11/2026) : le bloc commun des langues étrangères (#94-#99) peut CITER le marqueur
             // « [DIT AU MICRO] » comme seule exception au jugement de l'orthographe tapée ; ce qui est interdit
             // dans le socle, c'est le fait lui-même (posé au tour) et l'ancienne section permanente.
-            Assert.DoesNotContain("[DIT AU MICRO, puis transcrit", specialite);
+            // Sans crochet (🟡 Omar) : couvre « [DIT AU MICRO, puis transcrit » (fait actuel) comme
+            // « [Ce message de l'élève a été DIT AU MICRO, puis transcrit » (ancienne rédaction du fait).
+            Assert.DoesNotContain("DIT AU MICRO, puis transcrit", specialite);
             Assert.DoesNotContain("Une réponse dite au micro s'écrit parfois", specialite);
         }
 
