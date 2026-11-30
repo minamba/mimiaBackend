@@ -139,7 +139,26 @@ namespace SchoolWebApp.Api.Services
         public static string Question(string mot, bool contraires)
         {
             var m = mot.ToLower(CultureInfo.GetCultureInfo("fr-FR"));
-            return contraires ? $"Quel est le contraire de « {m} » ?" : $"Quelle est ta réponse pour « {m} » ?";
+            return contraires ? $"Quel est le contraire {De(m)}« {m} » ?" : $"Quelle est ta réponse pour « {m} » ?";
+        }
+
+        // 🟡 Ismail (#72 lot 13) : « le contraire d'« ajouter » », « d'« heureux » », mais « de « haut » », « de « oui » ».
+        private static readonly string[] HAspire =
+            ["hach", "haie", "hain", "hal", "ham", "hanc", "hand", "hang", "hant", "harc", "hard", "hare", "harg", "hari",
+             "harp", "has", "hat", "hau", "hav", "heri", "hero", "het", "heu", "hib", "hid", "hie", "hoc", "hol", "hom",
+             "hon", "hor", "hot", "hou", "hub", "hue", "hui", "hur", "hus", "hut"];
+        private static readonly string[] HMuetMalgreLePrefixe = ["heroi", "heure", "heureu", "horizon", "horaire", "horloge", "horreur", "horribl", "hospital", "hote", "hotel", "huile", "huitre", "humai", "humbl", "humeur", "humid", "honnet", "honneur", "honor", "homme", "homonym", "homogen", "holistiq", "hormon"];
+        private static readonly string[] SansElision = ["oui", "onze", "onzieme", "ouistiti", "ouate"];
+
+        /// <summary>« de » ou « d' » devant le mot (voyelle ou h muet ; h aspiré, « oui », « onze », y : « de »).</summary>
+        public static string De(string mot)
+        {
+            var n = Normaliser(mot.Trim());
+            if (n.Length == 0 || SansElision.Any(s => n == s)) return "de ";
+            if ("aeiou".Contains(n[0])) return "d'";
+            if (n[0] != 'h') return "de ";
+            if (HMuetMalgreLePrefixe.Any(n.StartsWith)) return "d'";
+            return HAspire.Any(n.StartsWith) ? "de " : "d'";
         }
 
         public static string MessageDuCode(string cite, string mot, bool contraires)
