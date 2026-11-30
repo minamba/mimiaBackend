@@ -84,6 +84,7 @@ namespace SchoolWebApp.Tests
                 PromptsPedagogiques.DeclencheurDeRetour(TimeSpan.FromMinutes(7)),
                 ReponseCourte.Rappel,
                 NouvelleVersionDuTexte.Rappel,
+                NouvelleVersionDuTexte.RappelTexteACorriger,
                 InvitationAContinuer.Rappel,
                 ChangementDExercice.RappelDeSuite,
                 ChangementDExercice.RappelHistoire);

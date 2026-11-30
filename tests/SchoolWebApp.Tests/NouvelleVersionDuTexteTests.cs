@@ -63,5 +63,92 @@ namespace SchoolWebApp.Tests
         {
             Assert.False(NouvelleVersionDuTexte.Concerne(Retouche, Precedent, exercicesTypeEnJeu: true, copieDejaJugee: false));
         }
+
+        // ------------------------------------------------------------ #89 KO lot 4 (Adam, 30/11/2026), messages exacts
+
+        private const string DemandeAdam =
+            "Je voudrais écrire la suite d'une petite histoire sur un chat, je l'écris et tu m'aides à corriger.";
+        private const string TexteAdam = "le chat se reveil et il mange sa pâté. il et content";
+        private const string SuiteAdam = "aprés il va dormire dans son panié";
+
+        // Le KO reproduit : l'ancien détecteur ne voyait AUCUN des deux tours (aucun n'est une nouvelle version du précédent).
+        [Fact]
+        public void Ko_adam_l_ancien_detecteur_ne_se_declenchait_pas()
+        {
+            Assert.False(NouvelleVersionDuTexte.Concerne(TexteAdam, DemandeAdam));
+            Assert.False(NouvelleVersionDuTexte.Concerne(SuiteAdam, TexteAdam));
+        }
+
+        [Fact]
+        public void Ko_adam_ses_deux_textes_recoivent_le_rappel()
+        {
+            Assert.True(NouvelleVersionDuTexte.TexteACorriger(TexteAdam, new[] { DemandeAdam }));
+            Assert.True(NouvelleVersionDuTexte.TexteACorriger(SuiteAdam, new[] { DemandeAdam, TexteAdam }));
+            // Avec le fait accroché par l'application.
+            Assert.True(NouvelleVersionDuTexte.TexteACorriger(TexteAdam + " [Écrit au clavier]", new[] { DemandeAdam + " [Écrit au clavier]" }));
+        }
+
+        // La demande elle-même n'est pas un texte à corriger.
+        [Fact]
+        public void La_demande_seule_ne_recoit_rien()
+        {
+            Assert.False(NouvelleVersionDuTexte.TexteACorriger(DemandeAdam, Array.Empty<string?>()));
+        }
+
+        // Demande et texte dans le même message : seul ce qui suit les deux-points compte.
+        [Theory]
+        [InlineData("Corrige mon texte : le chat se reveil et il mange sa pâté.", true)]
+        [InlineData("tu peux m'aider à corriger\nle chat se reveil et il mange sa pâté", true)]
+        [InlineData("Corrige mon texte : le chat dort.", false)]
+        public void Demande_et_texte_dans_le_meme_message(string message, bool attendu)
+        {
+            Assert.Equal(attendu, NouvelleVersionDuTexte.TexteACorriger(message, Array.Empty<string?>()));
+        }
+
+        [Theory]
+        // Pas de demande de correction.
+        [InlineData("Je voudrais écrire la suite d'une petite histoire sur un chat.")]
+        // Le contraire d'une demande (checklist 4).
+        [InlineData("Je veux écrire mon histoire tout seul, ne me corrige pas.")]
+        [InlineData("J'écris la suite sans corriger, on verra après.")]
+        [InlineData("Je l'écris, mais pas besoin de corriger.")]
+        // « faute » au singulier, simple contexte (checklist 3).
+        [InlineData("C'est pas ma faute, le chat a renversé la pâtée.")]
+        // La dictée et la copie ont leur propre correction.
+        [InlineData("Tu peux corriger ma dictée ?")]
+        [InlineData("On fait une copie et tu la corriges.")]
+        public void Pas_de_demande_pas_de_rappel(string demande)
+        {
+            Assert.False(NouvelleVersionDuTexte.TexteACorriger(TexteAdam, new[] { demande }));
+        }
+
+        [Theory]
+        // Une réponse courte : ReponseCourte s'en occupe.
+        [InlineData("il est content")]
+        // Une question, même longue.
+        [InlineData("le chat se reveil et il mange sa pâté, c'est juste ?")]
+        public void Reponse_courte_ou_question_ne_recoit_rien(string message)
+        {
+            Assert.False(NouvelleVersionDuTexte.TexteACorriger(message, new[] { DemandeAdam }));
+        }
+
+        // La demande trop ancienne (au-delà de 3 de ses messages d'avant) ne compte plus.
+        [Fact]
+        public void Demande_trop_ancienne_ne_compte_plus()
+        {
+            var precedents = new[] { DemandeAdam, "oui", "d'accord", "il est content" };
+            Assert.False(NouvelleVersionDuTexte.TexteACorriger(SuiteAdam, precedents));
+            Assert.True(NouvelleVersionDuTexte.TexteACorriger(SuiteAdam, new[] { DemandeAdam, "oui", "d'accord" }));
+        }
+
+        // Même cession que #89 v2 devant #90 et #88.
+        [Fact]
+        public void Texte_a_corriger_cede_a_l_exercice_type_et_a_la_copie_jugee()
+        {
+            var precedents = new[] { DemandeAdam };
+            Assert.True(NouvelleVersionDuTexte.TexteACorriger(TexteAdam, precedents, exercicesTypeEnJeu: false, copieDejaJugee: false));
+            Assert.False(NouvelleVersionDuTexte.TexteACorriger(TexteAdam, precedents, exercicesTypeEnJeu: true, copieDejaJugee: false));
+            Assert.False(NouvelleVersionDuTexte.TexteACorriger(TexteAdam, precedents, exercicesTypeEnJeu: false, copieDejaJugee: true));
+        }
     }
 }

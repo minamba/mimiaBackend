@@ -4455,6 +4455,18 @@ namespace SchoolWebApp.Api.Builders.impl
             {
                 declencheur += "\n\n" + NouvelleVersionDuTexte.Rappel;
             }
+            // #89 KO lot 4 (Adam, 30/11/2026) : le PREMIER envoi de son texte, ou la phrase suivante, après « tu m'aides à
+            // corriger » — voir NouvelleVersionDuTexte.TexteACorriger. Mêmes exclusions et même cession (#90, #88). Court-circuite
+            // ReponseCourte (qui pousse vers un « Oui » d'entrée) ; #87 ne peut pas jouer (pas de « ? » dans un texte à corriger).
+            else if (!controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres
+                && !change && !correctionDictee.Ouverte
+                && NouvelleVersionDuTexte.TexteACorriger(contenu,
+                    historique.Where(m => m.Role == "user").TakeLast(NouvelleVersionDuTexte.MessagesDeLaDemande - 1)
+                        .Select(m => (string?)m.Contenu).ToList(),
+                    exercicesTypeEnJeu, copieDejaJugee: longueurApresCopie is not null))
+            {
+                declencheur += "\n\n" + NouvelleVersionDuTexte.RappelTexteACorriger;
+            }
             else if (!controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres && !change
                 && !ReponseChiffree.Contient(contenu))
             {

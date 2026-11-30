@@ -70,6 +70,72 @@ namespace SchoolWebApp.Api.Services
             return communsActuel >= Ressemblance && communsAvant >= Ressemblance;
         }
 
+        // ------------------------------------------------------------------ #89 KO lot 4 : le PREMIER envoi du texte
+
+        /// <summary>
+        /// #89 KO au retest du lot 4 (Adam, 30/11/2026, CE1) : « Je voudrais écrire la suite d'une petite histoire sur un
+        /// chat, je l'écris et tu m'aides à corriger. » puis « le chat se reveil et il mange sa pâté. il et content » →
+        /// « Le chat se réveille et il mange sa pâtée. Il est content. Très bien écrit, il n'y a plus de faute ! », et la
+        /// phrase suivante (« aprés il va dormire dans son panié ») → recopiée propre + « Bien écrit ! ». Le rappel
+        /// ci-dessus ne partait jamais : aucun de ces messages n'est une NOUVELLE VERSION du précédent. Ici, le code
+        /// reconnaît l'autre forme du même moment : il a DEMANDÉ qu'on l'aide à corriger ce qu'il écrit, et il envoie un
+        /// texte. Même coût : une fraction de centime, sur ces tours seulement.
+        /// </summary>
+        public const string RappelTexteACorriger =
+            "[IL T'ENVOIE SON TEXTE POUR QUE TU L'AIDES À LE CORRIGER : ce n'est pas une réponse à valider. Relis-le EN "
+            + "ENTIER, mot par mot — orthographe, accents, accords, majuscule en début de phrase, point final. N'écris JAMAIS "
+            + "la version corrigée de son texte, ni dans ta phrase ni au tableau. S'il reste une faute, tu lui montres OÙ "
+            + "chercher (le mot, ou le genre de faute) et il corrige lui-même : une faute à la fois. Ni « bien écrit » ni "
+            + "« plus de faute » tant qu'il en reste une.]";
+
+        /// <summary>Combien de ses messages (celui du tour compris) on remonte pour retrouver sa demande.</summary>
+        public const int MessagesDeLaDemande = 4;
+
+        // « tu m'aides à corriger », « corrige mon texte », « la correction », « regarde mes fautes ». Pas « faute » au
+        // singulier : « c'est pas ma faute » n'est pas une demande.
+        [GeneratedRegex(@"\bcorrig\w*|\bcorrection\b|\bfautes\b", RegexOptions.IgnoreCase)]
+        private static partial Regex DemandeDeCorrection();
+
+        // « ne me corrige pas », « sans corriger », « pas besoin de corriger », « n'corrige pas » : le contraire.
+        [GeneratedRegex(@"(?:\bne|\bn['’]|\bsans|\bpas)\s+(?:\w+['’]?\s*){0,3}corrig|corrig\w*\s+pas\b", RegexOptions.IgnoreCase)]
+        private static partial Regex RefusDeCorrection();
+
+        // La dictée, la copie et l'écoute ont leur propre correction (tableau numéroté, CopieAuTableau, DetecteurExercicesLangue).
+        [GeneratedRegex(@"dict[ée]e|\bcopie|[ée]coute", RegexOptions.IgnoreCase)]
+        private static partial Regex AutreCorrection();
+
+        private static bool DemandeLaCorrection(string? message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return false;
+            var dit = FaitEntreCrochets().Replace(message, " ");
+            return DemandeDeCorrection().IsMatch(dit) && !RefusDeCorrection().IsMatch(dit) && !AutreCorrection().IsMatch(dit);
+        }
+
+        /// <summary>
+        /// Il envoie un texte (au moins 6 mots, sans « ? ») et il a demandé, dans ce message ou l'un de ses
+        /// <see cref="MessagesDeLaDemande"/> derniers, qu'on l'aide à corriger ce qu'il écrit. Si la demande est DANS le
+        /// message (« corrige : le chat… »), seul ce qui suit les deux-points ou le retour à la ligne compte comme texte.
+        /// <paramref name="precedentsDeLEleve"/> : ses messages d'avant, du plus ancien au plus récent.
+        /// </summary>
+        public static bool TexteACorriger(string? messageEleve, IReadOnlyList<string?> precedentsDeLEleve)
+        {
+            if (string.IsNullOrWhiteSpace(messageEleve)) return false;
+            if (DemandeLaCorrection(messageEleve))
+            {
+                var dit = FaitEntreCrochets().Replace(messageEleve, " ");
+                var coupe = dit.IndexOfAny(new[] { ':', '\n' });
+                return coupe >= 0 && Mots(dit[(coupe + 1)..], refuserQuestion: true) is not null;
+            }
+
+            if (Mots(messageEleve, refuserQuestion: true) is null) return false;
+            return precedentsDeLEleve.TakeLast(MessagesDeLaDemande - 1).Any(DemandeLaCorrection);
+        }
+
+        /// <summary>Même cession que <see cref="Concerne(string?, string?, bool, bool)"/> (#90, #88).</summary>
+        public static bool TexteACorriger(string? messageEleve, IReadOnlyList<string?> precedentsDeLEleve,
+            bool exercicesTypeEnJeu, bool copieDejaJugee)
+            => !exercicesTypeEnJeu && !copieDejaJugee && TexteACorriger(messageEleve, precedentsDeLEleve);
+
         private static List<string>? Mots(string? message, bool refuserQuestion)
         {
             if (string.IsNullOrWhiteSpace(message)) return null;
