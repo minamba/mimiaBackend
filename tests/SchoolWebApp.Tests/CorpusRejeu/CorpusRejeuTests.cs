@@ -107,6 +107,11 @@ namespace SchoolWebApp.Tests.CorpusRejeu
                 m => LangueEtrangereAuTour.FautesEspagnol(m.Texte).Select(f => $"{f.Tape}→{f.Juste}"));
             Ecrire("LangueEtrangereAuTour.Fait.espagnol.eleve", Eleves.Value,
                 m => LangueEtrangereAuTour.Fait("agent-espagnol", "CINQUIEME", m.Texte, QuestionEspagnol, null, m.Micro ?? false));
+            // #104/#100 KO lot 10 : une correction en cours au tableau (ligne ✗).
+            Ecrire("LangueEtrangereAuTour.Fait.espagnol-croix.eleve", Eleves.Value,
+                m => LangueEtrangereAuTour.Fait("agent-espagnol", "CINQUIEME", m.Texte,
+                    "Presque !\n\n[ARDOISE]\nMi madre esta cansada.\n✗ « esta » : il manque un accent écrit\n[/ARDOISE]\n\n"
+                    + "Tu peux me réécrire cette phrase corrigée ?", null, m.Micro ?? false));
             Ecrire("LangueEtrangereAuTour.Fait.anglais.eleve", Eleves.Value,
                 m => LangueEtrangereAuTour.Fait("agent-anglais", "CINQUIEME", m.Texte, "What's your name?", null, m.Micro ?? false));
             Ecrire("LangueEtrangereAuTour.PartDeLaLangue.es.eleve", Eleves.Value,

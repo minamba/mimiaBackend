@@ -450,33 +450,49 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         internal static string? AutrePhraseDansLaLangue(string? message, string tableau)
         {
-            if (string.IsNullOrWhiteSpace(message)) return null;
-            var motsTableau = tableau.Split('\n').Where(l => !l.Contains('✗'))
-                .SelectMany(l => Regex.Matches(SansAccents(l), @"\p{L}+").Select(m => m.Value)).ToHashSet();
-            if (motsTableau.Count == 0) return null;
-            var phrases = Regex.Split(Dit(message), @"(?<=[.!?…])\s+|\n+").Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
-            List<string> Mots(string p) => Regex.Matches(SansAccents(p), @"\p{L}+").Select(m => m.Value).ToList();
-            // Un essai sur la phrase du tableau, n'importe où dans le message : il corrige, rien à ajouter.
-            if (phrases.Any(p => Mots(p).Distinct().Count(motsTableau.Contains) * 2 >= motsTableau.Count)) return null;
+            if (string.IsNullOrWhiteSpace(message) || EssaiSurLeTableau(message, tableau) is not false) return null;
+            var phrases = Phrases(message);
             var dansLaLangue = new List<string>();
             foreach (var p in phrases)
             {
-                if (p.Contains('?') || p.Contains('¿') || Mots(p).Count < 2 || EnFrancais(p)) break;
+                if (p.Contains('?') || p.Contains('¿') || !p.Contains(' ') || Mots(p).Count < 2 || !EnEspagnol(p)) break;
                 dansLaLangue.Add(p);
             }
             return dansLaLangue.Count > 0 ? string.Join(" ", dansLaLangue) : null;
         }
 
-        /// <summary>Deux mots-outils français, ou un seul sans aucun signe de la langue (mot-outil, ñ, accent aigu sur a/i/o/u).</summary>
-        private static bool EnFrancais(string phrase)
+        private static List<string> Phrases(string message) =>
+            Regex.Split(Dit(message), @"(?<=[.!?…])\s+|\n+").Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+
+        private static List<string> Mots(string p) => Regex.Matches(SansAccents(p), @"\p{L}+").Select(m => m.Value).ToList();
+
+        /// <summary>
+        /// Le message est un essai sur la phrase du tableau : une de ses phrases reprend la moitié des mots de la phrase
+        /// du tableau (accents ignorés), ou il ne tient qu'en 3 mots (le mot corrigé seul). Null si le tableau n'a pas de
+        /// phrase (que des lignes ✗).
+        /// </summary>
+        internal static bool? EssaiSurLeTableau(string message, string tableau)
         {
-            var fr = MotOutilFrancais().Matches(phrase).Count;
-            if (fr >= 2) return true;
-            if (fr == 0) return false;
-            var mots = Regex.Matches(phrase.ToLowerInvariant(), @"\p{L}+").Select(m => m.Value);
-            var signe = phrase.IndexOfAny(['ñ', 'Ñ', 'á', 'í', 'ó', 'ú', '¡']) >= 0
-                || MotsOutils.Values.Any(l => mots.Any(m => l.Contains(m) && m is not ("es" or "y" or "un" or "une")));
-            return !signe;
+            var motsTableau = tableau.Split('\n').Where(l => !l.Contains('✗')).SelectMany(Mots).ToHashSet();
+            if (motsTableau.Count == 0) return null;
+            if (Mots(Dit(message)).Count <= 3) return true;
+            return Phrases(message).Any(p => Mots(p).Distinct().Count(motsTableau.Contains) * 2 >= motsTableau.Count);
+        }
+
+        /// <summary>Mots qui disent « espagnol » à coup sûr dans une phrase sans mot-outil français.</summary>
+        private static readonly HashSet<string> SignesEspagnol = new(MotsOutils["es"].Where(m => m is not ("y" or "es")), StringComparer.Ordinal)
+        {
+            "me", "llamo", "llama", "hablo", "habla", "se", "una", "unos", "unas", "nosotros", "vosotros", "ellos",
+            "ella", "él", "está", "están", "estás", "estoy", "tienes", "tiene", "vivo", "vive", "nuestro", "nuestra",
+            "su", "sus", "porque", "entonces", "ahora", "mañana", "también", "hermano", "hermana", "madre", "padre",
+        };
+
+        /// <summary>#100 KO lot 10 : une phrase espagnole = aucun mot-outil français ET un signe sûr (mot espagnol, ñ, á í ó ú, ¡).</summary>
+        private static bool EnEspagnol(string phrase)
+        {
+            if (MotOutilFrancais().IsMatch(phrase)) return false;
+            if (phrase.IndexOfAny(['ñ', 'Ñ', 'á', 'í', 'ó', 'ú', '¡']) >= 0) return true;
+            return Regex.Matches(phrase.ToLowerInvariant(), @"\p{L}+").Any(m => SignesEspagnol.Contains(m.Value));
         }
 
         /// <summary>La même précision hors espagnol (Marine, anglais…) : sans « ñ, ¿ ¡ ».</summary>
@@ -652,12 +668,13 @@ namespace SchoolWebApp.Api.Services
                 // #104 KO lot 10 : il a corrigé le DERNIER mot ✗ (« Mi madre está cansada hoy. ») et le professeur a dit
                 // « ¡Perfecto! » sans [ARDOISE] : le tableau a gardé sa phrase fausse et sa ligne ✗ jusqu'à la fin.
                 // « remplace seulement ce qu'il vient de corriger » ne suffisait pas : le code le dit, au tour même.
-                if (reste.Count == 0 && (langue != "es" || ditAuMicro || FautesEspagnol(message).Count == 0))
+                if (reste.Count == 0 && (langue != "es" || ditAuMicro || FautesEspagnol(message).Count == 0)
+                    && EssaiSurLeTableau(message!, DernierTableau(dernierDuProfesseur)!) is not false)
                     sb.Append("\n\n").Append(ToutCorrige);
                 // #100 KO lot 10 : on attend la phrase du tableau et il écrit UNE AUTRE phrase dans la langue (« Me llamo
                 // Adam. Hablo un poco español. » + une question sur le ñ) : « redemande-les » l'emportait, sa phrase n'était
                 // jamais jugée. Le code la cite et fixe l'ordre : verdict, réponse à sa question, retour au tableau.
-                else if (reste.Count > 0 && AutrePhraseDansLaLangue(message, DernierTableau(dernierDuProfesseur)!) is { } autre)
+                else if (langue == "es" && !ditAuMicro && reste.Count > 0 && AutrePhraseDansLaLangue(message, DernierTableau(dernierDuProfesseur)!) is { } autre)
                     sb.Append("\n\n").Append(JugerLAutrePhraseDAbord(autre, nom));
             }
 

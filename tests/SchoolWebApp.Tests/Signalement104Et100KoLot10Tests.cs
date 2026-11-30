@@ -48,6 +48,25 @@ namespace SchoolWebApp.Tests
             Assert.DoesNotContain(LangueEtrangereAuTour.ToutCorrige, fait);
         }
 
+        // Corpus (rejeu) : « está » écrit dans une AUTRE phrase n'est pas la correction du tableau.
+        [Theory]
+        [InlineData("El niño está en casa.")]
+        [InlineData("Pedro está profesor, parce que c'est son travail en ce moment.")]
+        public void Esta_dans_une_autre_phrase_pas_de_tout_corrige(string msg)
+        {
+            var fait = LangueEtrangereAuTour.Fait(Agent, "3E", msg, ProfApresFeminin, null, ditAuMicro: false) ?? string.Empty;
+            Assert.DoesNotContain(LangueEtrangereAuTour.ToutCorrige, fait);
+        }
+
+        [Theory]
+        [InlineData("Sí, cansada está bien. Mi madre está cansada hoy. Tengo un control de español pronto.")]
+        [InlineData("está")]
+        public void Essai_sur_la_phrase_du_tableau_tout_corrige(string msg)
+        {
+            var fait = LangueEtrangereAuTour.Fait(Agent, "3E", msg, ProfApresFeminin, null, ditAuMicro: false)!;
+            Assert.Contains(LangueEtrangereAuTour.ToutCorrige, fait);
+        }
+
         [Fact]
         public void Deux_croix_une_seule_corrigee_pas_de_tout_corrige()
         {
@@ -88,6 +107,10 @@ namespace SchoolWebApp.Tests
         [InlineData("Je n'ai pas compris, tu peux m'aider ?")]             // que du français
         [InlineData("Je ne sais pas.")]
         [InlineData("Hola.")]                                               // un seul mot
+        [InlineData("Dans son terrier.")]                                   // corpus : français sans mot-outil
+        [InlineData("Un petit poisson rouge.")]
+        [InlineData("My name is Adam.")]                                    // anglais chez Lucía
+        [InlineData("es-me-llamo")]                                         // étiquette, pas une phrase
         public void Pas_d_autre_phrase_quand_il_corrige_ou_parle_francais(string msg)
         {
             var fait = LangueEtrangereAuTour.Fait(Agent, "5E", msg, AccueilLot10, null, ditAuMicro: false) ?? string.Empty;
