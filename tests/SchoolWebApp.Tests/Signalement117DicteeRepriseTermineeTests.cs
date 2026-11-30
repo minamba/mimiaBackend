@@ -110,5 +110,67 @@ namespace SchoolWebApp.Tests
             Assert.False(EcartsDictee.ToutCorrigeDansLeFil(Dicte, Copie, null));
             Assert.False(EcartsDictee.ToutCorrigeDansLeFil(Dicte, Copie, []));
         }
+
+        // ── v2 (🟠 d'Omar) : la FERMETURE exige que le prof CITE l'écart (n°, ou forme fautive / mot dicté entre « »).
+        // Cas d'Omar (revues/bug-117/omar/P.cs), messages exacts : homophones et mots-outils ne ferment plus la dictée.
+        private const string D2 = "Le chat est noir.";
+        private const string C2 = "Le cha et noir.";
+        private static readonly (string? Role, string? Contenu)[] Chat2 =
+        [
+            E("Le cha et noir.\n[DICTÉE AU CLAVIER : copie rendue]"),
+            P("Erreur n°1 : tu avais écrit « cha »."),
+            E("chat"),
+        ];
+
+        [Fact]
+        public void Omar_homophone_est_dit_hors_sujet_apres_et_ne_ferme_pas()
+        {
+            Assert.False(EcartsDictee.ToutCorrigeDansLeFil(D2, C2,
+                [.. Chat2, P("Bravo ! On regarde le tableau et on continue."), E("il est où")]));
+        }
+
+        [Fact]
+        public void Omar_homophone_est_dit_apres_c_est_corrige_ne_ferme_pas()
+        {
+            Assert.False(EcartsDictee.ToutCorrigeDansLeFil(D2, C2,
+                [.. Chat2, P("Super, c'est corrigé ! Et toi, comment il est ton chat ?"), E("il est gris")]));
+        }
+
+        [Fact]
+        public void Omar_a_accent_dit_ailleurs_ne_ferme_pas()
+        {
+            Assert.False(EcartsDictee.ToutCorrigeDansLeFil("Il a un chien et un chat.", "Il à un chien et un cha.",
+            [
+                E("Il à un chien et un cha.\n[DICTÉE AU CLAVIER : copie rendue]"),
+                P("Erreur n°2 : tu avais écrit « cha »."),
+                E("chat"),
+                P("Super ! À toi : tu me dis quand tu es prêt."),
+                E("il a fini"),
+            ]));
+        }
+
+        private static readonly (string? Role, string? Contenu)[] N1EtN2 =
+        [
+            E("sac pot ru\nne cha\n[DICTÉE AU CLAVIER : copie rendue]"),
+            P("Erreur n°1 : « ru »."), E("rue"),
+            P("Erreur n°2 : « ne »."), E("nez"),
+        ];
+
+        [Theory]
+        [InlineData("C'est corrigé ! On fait un jeu : quel animal miaule ?")]
+        [InlineData("On lit : cha-peau. Quel animal commence par cha ?")]
+        public void Omar_dictee7_n1_n2_puis_chat_a_une_devinette_ne_ferme_pas(string devinette)
+        {
+            Assert.False(EcartsDictee.ToutCorrigeDansLeFil(Dicte, Copie, [.. N1EtN2, P(devinette), E("chat")]));
+        }
+
+        [Fact]
+        public void Le_prof_cite_l_ecart_la_dictee_se_ferme()
+        {
+            // Mot-outil cité entre guillemets, puis tous les numéros d'un coup : la fermeture reste possible.
+            Assert.True(EcartsDictee.ToutCorrigeDansLeFil(D2, C2, [.. Chat2, P("Erreur n°2 : tu as écrit « et »."), E("est")]));
+            Assert.True(EcartsDictee.ToutCorrigeDansLeFil(Dicte, Copie,
+                [N1EtN2[0], P("Il reste les erreurs n°1, n°2 et n°3 : réécris-les."), E("rue nez chat")]));
+        }
     }
 }
