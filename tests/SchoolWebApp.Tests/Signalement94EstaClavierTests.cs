@@ -1,4 +1,4 @@
-using SchoolWebApp.Api.Services;
+﻿using SchoolWebApp.Api.Services;
 
 namespace SchoolWebApp.Tests
 {
@@ -70,7 +70,9 @@ namespace SchoolWebApp.Tests
             Assert.False(LangueEtrangereAuTour.FautesTapees(Agent, "El nino esta en casa.", micro));
             var fait = LangueEtrangereAuTour.Fait(Agent, "TROISIEME", "El nino esta en casa.", null, null, micro) ?? "";
             Assert.DoesNotContain("ÉCRIT DE L'ÉLÈVE", fait);
-            Assert.Contains("« esta » pour « está »", fait);
+            // #95 KO lot 9 : nommé sans sa forme accentuée (le professeur la recopiait).
+            Assert.Contains("« esta » sans ses accents", fait);
+            Assert.DoesNotContain("está", fait);
         }
     }
 }
