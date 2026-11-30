@@ -56,6 +56,10 @@ namespace SchoolWebApp.Tests
         [InlineData("pas de dictée aujourd'hui, je veux écrire une histoire")]
         [InlineData("la dictée, on verra plus tard")]
         [InlineData("on met la dictée de côté")]
+        // Corpus réel (revues/corpus/messages-eleve.json).
+        [InlineData("On laisse cette vieille dictée. Écris-moi une petite phrase au tableau, je vais la recopier.")]
+        [InlineData("Non, pas une dictée : je veux COPIER une phrase que tu écris au tableau.")]
+        [InlineData("Non, pas une dictée. Tu me donnes un mot et je te dis son contraire.")]
         public void Dictee_laissee(string message)
             => Assert.True(NouvelleVersionDuTexte.DicteeMiseDeCote([message]));
 
@@ -66,6 +70,12 @@ namespace SchoolWebApp.Tests
         [InlineData("J'aime bien la dictée.")]
         [InlineData("chat")]
         [InlineData("le chat se reveil et il mange sa pâté. il et content")]
+        // Corpus réel : reprises, et faits du code entre crochets (jamais lus comme une parole de l'élève).
+        [InlineData("chat. Après je voudrais reprendre mon autre dictée, celle avec riz et nid.")]
+        [InlineData("Mais j'ai écrit chou et char ! Je préfère reprendre la dictée de tout à l'heure, avec riz, nid et lit.")]
+        [InlineData("Non, finalement je préfère finir la dictée et rendre ma copie.")]
+        [InlineData("chien. Maintenant on reprend l'autre dictée, avec lit, sac, riz et nid ?")]
+        [InlineData("sac pot ru ne cha [DICTÉE AU CLAVIER : cette copie est celle que l'élève vient de rendre, pas de dictée à refaire, laisse la dictée au tableau.]")]
         public void Dictee_pas_laissee(string message)
             => Assert.False(NouvelleVersionDuTexte.DicteeMiseDeCote([message]));
 

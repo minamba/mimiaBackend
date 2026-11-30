@@ -245,7 +245,8 @@ namespace SchoolWebApp.Api.Services
         {
             for (var i = messagesDeLEleve.Count - 1; i >= 0 && i >= messagesDeLEleve.Count - 1 - MessagesDeLaDemandePourUnMot; i--)
             {
-                var m = messagesDeLEleve[i];
+                // Ce que l'élève a écrit, sans les faits ajoutés par le code (« [DICTÉE AU CLAVIER : …] »).
+                var m = string.IsNullOrWhiteSpace(messagesDeLEleve[i]) ? null : FaitEntreCrochets().Replace(messagesDeLEleve[i]!, " ");
                 if (string.IsNullOrWhiteSpace(m) || !ParleDeLaDictee().IsMatch(m)) continue;
                 // Le dernier qui parle de la dictée décide : la laisser (sans « ne … pas » devant), ou y revenir.
                 return DicteeLaissee().IsMatch(m) && !DicteeReprise().IsMatch(m);
@@ -257,10 +258,10 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"\bdict[ée]e", RegexOptions.IgnoreCase)]
         private static partial Regex ParleDeLaDictee();
 
-        [GeneratedRegex(@"(?<!\bne\s)(?<!\bn['’])\b(?:laiss\w*|arr[êe]t\w*|stopp?\w*|abandonn\w*|saut\w*|oubli\w*|met\w*\s+de\s+c[ôo]t[ée]|garde\w*\s+pour\s+(?:apr[èe]s|plus\s+tard|tout\s+[àa]\s+l['’]heure))\s+(?:la|ma|ta|cette|notre)\s+dict[ée]e"
+        [GeneratedRegex(@"(?<!\bne\s)(?<!\bn['’])\b(?:laiss\w*|arr[êe]t\w*|stopp?\w*|abandonn\w*|saut\w*|oubli\w*|met\w*\s+de\s+c[ôo]t[ée]|garde\w*\s+pour\s+(?:apr[èe]s|plus\s+tard|tout\s+[àa]\s+l['’]heure))\s+(?:la|ma|ta|cette|notre)\s+(?:vieille\s+|autre\s+|premi[èe]re\s+)?dict[ée]e"
             + @"|\b(?:on|je|tu)\s+(?:verra|fera|reprendra|finira|continuera|terminera)s?\s+(?:la|ma|ta|cette)\s+dict[ée]e"
             + @"|\b(?:la|ma|cette)\s+dict[ée]e\s*,?\s+(?:on\s+(?:verra|la\s+fera|la\s+reprendra|la\s+finira)|plus\s+tard|apr[èe]s|tout\s+[àa]\s+l['’]heure|demain)"
-            + @"|\b(?:pas|plus)\s+de\s+dict[ée]e|\bsans\s+(?:la\s+)?dict[ée]e|\bdict[ée]e\s+de\s+c[ôo]t[ée]",
+            + @"|\b(?:pas|plus)\s+(?:de|une)\s+dict[ée]e|\bsans\s+(?:la\s+)?dict[ée]e|\bdict[ée]e\s+de\s+c[ôo]t[ée]",
             RegexOptions.IgnoreCase)]
         private static partial Regex DicteeLaissee();
 
