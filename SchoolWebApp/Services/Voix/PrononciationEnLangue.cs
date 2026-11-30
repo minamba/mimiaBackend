@@ -307,6 +307,9 @@ namespace SchoolWebApp.Api.Services.Voix
                 var modele = bloc.Groups["texte"].Value;
                 // Le bloc qui porte l'ordre (« [ES]Repite, por favor.[/ES] ») n'est pas le modèle.
                 if (Propre(modele) is null || OrdreQuiOuvre().IsMatch(Balise().Replace(modele, " ").Trim())) continue;
+                // #114 5e v2 (Ismail, point 4) : un élément d'une LISTE (« [ES]rojo[/ES], [ES]verde[/ES] », « [ES]lunes[/ES]
+                // [ES]martes[/ES] ») n'est pas un modèle unique à redire.
+                if ((i > 0 && DansUneListe(fin, blocs[i - 1], bloc)) || (i < blocs.Count - 1 && DansUneListe(fin, bloc, blocs[i + 1]))) continue;
 
                 // Avant : la phrase qui introduit le modèle, de la dernière fin de phrase jusqu'à la balise.
                 var debut = bloc.Index > 0 ? fin.LastIndexOfAny(FinsDePhrase, bloc.Index - 1) + 1 : 0;
@@ -320,10 +323,39 @@ namespace SchoolWebApp.Api.Services.Voix
                 // Un ordre APRÈS ne désigne le bloc d'avant que si ce bloc est ANNONCÉ comme un modèle (« Vamos a escuchar
                 // otra frase. », « Écoute : », « Voici la phrase : ») : sinon c'est la parole du professeur (« [ES]Muy bien.[/ES]
                 // [ES]Repítelo.[/ES] », « [ES]Gracias, Adam.[/ES] Répète-le » : grille d'Ismail, lot 14).
-                if (OrdreValable(phrase, avant: false) && ModeleAnnonce().IsMatch(PhraseQuiIntroduit(fin, bloc.Index))) return bloc;
+                // #114 5e v2 (Ismail, points 2-3) : l'annonce n'est ni un compliment du tour d'avant (« Très bonne prononciation !
+                // [ES]¡Perfecto![/ES] Répète-le. ») ni la phrase de l'élève (« Écoute ta phrase : … Répète-la en corrigeant. »).
+                var intro = PhraseQuiIntroduit(fin, bloc.Index);
+                if (OrdreValable(phrase, avant: false) && AnnonceApres().IsMatch(intro) && !ComplimentOuSaPhrase().IsMatch(intro)) return bloc;
             }
             return null;
         }
+
+        /// <summary>Deux blocs voisins reliés par une virgule, « y / et », ou un simple espace sans ponctuation finale = une liste.</summary>
+        private static bool DansUneListe(string fin, Match gauche, Match droite)
+        {
+            var entre = fin[(gauche.Index + gauche.Length)..droite.Index];
+            if (OrdreQuiOuvre().IsMatch(Balise().Replace(gauche.Groups["texte"].Value, " ").Trim())
+                || OrdreQuiOuvre().IsMatch(Balise().Replace(droite.Groups["texte"].Value, " ").Trim())) return false;
+            if (SeparateurDeListe().IsMatch(entre)) return true;
+            return entre.Length > 0 && entre.All(c => c is ' ' or '\t')
+                && !FinDePhrase().IsMatch(gauche.Groups["texte"].Value) && !FinDePhrase().IsMatch(droite.Groups["texte"].Value);
+        }
+
+        [GeneratedRegex(@"^[ \t]*(?:,|;|\b(?:y|et|e|o|ou|and)\b)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex SeparateurDeListe();
+
+        [GeneratedRegex(@"[.!?…]\s*$")]
+        private static partial Regex FinDePhrase();
+
+        /// <summary>Annonce d'un modèle pour un ordre APRÈS : comme <see cref="ModeleAnnonce"/>, sans « prononciation / roulé / le son » (compliments).</summary>
+        [GeneratedRegex(@"[ée]cout|\bescuch|apr[èe]s\s+moi|\b(?:frase|palabra|phrase|mot|voici|r[ée]p[ée]tition|repetici[oó]n)\b|\baqu[ií]\s+(?:tienes|va)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex AnnonceApres();
+
+        [GeneratedRegex(@"\b(?:bonne|bon\s+travail|bravo|super|parfait|tr[èe]s\s+bien|muy\s+bien|genial|excelente|perfect[oa]?|tu\s+as\s+dit|ta\s+phrase|ta\s+r[ée]ponse|has\s+dicho|tu\s+frase|tu\s+respuesta)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex ComplimentOuSaPhrase();
 
         /// <summary>L'ordre ouvre la phrase, puis au plus <see cref="LienMots"/> mots sans transformation ni question.</summary>
         private static bool OrdreValable(string morceau, bool avant)
@@ -337,12 +369,47 @@ namespace SchoolWebApp.Api.Services.Voix
             if (lien.Contains('?') || lien.Contains('¿')) return false;
             // « Repite la palabra correcta: soy o estoy » (Ismail N9) : un choix entre deux mots n'est pas un modèle.
             if (AutreChoseQueRedire().IsMatch(texte) || ChoixDansLaCible().IsMatch(lien)) return false;
-            var mots = Mot().Matches(lien).Count;
-            return mots <= LienMots && (avant || !lien.Contains(':'));
+            // #114 5e v2 (Ismail, point 4) : « Répète-les » = plusieurs modèles (liste), pas une cible unique.
+            if (PronomPluriel().IsMatch(m.Value)) return false;
+            // #114 5e v2 (Ismail, point 1) : le lien est un SAC DE MOTS NEUTRES (liste fermée, ordre libre, ≤ 5) ; tout
+            // autre mot (« avec ton prénom », « à la forme nosotros », « en corrigeant », « les jours ») = autre chose.
+            var mots = Mot().Matches(ExpressionNeutre().Replace(lien, " ")).Select(x => x.Value).ToList();
+            return mots.Count <= LienMots && mots.All(MotNeutre) && (avant || !lien.Contains(':'));
         }
 
         /// <summary>Le lien entre l'ordre et le modèle : « after moi », « bien fort », « por favor », « en voz alta »…</summary>
         private const int LienMots = 5;
+
+        /// <summary>Un prénom (majuscule) ou un mot de la liste fermée <see cref="MotsNeutres"/>.</summary>
+        private static bool MotNeutre(string mot) => char.IsUpper(mot[0]) || MotsNeutres.Contains(mot);
+
+        /// <summary>
+        /// Politesse, manière, « toi / tú / ahora », mots qui désignent le modèle, indices de prononciation. Liste FERMÉE :
+        /// un mot absent rend la consigne « autre chose que redire » (null), jamais l'inverse.
+        /// </summary>
+        private static readonly HashSet<string> MotsNeutres = new(StringComparer.OrdinalIgnoreCase)
+        {
+            // manière
+            "bien", "fort", "très", "doucement", "lentement", "tranquillement", "calmement", "clairement", "exactement",
+            "encore", "aussi", "juste", "vite", "despacio", "despacito", "lento", "lentamente", "claro", "claramente",
+            "alto", "fuerte", "exactamente", "más", "mas", "slowly", "again", "aloud", "loud", "out", "clearly",
+            // toi / maintenant
+            "toi", "tú", "tu", "ahora", "maintenant", "now", "conmigo", "with", "me",
+            // le modèle
+            "la", "le", "l", "lo", "cette", "ce", "cet", "esta", "este", "esa", "ese", "phrase", "frase", "palabra", "mot",
+            "là", "it", "this", "word", "sentence",
+            // indices de prononciation (« en roulant le r », « marcando la erre »)
+            "en", "r", "rr", "erre", "jota", "son", "sonido", "roulant", "marcando", "accent", "acento", "tonique", "tónico",
+            "please",
+        };
+
+        /// <summary>Expressions neutres de plusieurs mots, retirées avant de compter le lien.</summary>
+        [GeneratedRegex(@"mot\s+pour\s+mot|palabra\s+por\s+palabra|s['’]il\s+te\s+pla[iî]t|s['’]il\s+vous\s+pla[iî]t|por\s+favor|en\s+voz\s+alta|[àa]\s+voix\s+haute|encore\s+une\s+fois|une\s+(?:autre\s+)?fois|una\s+vez|otra\s+vez|de\s+nouveau|de\s+nuevo|apr[èe]s\s+moi|after\s+(?:moi|me)|despu[ée]s\s+de\s+m[ií]|comme\s+moi|como\s+yo",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex ExpressionNeutre();
+
+        [GeneratedRegex(@"-\s*les\b|(?:lo|la)s\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex PronomPluriel();
 
         /// <summary>Le modèle est annoncé : écoute (<see cref="EcouteAvant"/>) ou « la phrase / le mot / voici / la répétition ».</summary>
         [GeneratedRegex(@"[ée]cout|\bescuch|apr[èe]s\s+moi|\bpronon|\broul[ée]|\ble\s+son\b|\b(?:frase|palabra|phrase|mot|voici|r[ée]p[ée]tition|repetici[oó]n)\b|\baqu[ií]\s+(?:tienes|va)\b",
