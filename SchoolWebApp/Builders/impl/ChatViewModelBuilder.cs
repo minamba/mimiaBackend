@@ -4492,7 +4492,8 @@ namespace SchoolWebApp.Api.Builders.impl
                 && !exercicesTypeEnJeu && longueurApresCopie is null)
             {
                 var messagesDeLEleve = historique.Where(m => m.Role == "user").Select(m => (string?)m.Contenu).Append(contenu).ToList();
-                var debutCorrection = NouvelleVersionDuTexte.DebutDeLaCorrection(messagesDeLEleve);
+                // #89 lot 9 v2 (Omar) : -1 aussi quand l'élève demande un modèle à recopier, ou la version juste après un essai.
+                var debutCorrection = TexteFideleAuTableau.DebutDuFiltre(messagesDeLEleve);
                 if (debutCorrection >= 0)
                 {
                     textesRecents = messagesDeLEleve.Skip(debutCorrection).ToList();
@@ -5159,7 +5160,8 @@ namespace SchoolWebApp.Api.Builders.impl
             var filtreReponse = reponseCherchee is { } cherchee ? new ReponseNonDonnee(cherchee.Valeur) : null;
             // #89 lot 9 : le tableau et les citations restent fidèles à son texte — voir TexteFideleAuTableau.
             if (textesRecents is not null && textesAnciens is not null)
-                filtreTexteFidele = new TexteFideleAuTableau(textesRecents, textesAnciens, gardeVerdict: fautesSuresDuTexte.Count > 0);
+                filtreTexteFidele = new TexteFideleAuTableau(textesRecents, textesAnciens, gardeVerdict: fautesSuresDuTexte.Count > 0,
+                    TexteFideleAuTableau.ModelesDuProf(historique.Select(m => (m.Role != "user", (string?)m.Contenu))));
 
             // DES CONSIGNES PLUTÔT QUE DES FILTRES — tâche 0000o (22/11/2026), décision du coordinateur selon la règle de Min's :
             // 4e tour de contrôle d'Omar où les filtres de PHRASES cassaient des phrases (« Ce que tu as dit, mais c'est le mot
