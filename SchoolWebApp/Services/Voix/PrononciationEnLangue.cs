@@ -123,6 +123,11 @@ namespace SchoolWebApp.Api.Services.Voix
         [GeneratedRegex(@"[ée]cri|\btape|tradu|conjug|phrase|r[ée]pond|choisi|trouve|compl[èe]te|invente|en\s+fran[çc]ais|veut\s+dire", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex SuiteAutreQueRedire();
 
+        /// <summary>#114 v2 (Ismail) : la phrase qui introduit le mot est une consigne de production ou de compréhension
+        /// (« dis-moi ce que tu as compris », « je commence : », « voici un exemple »), pas une écoute à redire.</summary>
+        [GeneratedRegex(@"\bcompr(?:is|ends?)\b|\bdis-moi\b|\braconte|\bpr[ée]sente|\bje\s+commence|\bexemple|\bvoici\s+un", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex ConsigneDeProduction();
+
         /// <summary>
         /// #114 : l'ordre et le mot dans LA MÊME balise, l'ordre suivi de « : » (« [ES]Vale, vamos a practicar. Repite:
         /// perro.[/ES] »). Le mot va du « : » à la fin de la balise.
@@ -227,20 +232,27 @@ namespace SchoolWebApp.Api.Services.Voix
         }
 
         /// <summary>
-        /// #114 KO lot 12 : « [ES]perro[/ES] ↵↵ À toi ! » en fin de message, retenu seulement si le professeur vient de faire
-        /// écouter le mot (dans les ~200 caractères avant la balise) ou si la suite de « À toi, » est un ordre de redire — et
-        /// jamais si cette suite demande d'écrire, de traduire ou d'inventer (« À toi, fais une phrase avec ce mot ! »).
+        /// #114 KO lot 12 : « [ES]perro[/ES] ↵↵ À toi ! » en fin de message. #114 v2 (Ismail) :
+        /// - « À toi, … » avec une suite : retenu SEULEMENT si la suite est un ordre de redire (liste blanche : répète, redis,
+        ///   essaie, prononce, « dernier essai »…) — « À toi, présente-toi / mets-le au pluriel / épelle-le » ne le sont pas ;
+        /// - « À toi » seul : retenu seulement si la PHRASE qui introduit le mot (depuis la dernière fin de phrase) fait
+        ///   écouter, sans consigne de production (« dis-moi ce que tu as compris », « je commence : », « voici un exemple »).
+        ///   Pas une fenêtre de N caractères : elle attrapait « Bonne prononciation ! » du tour d'avant.
         /// </summary>
         private static Match? ATonTour(string fin)
         {
             var m = BalisePuisATon().Match(fin);
             if (!m.Success) return null;
 
-            var suite = m.Groups["suite"].Success ? m.Groups["suite"].Value : string.Empty;
-            if (SuiteAutreQueRedire().IsMatch(suite)) return null;
+            if (m.Groups["suite"].Success)
+            {
+                var suite = m.Groups["suite"].Value;
+                return SuiteDeRedire().IsMatch(suite) && !SuiteAutreQueRedire().IsMatch(suite) ? m : null;
+            }
 
-            var avant = Balise().Replace(fin[Math.Max(0, m.Index - 200)..m.Index], " ");
-            return EcouteAvant().IsMatch(avant) || SuiteDeRedire().IsMatch(suite) ? m : null;
+            var debut = m.Index > 0 ? fin.LastIndexOfAny(FinsDePhrase, m.Index - 1) + 1 : 0;
+            var phrase = Balise().Replace(fin[debut..m.Index], " ");
+            return EcouteAvant().IsMatch(phrase) && !ConsigneDeProduction().IsMatch(phrase) ? m : null;
         }
 
         /// <summary>

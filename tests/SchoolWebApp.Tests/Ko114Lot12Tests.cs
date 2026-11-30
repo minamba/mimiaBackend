@@ -53,6 +53,19 @@ namespace SchoolWebApp.Tests
         public void A_toi_qui_n_est_pas_une_repetition(string parole) =>
             Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
 
+        // 🟠 d'Ismail (v2) : consignes ordinaires d'un cours de langue avec « À toi » après le mot — production,
+        // transformation, compréhension. Toutes prises pour une prononciation sur 9df3ec6.
+        [Theory]
+        [InlineData("Écoute : [ES]Me llamo Lucía[/ES]. À toi, présente-toi !")]
+        [InlineData("Très bonne prononciation ! Maintenant, pour décrire ta famille, je commence : [ES]Tengo un hermano[/ES]. À toi !")]
+        [InlineData("Écoute la phrase et dis-moi ce que tu as compris : [ES]Ana va al cine[/ES]. À toi !")]
+        [InlineData("Écoute bien : [ES]perro[/ES]. À toi, mets-le au pluriel !")]
+        [InlineData("Écoute bien : [ES]el gato[/ES]. À toi, épelle-le !")]
+        [InlineData("Tu as bien écouté l'histoire. Le mot important était [ES]la playa[/ES]. À toi, raconte-moi la suite !")]
+        [InlineData("Bonne prononciation ! Nouveau mot à apprendre : [ES]la casa[/ES]. À toi, utilise-le !")]
+        public void A_toi_consigne_ordinaire_d_Ismail(string parole) =>
+            Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
+
         // Seconde (élève 34) : « Repite: X. » reste jugé (4/4 au retest).
         [Theory]
         [InlineData("[ES]Repite: gato.[/ES]", "gato")]
