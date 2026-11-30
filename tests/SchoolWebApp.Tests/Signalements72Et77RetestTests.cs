@@ -100,6 +100,25 @@ namespace SchoolWebApp.Tests
             Assert.Null(CalculAuTableau.ReponseCherchee(messages, Eleve77));
         }
 
+        // Question EXACTE de Nora (journal d'Adam, m77/journal.txt, 02:35:35) + réponse « Après » seule → pas FAUX.
+        private const string Nora77Exacte = "Maintenant, dis-moi : 700, c'est avant ou après 500 ?";
+
+        [Theory]
+        [InlineData("Après")]
+        [InlineData("Après.")]
+        [InlineData(Eleve77)]
+        public void Ko77_question_exacte_de_Nora_apres_est_juste(string eleve)
+        {
+            var messages = new[]
+            {
+                "[ARDOISE]\n0         500        1000\n|----------|----------|\n           ↑\n          500\n[/ARDOISE]\n" + Nora77Exacte,
+            };
+            var v = CalculAuTableau.Juger(messages, eleve);
+            Assert.True(v is null || v.Jugement != CalculAuTableau.Jugement.Faux,
+                $"verdict inattendu : {v?.Jugement} (attendu {v?.Attendu}) pour « {eleve} »");
+            Assert.Null(CalculAuTableau.ReponseCherchee(messages, eleve));
+        }
+
         [Theory]
         // Contre-cas : les vraies questions de suite restent jugées.
         [InlineData("Quel nombre vient juste après 500 ?", "501", "700")]
