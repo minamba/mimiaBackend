@@ -37,6 +37,15 @@ namespace SchoolWebApp.Api.Services
         private static partial Regex AvecComplement();
 
         /// <summary>
+        /// #100 KO lot 8 (🟡 d'Adam, Lucía) : « Je réécoute le texte sur Marta, écoute bien : » — c'est le professeur qui
+        /// relit, pas l'élève. Sans « te » et devant un article ou un démonstratif seulement (« je réécoute ta phrase »
+        /// peut être juste : le professeur réécoute l'élève).
+        /// </summary>
+        [GeneratedRegex(
+            @"\b(?<je>[Jj]e)\s+réécoute(?=\s+(?:l['’]|le\s|la\s|les\s|ce\s|cet\s|cette\s|ces\s|un\s|une\s|tout\s|toute\s))")]
+        private static partial Regex SansPronom();
+
+        /// <summary>
         /// LA QUESTION DE LA SUITE SANS SON SUJET — Minamba, le 21/11/2026, signalement #53 (point mineur d'Adam) :
         /// « Et après 74, ça vient ? », à l'écrit comme à l'oral, au lieu de « qu'est-ce qui vient ? ». C'est le
         /// modèle qui l'écrit ainsi (aucun filtre ne retire de mots ici), et il se recopie. Règle étroite : seulement
@@ -88,7 +97,8 @@ namespace SchoolWebApp.Api.Services
             if (!texte.Contains("réécoute", StringComparison.Ordinal)) return texte;
 
             var corrige = AvecPronom().Replace(texte, "${je} ${a} ${quoi} fais réécouter");
-            return AvecComplement().Replace(corrige, "${je} ${a} fais réécouter");
+            corrige = AvecComplement().Replace(corrige, "${je} ${a} fais réécouter");
+            return SansPronom().Replace(corrige, "${je} te fais réécouter");
         }
     }
 }

@@ -69,7 +69,7 @@ namespace SchoolWebApp.Api.Services
         /// « La última. Entonces hablé. Otra frase: … » (une SUITE sans « ? », trop longue pour <see cref="Concerne"/>).
         /// Message de <see cref="MotsMaxMessage"/> mots au plus ; un nombre reste à <see cref="ReponseChiffree"/> (#85).
         /// </summary>
-        public static string? ReponseAvantQuestion(string? messageEleve, string? dernierDuProfesseur)
+        public static string? ReponseAvantQuestion(string? messageEleve, string? dernierDuProfesseur, bool coursDeLangue = false)
         {
             if (string.IsNullOrWhiteSpace(messageEleve) || string.IsNullOrWhiteSpace(dernierDuProfesseur)) return null;
             var dit = Regex.Replace(messageEleve, @"\[[^\]]*\]", " ").Trim();
@@ -96,13 +96,24 @@ namespace SchoolWebApp.Api.Services
             // un poco español. Je n'ai pas le ñ […]. Comment je fais ? ». Le rappel ne citait que « Me llamo Adam » : le
             // professeur, sans « español » sous les yeux, a redemandé le ñ qui y était. Quand il a demandé de RÉÉCRIRE,
             // la réponse peut tenir en plusieurs phrases : on y joint les suivantes tant que le tout reste court.
+            // #100 KO lot 8 (30/11/2026) : même message, mais après l'ACCUEIL (« Tu veux qu'on continue sur ça ? ») : pas de
+            // demande de réécrire, donc seul « Me llamo Adam » était cité. En cours de langue, ses phrases dans la langue
+            // forment un tout à juger : on les joint, jusqu'à la première phrase en français (« Je n'ai pas le ñ… »).
             if (DemandeDeReecrire().IsMatch(dernierHorsTableau))
                 reponse = Prolonger(dit, fin, reponse, mots);
+            else if (coursDeLangue)
+                reponse = Prolonger(dit, fin, reponse, mots, arretAuFrancais: true);
             return reponse;
         }
 
+        /// <summary>#100 KO lot 8 : une phrase en français (deux mots-outils français au moins) clôt les phrases dans la langue.</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:je|j['’]|tu|n['’]|pas|mon|ma|mes|sur|avec|pour|c['’]est|est|des|du|ai|suis|comment|quoi|clavier)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex MotOutilFrancais();
+
+        private static bool EnFrancais(string phrase) => MotOutilFrancais().Matches(phrase).Count >= 2;
+
         /// <summary>#100 KO : joint à la réponse les phrases suivantes (ni question, ni non-réponse), <see cref="MotsMax"/> mots en tout.</summary>
-        private static string Prolonger(string dit, Match fin, string reponse, int mots)
+        private static string Prolonger(string dit, Match fin, string reponse, int mots, bool arretAuFrancais = false)
         {
             var debut = fin.Index + fin.Length;
             while (fin.Value[0] is '.' or '!' or '\n')
@@ -111,7 +122,8 @@ namespace SchoolWebApp.Api.Services
                 if (!suivante.Success || suivante.Value[0] is '?' or '¿') break;
                 var phrase = dit[debut..suivante.Index].Trim();
                 var n = Mot().Matches(phrase).Count;
-                if (n == 0 || mots + n > MotsMax || NonReponse().IsMatch(phrase) || DebutDeQuestion().IsMatch(phrase)) break;
+                if (n == 0 || mots + n > MotsMax || NonReponse().IsMatch(phrase) || DebutDeQuestion().IsMatch(phrase)
+                    || (arretAuFrancais && EnFrancais(phrase))) break;
                 reponse = dit[..suivante.Index].Trim();
                 mots += n;
                 fin = suivante;
@@ -153,11 +165,15 @@ namespace SchoolWebApp.Api.Services
         /// <summary>Le rappel quand la réponse courte est suivie d'une question (<see cref="ReponseAvantQuestion"/>).
         /// « Juge-la telle qu'elle est écrite » : réponse TAPÉE seulement. Venue du micro (dit au micro ou verdict de voix
         /// reçu), elle se juge au SON : un mot juste mal transcrit n'est jamais compté faux (Min's, CORRIGER d'Omar #100).</summary>
-        public static string RappelAvecQuestion(string reponse, bool venuDuMicro = false) =>
+        public static string RappelAvecQuestion(string reponse, bool venuDuMicro = false, string? langue = null) =>
             "[UNE PHRASE COURTE, PUIS UNE QUESTION OU AUTRE CHOSE : « " + reponse + " ». SI cette phrase répond à la "
             + "question de TON DERNIER message, donne D'ABORD ton verdict, jugé à neuf sur elle (pas sur un tour précédent) : "
             + "si elle est juste, COMMENCE par « Oui » — jamais « pas tout à fait », « presque » ou « non » devant une "
             + "réponse juste. "
+            // #100 KO lot 8 : après l'accueil, sa phrase en espagnol ne « répond » à rien, et Lucía l'ignorait.
+            + (langue is null ? string.Empty
+                : "Cours de " + langue + " : même si elle ne répond pas à ta question, si elle est en " + langue
+                  + ", juge-la D'ABORD, en une phrase qui la cite (juste : « … : c'est juste ! » ; sinon nomme la faute). ")
             + (venuDuMicro ? string.Empty
                 : "Elle est TAPÉE : juge-la TELLE QU'ELLE EST ÉCRITE ICI (lettres, accents, ñ compris) ; si elle est juste, "
                   + "ne la redemande pas. ")

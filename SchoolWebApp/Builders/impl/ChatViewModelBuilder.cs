@@ -4521,15 +4521,17 @@ namespace SchoolWebApp.Api.Builders.impl
                 var fautesTapees = LangueEtrangereAuTour.FautesTapees(contexte.Conversation.AgentSlug, contenu, venuDuMicro);
                 var precisionLangue = LangueEtrangereAuTour.PrecisionDuVerdict(contexte.Conversation.AgentSlug, venuDuMicro);
                 var suffixeLangue = precisionLangue is null ? string.Empty : " " + precisionLangue;
+                var nomLangue = LangueEtrangereAuTour.NomDeLaLangueDu(contexte.Conversation.AgentSlug);
                 if (ReponseCourte.Concerne(contenu, dernierDuProfesseur))
                     declencheur += "\n\n" + (fautesTapees ? LangueEtrangereAuTour.PasDeOuiSurUneFaute : ReponseCourte.Rappel + suffixeLangue);
                 // #87 v2 : cède au rappel d'exercice type (#90) et à une copie déjà jugée (#88, rien de plus sur une copie).
                 // #80 : FaitNomDuTexte reste dans la branche Concerne ci-dessus ; ce rappel reste en else if.
                 else if (!exercicesTypeEnJeu && longueurApresCopie is null
-                    && ReponseCourte.ReponseAvantQuestion(contenu, dernierDuProfesseur) is { } reponseAvantQuestion)
+                    && ReponseCourte.ReponseAvantQuestion(contenu, dernierDuProfesseur, coursDeLangue: nomLangue is not null)
+                        is { } reponseAvantQuestion)
                     declencheur += "\n\n" + (fautesTapees
                         ? LangueEtrangereAuTour.PasDeOuiSurUneFaute
-                        : ReponseCourte.RappelAvecQuestion(reponseAvantQuestion, venuDuMicro) + suffixeLangue);
+                        : ReponseCourte.RappelAvecQuestion(reponseAvantQuestion, venuDuMicro, nomLangue) + suffixeLangue);
             }
 
             // TAPER LE Ñ (signalement #100) — voir ClavierEspagnol : professeurs d'espagnol seulement, sur ces tours-là.

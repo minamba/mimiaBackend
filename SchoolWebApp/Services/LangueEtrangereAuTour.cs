@@ -26,6 +26,10 @@ namespace SchoolWebApp.Api.Services
             ["ar"] = "arabe",
         };
 
+        /// <summary>Le nom de la langue enseignée par ce professeur (« espagnol »), ou null (français, pas une langue).</summary>
+        public static string? NomDeLaLangueDu(string? agentSlug) =>
+            PromptsPedagogiques.LangueDe(agentSlug) is { } l && l != "fr" ? NomDeLaLangue.GetValueOrDefault(l, "la langue") : null;
+
         // ------------------------------------------------------------------ orthographe (espagnol)
 
         /// <summary>

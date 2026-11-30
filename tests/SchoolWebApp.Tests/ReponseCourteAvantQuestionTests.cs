@@ -207,6 +207,50 @@ namespace SchoolWebApp.Tests
             Assert.Equal(ClavierEspagnol.Fait, ClavierEspagnol.FaitPour("[mot : año] je trouve pas la touche"));
         }
 
+        /// <summary>#100 KO lot 8 : le dernier message de Lucía était l'ACCUEIL (fil lot8-es5e, 05:24:25), pas une demande de réécrire.</summary>
+        private const string AccueilLucia = "[TABLEAU_EFFACE]\n\n¡Hola Adam! Bon retour.\n\nTout à l'heure, on travaillait tes phrases "
+            + "avec \"está\" :\n\n[ARDOISE]\nMi madre está cansada.\n[/ARDOISE]\n\nTu veux qu'on continue sur ça, ou tu as autre chose en tête ?";
+
+        [Fact]
+        public void Ko100_lot8_apres_l_accueil_en_cours_de_langue_toute_la_phrase_est_citee_et_jugee()
+        {
+            // Avant : « Me llamo Adam » seul, et « SI cette phrase répond à ta question » → Lucía l'ignorait.
+            Assert.Equal("Me llamo Adam", ReponseCourte.ReponseAvantQuestion(MessageAdam, AccueilLucia));
+            var reponse = ReponseCourte.ReponseAvantQuestion(MessageAdam, AccueilLucia, coursDeLangue: true);
+            Assert.Equal("Me llamo Adam. Hablo un poco español", reponse);
+            var rappel = ReponseCourte.RappelAvecQuestion(reponse!, langue: "espagnol");
+            Assert.Contains("« Me llamo Adam. Hablo un poco español »", rappel);
+            Assert.Contains("Cours de espagnol : même si elle ne répond pas à ta question", rappel);
+            Assert.Contains("c'est juste !", rappel);
+            Assert.Contains("ne la redemande pas", rappel);
+            // Hors cours de langue : rien de nouveau dans le rappel.
+            Assert.DoesNotContain("Cours de", ReponseCourte.RappelAvecQuestion(reponse!));
+        }
+
+        [Theory]
+        // La 1re phrase en français arrête les phrases dans la langue.
+        [InlineData("Tengo doce años. Je n'ai pas le ñ sur mon clavier. Comment je fais ?", "Tengo doce años")]
+        [InlineData("Me gusta el fútbol. Mi hermano también. Tu peux m'aider pour la suite ?", "Me gusta el fútbol. Mi hermano también")]
+        [InlineData("Hello, I am Adam. I like football. C'est juste ?", "Hello, I am Adam. I like football")]
+        // Jamais une question ni au-delà de 12 mots.
+        [InlineData("Me llamo Adam. ¿Y tú? Comment on dit âge ?", "Me llamo Adam")]
+        public void Ko100_lot8_phrases_dans_la_langue_jusqu_au_francais(string message, string attendue)
+        {
+            Assert.Equal(attendue, ReponseCourte.ReponseAvantQuestion(message, AccueilLucia, coursDeLangue: true));
+        }
+
+        [Theory]
+        [InlineData("Je réécoute le texte sur Marta, écoute bien :", "Je te fais réécouter le texte sur Marta, écoute bien :")]
+        [InlineData("Alors je réécoute l'histoire.", "Alors je te fais réécouter l'histoire.")]
+        // Juste : le professeur réécoute l'élève, ou « je te réécoute » seul.
+        [InlineData("Redis-la, je réécoute ta phrase.", "Redis-la, je réécoute ta phrase.")]
+        [InlineData("Vas-y, je te réécoute.", "Vas-y, je te réécoute.")]
+        [InlineData("Je te réécoute l'histoire.", "Je te fais réécouter l'histoire.")]
+        public void Ko100_lot8_je_reecoute_le_texte_devient_je_te_fais_reecouter(string texte, string attendu)
+        {
+            Assert.Equal(attendu, TournuresFautives.Corriger(texte));
+        }
+
         [Fact]
         public void Une_reponse_seule_garde_l_ancien_rappel()
         {
