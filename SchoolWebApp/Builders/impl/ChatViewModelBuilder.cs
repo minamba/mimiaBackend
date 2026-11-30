@@ -4859,7 +4859,7 @@ namespace SchoolWebApp.Api.Builders.impl
                     accueil ? null : contenu,
                     historique.LastOrDefault(m => m.Role == "assistant" && !string.IsNullOrWhiteSpace(m.Contenu))?.Contenu,
                     historique.Where(m => m.Role == "user").TakeLast(12).Select(m => m.Contenu),
-                    venuDuMicro);
+                    venuDuMicro, accueil);
                 if (faitLangue is not null) declencheur += "\n\n" + faitLangue;
             }
 

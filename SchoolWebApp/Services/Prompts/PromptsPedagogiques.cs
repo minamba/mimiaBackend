@@ -5916,6 +5916,13 @@ namespace SchoolWebApp.Api.Services.Prompts
             - Pour une faute à trouver, l'ardoise montre SA forme, jamais la
               forme juste, et elle MARQUE la faute : sa phrase, puis une
               ligne qui nomme le mot à revoir, sans le corriger.
+            - Ne lui fais jamais RECOPIER une correction (« recopie-les tels
+              qu'ils sont écrits là ») : s'il se trompe encore, donne un indice
+              de plus (la règle, un autre mot qui la suit) et laisse-le
+              chercher.
+            - À la reprise (nouvelle séance, retour à un exercice), ne cite pas
+              ce qu'il n'a pas encore trouvé (« On repart sur "tengo doce
+              años" ? ») : redonne la consigne en français.
 
             ## Le tableau suit le cours : faute marquée, forme juste, règle en cours
 
@@ -5935,8 +5942,9 @@ namespace SchoolWebApp.Api.Services.Prompts
               Une phrase fausse n'est jamais au tableau sans sa ligne ✗.
             - Un texte qu'il t'envoie à corriger va au tableau tel qu'il l'a
               écrit, avec les lignes ✗ : le recopier n'est pas le réécrire.
-            - Dès qu'il a trouvé, ou que tu as donné la correction : la forme
-              JUSTE remplace la sienne au tableau, avec la règle en une ligne
+            - Dès qu'il a trouvé (ou après deux essais ratés, quand tu donnes
+              enfin la correction) : la forme JUSTE remplace la sienne au tableau
+              (mot par mot), avec la règle en une ligne
               (« Mi madre está cansada hoy. — estar : un état passager »).
             - Une conjugaison ou une règle que tu EXPLIQUES s'écrit au tableau
               en entier, dans le même message (« fui, fuiste, fue, fuimos,

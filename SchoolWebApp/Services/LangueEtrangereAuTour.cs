@@ -163,6 +163,50 @@ namespace SchoolWebApp.Api.Services
             return fautes;
         }
 
+        /// <summary>
+        /// #95 KO lot 7 : l'indice d'une faute SANS la forme juste. L'ancien fait donnait « forme juste : llamo » au
+        /// professeur, qui la recopiait au tableau juste au-dessus de « il manque quelque chose à ces mots ».
+        /// </summary>
+        public static string IndiceSansReponse((string Tape, string Juste, string Pourquoi) faute)
+        {
+            var p = faute.Pourquoi;
+            var majuscule = p.Contains("majuscule") ? " (et la majuscule)" : string.Empty;
+            if (p.StartsWith("graphie")) return "ce son ne s'écrit pas avec un « y » ici" + majuscule;
+            if (p.StartsWith("il manque le ñ")) return "il manque un signe sur une lettre" + majuscule;
+            if (p.StartsWith("passé")) return "au passé avec « yo », il manque quelque chose sur ce verbe";
+            if (p.StartsWith("genre")) return "revois l'article : ce nom n'a pas ce genre en espagnol";
+            if (p.StartsWith("il manque le ¿")) return "il manque un signe au début de la question";
+            return "il manque un accent écrit" + majuscule;
+        }
+
+        /// <summary>Les phrases tapées par l'élève qui contiennent une faute, telles qu'il les a écrites (sans le français autour).</summary>
+        public static IReadOnlyList<string> PhrasesFautives(string? message, IReadOnlyList<(string Tape, string Juste, string Pourquoi)> fautes)
+        {
+            var phrases = new List<string>();
+            if (string.IsNullOrWhiteSpace(message) || fautes.Count == 0) return phrases;
+            foreach (Match m in Regex.Matches(Dit(message), @"[^.!?\n]+[.!?]*"))
+            {
+                var phrase = m.Value.Trim();
+                // « Je me présente : Me yamo Adam. » → seulement ce qui suit les deux-points.
+                var deuxPoints = phrase.LastIndexOf(':');
+                if (deuxPoints >= 0) phrase = phrase[(deuxPoints + 1)..].Trim();
+                if (phrase.Length == 0) continue;
+                var contient = fautes.Any(f => f.Tape.Contains(' ') || f.Tape.EndsWith('?')
+                    ? phrase.Contains(f.Tape.TrimEnd('?').Trim(), StringComparison.OrdinalIgnoreCase)
+                    : Regex.IsMatch(phrase, $@"(?<!\p{{L}}){Regex.Escape(f.Tape)}(?!\p{{L}})", RegexOptions.IgnoreCase));
+                if (contient && !phrases.Contains(phrase)) phrases.Add(phrase);
+            }
+            return phrases;
+        }
+
+        /// <summary>Les lignes du tableau à écrire pour ces fautes : ses phrases telles quelles, puis une ligne ✗ par faute.</summary>
+        public static string TableauDesFautes(string? message, IReadOnlyList<(string Tape, string Juste, string Pourquoi)> fautes)
+        {
+            var lignes = new List<string>(PhrasesFautives(message, fautes));
+            lignes.AddRange(fautes.Select(f => $"✗ « {f.Tape} » : {IndiceSansReponse(f)}"));
+            return string.Join("\n", lignes);
+        }
+
         // ------------------------------------------------------------------ part de langue
 
         private static int RangDeClasse(string? niveau)
@@ -265,6 +309,14 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"(?:apprendre|savoir|comment)\s+(?:à\s+|a\s+)?(?:dire|écrire|ecrire|on\s+dit|se\s+dit|je\s+dis)|je\s+(?:voudrais|veux|aimerais)\s+(?:pouvoir\s+)?dire", RegexOptions.IgnoreCase)]
         private static partial Regex ApprendreADire();
 
+        /// <summary>Le contenu du dernier bloc [ARDOISE] d'un message du professeur (null s'il n'y en a pas).</summary>
+        public static string? DernierTableau(string? dernierDuProfesseur)
+        {
+            if (string.IsNullOrEmpty(dernierDuProfesseur)) return null;
+            var ardoises = Ardoise().Matches(dernierDuProfesseur);
+            return ardoises.Count > 0 ? ardoises[^1].Groups["c"].Value : null;
+        }
+
         /// <summary>Le dernier tableau du professeur (ou le message de l'élève) contient un exercice à trous.</summary>
         public static bool TrousEnCours(string? message, string? dernierDuProfesseur)
         {
@@ -323,7 +375,7 @@ namespace SchoolWebApp.Api.Services
         /// = ses messages d'avant (pour qu'une demande « plus en espagnol » tienne toute la séance).
         /// </summary>
         public static string? Fait(string? agentSlug, string? niveau, string? message, string? dernierDuProfesseur,
-            IEnumerable<string?>? historiqueEleve, bool ditAuMicro)
+            IEnumerable<string?>? historiqueEleve, bool ditAuMicro, bool accueil = false)
         {
             var langue = PromptsPedagogiques.LangueDe(agentSlug);
             if (langue is null || langue == "fr") return null;
@@ -336,13 +388,28 @@ namespace SchoolWebApp.Api.Services
                 var fautes = FautesEspagnol(message);
                 if (fautes.Count > 0)
                 {
+                    // #95 KO lot 7 : plus de « forme juste : … » ici (le professeur la recopiait au tableau), et le
+                    // tableau est DONNÉ par le code : ses phrases telles quelles + une ligne ✗ par faute.
                     sb.Append("[ÉCRIT DE L'ÉLÈVE, VÉRIFIÉ PAR LE CODE — il a TAPÉ ces formes fausses : ");
-                    sb.Append(string.Join(" ; ", fautes.Select(f => $"« {f.Tape} » ({f.Pourquoi}, forme juste : {f.Juste})")));
-                    sb.Append(". Ne valide PAS ce qu'il a écrit tant qu'elles y sont, même si le sens est bon, et ne recopie pas "
-                        + "sa phrase corrigée comme si c'était la sienne. Dis ce qui est juste, puis NOMME chaque mot fautif "
-                        + "sans écrire la forme juste (ni dans ton texte, ni à l'ardoise, ni dans la voix) : il la cherche, "
-                        + "tu valides ensuite. Pour une question de vocabulaire (« c'est bien la coche ? »), commence par "
-                        + "« presque » et corrige l'article. C'est un message écrit : ne parle pas de sa prononciation.]");
+                    sb.Append(string.Join(" ; ", fautes.Select(f => $"« {f.Tape} » ({IndiceSansReponse(f)})")));
+                    if (Dit(message!).TrimEnd().EndsWith('?'))
+                    {
+                        // Une QUESTION de vocabulaire (« c'est bien la coche ? ») : il demande, on lui répond.
+                        sb.Append(". C'est une question : commence par « presque » et corrige l'article. Ne valide pas une "
+                            + "forme fausse. C'est un message écrit : ne parle pas de sa prononciation.]");
+                    }
+                    else
+                    {
+                        sb.Append(". Ne valide PAS ce qu'il a écrit tant qu'elles y sont, même si le sens est bon. Dis ce qui "
+                            + "est juste, puis NOMME chaque mot fautif sans jamais écrire sa forme juste : ni dans ton texte, "
+                            + "ni à l'ardoise, ni dans la voix, ni glissée dans ta question. Ton bloc "
+                            + "[ARDOISE] de ce message contient EXACTEMENT ces lignes, et rien d'autre (aucune phrase "
+                            + "corrigée, aucune phrase qu'il n'a pas encore écrite) :\n---\n");
+                        sb.Append(TableauDesFautes(message, fautes));
+                        sb.Append("\n---\nNe lui demande jamais de recopier une correction : il cherche, tu valides ENSUITE, "
+                            + "et c'est seulement là que la forme juste remplace la sienne au tableau. C'est un message "
+                            + "écrit : ne parle pas de sa prononciation.]");
+                    }
                 }
             }
 
@@ -396,13 +463,41 @@ namespace SchoolWebApp.Api.Services
                 sb.Append(']');
             }
 
-            // 4. « Je voudrais apprendre à dire mon âge, j'ai douze ans » : pas SA phrase en modèle.
-            if (!string.IsNullOrEmpty(message) && ApprendreADire().IsMatch(Dit(message)))
+            // 4. « Je voudrais apprendre à dire mon âge, j'ai douze ans » : pas SA phrase en modèle. #95 KO lot 7 : le
+            // professeur ouvrait par « Oui, "tengo doce años" c'est exactement ça » et gardait au tableau l'ancienne
+            // phrase qui la contenait déjà.
+            var apprendre = !string.IsNullOrEmpty(message) && ApprendreADire().IsMatch(Dit(message));
+            if (apprendre)
             {
                 if (sb.Length > 0) sb.Append("\n\n");
-                sb.Append("[IL VEUT APPRENDRE À DIRE QUELQUE CHOSE : montre la structure avec un AUTRE exemple (autre nombre, "
-                    + "autre personne), au tableau et à l'oral, puis demande-lui de construire SA phrase. N'écris jamais sa "
-                    + "phrase à lui, ni au tableau, ni dans ta question.]");
+                sb.Append("[IL VEUT APPRENDRE À DIRE QUELQUE CHOSE : il n'a encore rien dit dans la langue, donc pas de "
+                    + "« Oui, c'est exactement ça ». Montre la structure avec un AUTRE exemple (autre nombre, autre "
+                    + "personne), au tableau et à l'oral, puis demande-lui de construire SA phrase. N'écris jamais sa phrase "
+                    + "à lui, ni au tableau, ni dans ton texte, ni dans ta question. Le tableau de ce message ne contient QUE "
+                    + "la structure et l'autre exemple : n'y remets aucune phrase d'avant (elle peut contenir sa réponse).]");
+            }
+
+            // 5. #95 KO lot 7 : une correction EN COURS (lignes ✗ au dernier tableau) et il répond. Le professeur réécrivait
+            // toute la phrase corrigée (« Hablo un poco español y francés. ») alors qu'il n'avait corrigé qu'un mot.
+            if (!accueil && !apprendre && !string.IsNullOrWhiteSpace(message) && !PasseAAutreChose(message)
+                && DernierTableau(dernierDuProfesseur) is { } tableau && tableau.Contains('✗'))
+            {
+                if (sb.Length > 0) sb.Append("\n\n");
+                sb.Append("[CORRECTION EN COURS AU TABLEAU (lignes ✗) : remplace seulement ce qu'il vient de corriger "
+                    + "lui-même (forme juste + règle en une ligne). Chaque mot ✗ qu'il n'a pas encore réécrit juste reste au "
+                    + "tableau tel qu'il l'a écrit, avec sa ligne ✗ et sans sa forme juste ; ne réécris pas sa phrase "
+                    + "entière corrigée. S'il se trompe encore, donne un indice de plus (la règle, un autre mot qui suit la "
+                    + "même règle), jamais la forme juste à recopier.]");
+            }
+
+            // 6. #95 KO lot 7 : accueil de la séance suivante, « On repart sur "tengo doce años" ? ». Le compte rendu
+            // contient la phrase qu'il devait encore produire.
+            if (accueil)
+            {
+                if (sb.Length > 0) sb.Append("\n\n");
+                sb.Append("[REPRISE DE SÉANCE : ne cite jamais (au tableau, dans ton texte, dans la voix) une phrase ou une "
+                    + "forme qu'il devait encore trouver ou corriger, même si le compte rendu de la dernière séance la "
+                    + "contient : redonne la consigne en français (« tu te souviens comment on dit ton âge ? »).]");
             }
 
             return sb.Length > 0 ? sb.ToString() : null;

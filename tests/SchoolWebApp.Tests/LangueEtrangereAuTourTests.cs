@@ -20,7 +20,7 @@ namespace SchoolWebApp.Tests
             var f = Fait("Ayer yo hable con mi amigo.", "SECONDE");
             Assert.NotNull(f);
             Assert.Contains("« hable »", f);
-            Assert.Contains("hablé", f);
+            Assert.DoesNotContain("hablé", f); // #95 KO lot 7 : la forme juste n'est plus donnée au professeur
             Assert.Contains("Ne valide PAS", f);
         }
 
