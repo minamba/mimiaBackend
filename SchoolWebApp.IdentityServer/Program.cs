@@ -125,6 +125,45 @@ if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(goo
 }
 
 // ---------------------------------------------------------------------------
+// Connexion Apple — Camara, le 30/11/2026 : « comme pour Google, la connexion via Apple ».
+// Même règle que Google : elle n'existe que si ses identifiants sont là (user-secrets en dev, variables
+// d'environnement en production, JAMAIS d'appsettings versionné), et son bouton n'apparaît qu'alors.
+//
+//   Authentication:Apple:ClientId    l'identifiant du « Services ID » créé chez Apple (ex. fr.mimia.connexion)
+//   Authentication:Apple:TeamId      l'identifiant de l'équipe Apple Developer (10 caractères)
+//   Authentication:Apple:KeyId       l'identifiant de la clé « Sign in with Apple » (10 caractères)
+//   Authentication:Apple:PrivateKey  le CONTENU du fichier AuthKey_XXXX.p8 (les retours à la ligne peuvent être
+//                                    écrits « \n » dans une variable d'environnement)
+//
+// Le secret client qu'Apple demande est un jeton signé avec cette clé, régénéré par le paquet lui-même.
+// L'adresse de retour à déclarer chez Apple : https://<serveur d'identité>/signin-apple.
+// ---------------------------------------------------------------------------
+var appleClientId = builder.Configuration["Authentication:Apple:ClientId"];
+var appleTeamId = builder.Configuration["Authentication:Apple:TeamId"];
+var appleKeyId = builder.Configuration["Authentication:Apple:KeyId"];
+var applePrivateKey = builder.Configuration["Authentication:Apple:PrivateKey"]?.Replace("\\n", "\n");
+
+if (!string.IsNullOrWhiteSpace(appleClientId) && !string.IsNullOrWhiteSpace(appleTeamId)
+    && !string.IsNullOrWhiteSpace(appleKeyId) && !string.IsNullOrWhiteSpace(applePrivateKey))
+{
+    builder.Services.AddAuthentication()
+        .AddApple(options =>
+        {
+            options.ClientId = appleClientId;
+            options.TeamId = appleTeamId;
+            options.KeyId = appleKeyId;
+            options.GenerateClientSecret = true;
+            options.PrivateKey = (_, _) => Task.FromResult(applePrivateKey.AsMemory());
+            options.CallbackPath = "/signin-apple";
+
+            // Le nom n'est transmis par Apple qu'à la PREMIÈRE connexion ; l'adresse, à chaque fois (souvent une
+            // adresse relais @privaterelay.appleid.com, que l'utilisateur peut choisir de masquer).
+            options.Scope.Add("name");
+            options.Scope.Add("email");
+        });
+}
+
+// ---------------------------------------------------------------------------
 // OpenIddict
 // ---------------------------------------------------------------------------
 builder.Services.AddOpenIddict()

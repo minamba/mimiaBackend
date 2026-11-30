@@ -660,14 +660,14 @@ namespace SchoolWebApp.IdentityServer.Controllers
             if (remoteError is not null)
             {
                 _logger.LogWarning("Erreur renvoyée par le fournisseur externe : {Error}", remoteError);
-                TempData["ErreurExterne"] = "La connexion avec Google a échoué. Réessayez ou utilisez votre email.";
+                TempData["ErreurExterne"] = "La connexion a échoué. Réessayez ou utilisez votre email.";
                 return RedirectToAction(nameof(Login), new { returnUrl });
             }
 
             var info = await _signInManager.GetExternalLoginInfoAsync();
             if (info is null)
             {
-                TempData["ErreurExterne"] = "Impossible de récupérer les informations Google. Réessayez.";
+                TempData["ErreurExterne"] = "Impossible de récupérer vos informations de connexion. Réessayez.";
                 return RedirectToAction(nameof(Login), new { returnUrl });
             }
 
@@ -731,12 +731,13 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 return RedirectToAction(nameof(Login), new { returnUrl });
             }
 
-            // 2. Pas encore lié : on récupère l'email fourni par Google.
+            // 2. Pas encore lié : on récupère l'email fourni par le fournisseur (Google, Apple).
             var email = info.Principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
             if (string.IsNullOrWhiteSpace(email))
             {
                 TempData["ErreurExterne"] =
-                    "Google n’a pas transmis d’adresse e-mail. Créez un compte avec votre adresse e-mail à la place.";
+                    $"{info.ProviderDisplayName ?? info.LoginProvider} n’a pas transmis d’adresse e-mail. "
+                    + "Créez un compte avec votre adresse e-mail à la place.";
                 return RedirectToAction(nameof(Register), new { returnUrl });
             }
 
@@ -752,8 +753,8 @@ namespace SchoolWebApp.IdentityServer.Controllers
                     return RedirectToAction(nameof(Login), new { returnUrl });
                 }
 
-                // Google vient de prouver qu'il tient cette boîte : la
-                // confirmation par mail n'apporterait rien de plus, et
+                // Google (ou Apple) vient de prouver qu'il tient cette boîte :
+                // la confirmation par mail n'apporterait rien de plus, et
                 // laisserait un compte bloqué alors qu'il est déjà vérifié.
                 if (!existingUser.EmailConfirmed)
                 {
@@ -766,12 +767,12 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 return RedirectToLocalOrHome(returnUrl);
             }
 
-            // 4. Création d'un nouveau compte parent depuis Google.
+            // 4. Création d'un nouveau compte parent depuis Google ou Apple (adresse déjà vérifiée par eux).
             var user = new ApplicationUser
             {
                 UserName = email,
                 Email = email,
-                EmailConfirmed = true, // Google a déjà vérifié l'adresse.
+                EmailConfirmed = true, // Google ou Apple a déjà vérifié l'adresse.
                 Prenom = info.Principal.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value,
                 Nom = info.Principal.FindFirst(System.Security.Claims.ClaimTypes.Surname)?.Value,
                 FournisseurExterne = info.LoginProvider

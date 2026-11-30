@@ -308,6 +308,28 @@ h1 {
 .btn-google:hover { background: var(--bg); }
 .btn-google svg { width: 18px; height: 18px; flex-shrink: 0; }
 
+/* LE BOUTON APPLE (30/11/2026) : noir à logo blanc, comme le demandent les règles d'Apple ; sous celui de Google. */
+.btn-apple {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    margin-top: 10px;
+    padding: 12px 16px;
+    border: 1px solid #000;
+    border-radius: 10px;
+    background: #000;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.btn-apple:hover { background: #1c1c1e; }
+.btn-apple svg { width: 17px; height: 17px; flex-shrink: 0; }
+
 .separator {
     display: flex;
     align-items: center;
@@ -1030,6 +1052,20 @@ html.blue-sky .auth-card {
 
 .btn-google:hover { background: color-mix(in srgb, var(--lueur) 14%, var(--card)); }
 .btn-google svg { width: 24px; height: 24px; }
+
+/* Apple, même forme de pilule que Google ici, toujours noir à logo blanc. */
+.btn-apple {
+    padding: 15px 18px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    background: #000;
+    font-size: 17px;
+    font-weight: 700;
+    box-shadow: 0 0 14px rgba(255, 255, 255, 0.12);
+}
+
+.btn-apple:hover { background: #1c1c1e; }
+.btn-apple svg { width: 22px; height: 22px; }
 
 /* « Pas encore de compte ? » avec sa silhouette, et la note d'en bas avec son « i ». */
 .auth-card > .auth-switch:last-child::before,
