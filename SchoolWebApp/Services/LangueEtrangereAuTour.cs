@@ -86,6 +86,17 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"(?<!\p{L})(?<art>el|la|un|una|los|las|unos|unas)\s+(?<nom>\p{L}+)(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex ArticleNom();
 
+        /// <summary>
+        /// #104 KO lot 8 : accord de l'adjectif avec une PERSONNE dont le genre est sûr (« Mi madre esta cansado hoy. »).
+        /// Sujet en liste fermée (personnes de la famille, de la classe, él/ella), puis ser/estar à la 3e personne, puis
+        /// un adjectif en liste fermée (état ou trait courant), sans rien entre les deux : aucun nom n'y passe.
+        /// </summary>
+        [GeneratedRegex(@"(?<!\p{L})(?<!(?<!\p{L})de\s+(?:(?:mi|tu|su|mis|tus|sus|la|el|los|las|nuestr[oa]s?)\s+)?)(?<suj>madre|hermana|abuela|t[ií]a|prima|amiga|profesora|ni[nñ]a|chica|mujer|hija|ella|padre|hermano|abuelo|t[ií]o|primo|amigo|profesor|ni[nñ]o|chico|hombre|hijo|[eé]l)\s+(?:es|est[aá]|era|estaba|parece)\s+(?:muy\s+)?(?<adj>(?:cansad|enfadad|preocupad|ocupad|sentad|content|enferm|aburrid|dormid|casad|enamorad|despiert|mojad|segur|tranquil|preparad|perdid|hart|emocionad|sorprendid|nervios|alt|baj|guap|delgad|gord|rubi|moren|simp[aá]tic|antip[aá]tic|generos|perezos|trabajador|divertid|car[ií]ños|tímid|timid|list)(?<fin>[oa]))(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex AccordSujetAdjectif();
+
+        private static readonly HashSet<string> SujetsFeminins = new(StringComparer.OrdinalIgnoreCase)
+        { "madre", "hermana", "abuela", "tía", "tia", "prima", "amiga", "profesora", "niña", "nina", "chica", "mujer", "hija", "ella" };
+
         /// <summary>Une phrase interrogative espagnole : mot interrogatif ou verbe usuel de question.</summary>
         [GeneratedRegex(@"(?<!\p{L})(?:cómo|qué|dónde|cuándo|cuál|cuáles|quién|cuánto|cuánta|cuántos|puedes|tienes|eres|estás|hay|se dice|te gusta|vienes|quieres)(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex InterrogatifEspagnol();
@@ -150,6 +161,16 @@ namespace SchoolWebApp.Api.Services
                     $"genre : « {nom} » est {(defini == "el" ? "masculin" : "féminin")} en espagnol"));
             }
 
+            foreach (Match m in AccordSujetAdjectif().Matches(dit))
+            {
+                var suj = m.Groups["suj"].Value;
+                var feminin = SujetsFeminins.Contains(suj);
+                var adj = m.Groups["adj"].Value;
+                if ((m.Groups["fin"].Value.ToLowerInvariant() == "a") == feminin || !vus.Add(adj)) continue;
+                fautes.Add((adj, adj[..^1] + (feminin ? "a" : "o"),
+                    $"accord : « {suj} » est {(feminin ? "féminin" : "masculin")}, l'adjectif s'accorde"));
+            }
+
             // ¿ oublié : une phrase finie par « ? », espagnole, sans « ¿ ».
             foreach (Match m in Regex.Matches(dit, @"[^.!?¿¡\n]*\?"))
             {
@@ -175,6 +196,7 @@ namespace SchoolWebApp.Api.Services
             if (p.StartsWith("il manque le ñ")) return "il manque un signe sur une lettre" + majuscule;
             if (p.StartsWith("passé")) return "au passé avec « yo », il manque quelque chose sur ce verbe";
             if (p.StartsWith("genre")) return "revois l'article : ce nom n'a pas ce genre en espagnol";
+            if (p.StartsWith("accord")) return "revois l'accord : de qui parles-tu, masculin ou féminin ?";
             if (p.StartsWith("il manque le ¿")) return "il manque un signe au début de la question";
             return "il manque un accent écrit" + majuscule;
         }
@@ -354,6 +376,12 @@ namespace SchoolWebApp.Api.Services
             "[Cours de langue, réponse TAPÉE : « juste » veut dire aussi bien ÉCRITE (accents, ñ, ¿ ¡, article et genre). "
             + "Une seule faute d'écriture, et ce n'est pas un « Oui ».]";
 
+        /// <summary>#104 KO lot 8 : la forme juste ne monte jamais seule au tableau, la règle l'accompagne.</summary>
+        public const string RegleApresBonneReponse =
+            "[SI TU VALIDES SA RÉPONSE : ton [ARDOISE] de ce message montre la forme juste ET, juste dessous, la règle en "
+            + "une ligne (« Mi madre está cansada hoy. » puis « estar : un état passager ») ; jamais la phrase seule. Si "
+            + "elle est fausse : sa phrase telle qu'il l'a écrite + une ligne ✗ par faute que tu cites.]";
+
         /// <summary>La même précision hors espagnol (Marine, anglais…) : sans « ñ, ¿ ¡ ».</summary>
         public const string JusteVeutDireBienEcriteAutres =
             "[Cours de langue, réponse TAPÉE : « juste » veut dire aussi bien ÉCRITE (orthographe exacte de chaque mot). "
@@ -419,10 +447,14 @@ namespace SchoolWebApp.Api.Services
                         sb.Append(". Ne valide PAS ce qu'il a écrit tant qu'elles y sont, même si le sens est bon. Dis ce qui "
                             + "est juste, puis NOMME chaque mot fautif sans jamais écrire sa forme juste : ni dans ton texte, "
                             + "ni à l'ardoise, ni dans la voix, ni glissée dans ta question. Ton bloc "
-                            + "[ARDOISE] de ce message contient EXACTEMENT ces lignes, et rien d'autre (aucune phrase "
-                            + "corrigée, aucune phrase qu'il n'a pas encore écrite) :\n---\n");
+                            + "[ARDOISE] de ce message contient EXACTEMENT ces lignes (aucune phrase corrigée, aucune "
+                            + "phrase qu'il n'a pas encore écrite) :\n---\n");
                         sb.Append(TableauDesFautes(message, fautes));
-                        sb.Append("\n---\nNe lui demande jamais de recopier une correction : il cherche, tu valides ENSUITE, "
+                        // #104 KO lot 8 : « EXACTEMENT ces lignes, et rien d'autre » interdisait la ligne ✗ d'une faute
+                        // que le code ne voit pas (« cansado » : accord) alors que le professeur la citait.
+                        sb.Append("\n---\nSi tu lui signales une AUTRE faute (accord, verbe, pronom…), ajoute sa ligne "
+                            + "« ✗ « mot » : indice » sous celles-ci, sans la forme juste : chaque faute citée a sa ligne ✗. "
+                            + "Ne lui demande jamais de recopier une correction : il cherche, tu valides ENSUITE, "
                             + "et c'est seulement là que la forme juste remplace la sienne au tableau. C'est un message "
                             + "écrit : ne parle pas de sa prononciation.]");
                     }
@@ -433,7 +465,7 @@ namespace SchoolWebApp.Api.Services
             // relevait « esta » (= está) comme une faute d'écriture. Le code lui dit quels mots sont la transcription.
             else if (langue == "es")
             {
-                var perdus = FautesEspagnol(message).Where(f => !f.Pourquoi.StartsWith("genre")).ToList();
+                var perdus = FautesEspagnol(message).Where(f => !f.Pourquoi.StartsWith("genre") && !f.Pourquoi.StartsWith("accord")).ToList();
                 if (perdus.Count > 0)
                 {
                     sb.Append("[DIT AU MICRO, PAS TAPÉ — la transcription a écrit ");
@@ -495,8 +527,9 @@ namespace SchoolWebApp.Api.Services
 
             // 5. #95 KO lot 7 : une correction EN COURS (lignes ✗ au dernier tableau) et il répond. Le professeur réécrivait
             // toute la phrase corrigée (« Hablo un poco español y francés. ») alors qu'il n'avait corrigé qu'un mot.
-            if (!accueil && !apprendre && !string.IsNullOrWhiteSpace(message) && !PasseAAutreChose(message)
-                && DernierTableau(dernierDuProfesseur) is { } tableau && tableau.Contains('✗'))
+            var correctionEnCours = !accueil && !apprendre && !string.IsNullOrWhiteSpace(message) && !PasseAAutreChose(message)
+                && DernierTableau(dernierDuProfesseur) is { } tableau && tableau.Contains('✗');
+            if (correctionEnCours)
             {
                 if (sb.Length > 0) sb.Append("\n\n");
                 sb.Append("[CORRECTION EN COURS AU TABLEAU (lignes ✗) : remplace seulement ce qu'il vient de corriger "
@@ -504,6 +537,19 @@ namespace SchoolWebApp.Api.Services
                     + "tableau tel qu'il l'a écrit, avec sa ligne ✗ et sans sa forme juste ; ne réécris pas sa phrase "
                     + "entière corrigée. S'il se trompe encore, donne un indice de plus (la règle, un autre mot qui suit la "
                     + "même règle), jamais la forme juste à recopier.]");
+            }
+
+            // 5 bis. #104 KO lot 8 : après une bonne réponse, la forme juste s'écrivait SEULE au tableau (« Mi madre está
+            // cansada hoy. », « Me levanto a las siete. »), jamais la règle : la consigne du système était trop loin. Le
+            // rappel part quand il RÉPOND (pas de « ? ») à une question du professeur et que le code ne voit aucune faute.
+            if (!accueil && !apprendre && !correctionEnCours && !TrousEnCours(message, dernierDuProfesseur) && !string.IsNullOrWhiteSpace(message)
+                && !PasseAAutreChose(message) && !Dit(message).Contains('?')
+                && (langue != "es" || ditAuMicro || FautesEspagnol(message).Count == 0)
+                && !string.IsNullOrEmpty(dernierDuProfesseur) && Dit(dernierDuProfesseur).Contains('?')
+                && Regex.Matches(Dit(message), @"\p{L}+").Count >= 3)
+            {
+                if (sb.Length > 0) sb.Append("\n\n");
+                sb.Append(RegleApresBonneReponse);
             }
 
             // 6. #95 KO lot 7 : accueil de la séance suivante, « On repart sur "tengo doce años" ? ». Le compte rendu
