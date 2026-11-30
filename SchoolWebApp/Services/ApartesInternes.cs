@@ -41,6 +41,9 @@ namespace SchoolWebApp.Api.Services
 
         public static string Retirer(string? texte, out int retires)
         {
+            // #106 : les balises [TYPE_…] inventées partent aussi, aux mêmes quatre passages — voir BalisesInventees.
+            texte = BalisesInventees.Retirer(texte);
+
             if (string.IsNullOrEmpty(texte) || texte.IndexOf('(') < 0)
             {
                 retires = 0;
@@ -159,6 +162,7 @@ namespace SchoolWebApp.Api.Services
         public sealed class Filtre
         {
             private readonly StringBuilder _retenu = new();
+            private readonly BalisesInventees.Filtre _balises = new();
             private string _blancsAvant = string.Empty;
             private string _blancs = string.Empty;
             private int _profondeur;
@@ -168,7 +172,10 @@ namespace SchoolWebApp.Api.Services
             /// <summary>Nombre d'apartés retirés depuis le début du flux.</summary>
             public int Retires { get; private set; }
 
-            public string Passer(string? fragment)
+            // #106 : d'abord les balises [TYPE_…] inventées — voir BalisesInventees.
+            public string Passer(string? fragment) => PasserSansBalises(_balises.Passer(fragment));
+
+            private string PasserSansBalises(string? fragment)
             {
                 if (string.IsNullOrEmpty(fragment)) return string.Empty;
 
@@ -204,7 +211,8 @@ namespace SchoolWebApp.Api.Services
 
             public string Terminer()
             {
-                var sortie = new StringBuilder();
+                // Ce que le filtre des balises retenait encore passe d'abord par celui des apartés.
+                var sortie = new StringBuilder(PasserSansBalises(_balises.Terminer()));
 
                 if (_profondeur > 0)
                 {
