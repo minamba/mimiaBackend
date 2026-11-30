@@ -102,6 +102,33 @@ namespace SchoolWebApp.Api.Services.Voix
         private static partial Regex BalisePuisOrdre();
 
         /// <summary>
+        /// #114 KO lot 12 (Adam, 5e) : « Écoute bien, le r est roulé fort : [ES]perro[/ES] ↵↵ À toi ! » — le mot, puis « À toi »
+        /// (« à ton tour », « ¡Te toca! », « ¡Ahora tú! ») qui FINIT le message, seul ou avec une courte suite (« À toi, répète
+        /// "carro" ! », « À toi, c'est ton dernier essai ! »). Ne vaut demande que si le professeur vient de faire ÉCOUTER le mot
+        /// ou si la suite est un ordre de redire (voir <see cref="EcouteAvant"/>, <see cref="SuiteDeRedire"/>).
+        /// </summary>
+        [GeneratedRegex(@"\[ES\](?<texte>[^\[]*?)\[/ES\][\s.,:!]*(?:(?:allez|alors|vas-y|bon|et\s+maintenant|maintenant|venga|vamos)\s*[,!]?\s*)?(?:[àa]\s+toi|[àa]\s+ton\s+tour|¡?\s*te\s+toca|¡?\s*ahora\s+t[uú])(?:\s*[,:]\s*(?<suite>[^?\n.!¿]{1,60}))?\s*[!.]*\s*$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+        private static partial Regex BalisePuisATon();
+
+        /// <summary>« Écoute bien », « je te le fais réécouter », « répète après moi », « le r roulé » : le professeur fait entendre un son.</summary>
+        [GeneratedRegex(@"[ée]cout|\bescucha|apr[èe]s\s+moi|\bpronon|\broul[ée]|\ble\s+son\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex EcouteAvant();
+
+        /// <summary>La suite de « À toi, … » qui demande de redire le mot (« répète », « essaie », « dernier essai »).</summary>
+        [GeneratedRegex(@"r[ée]p[èée]te|redis|pronon|essai|essa(?:ie|ye)|vas-y|\bdis-le\b|repite|pronuncia", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex SuiteDeRedire();
+
+        /// <summary>La suite de « À toi, … » qui demande autre chose que de redire (écrire, traduire, inventer, répondre).</summary>
+        [GeneratedRegex(@"[ée]cri|\btape|tradu|conjug|phrase|r[ée]pond|choisi|trouve|compl[èe]te|invente|en\s+fran[çc]ais|veut\s+dire|\bavec\b|pluriel|f[ée]minin|masculin|contraire|\bmets|mettre|devine", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex SuiteAutreQueRedire();
+
+        /// <summary>#114 v2 (Ismail) : la phrase qui introduit le mot est une consigne de production ou de compréhension
+        /// (« dis-moi ce que tu as compris », « je commence : », « voici un exemple »), pas une écoute à redire.</summary>
+        [GeneratedRegex(@"\bcompr(?:is|ends?)\b|\bdis-moi\b|\braconte|\bpr[ée]sente|\bje\s+commence|\bexemple|\bvoici\s+un", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex ConsigneDeProduction();
+
+        /// <summary>
         /// #114 : l'ordre et le mot dans LA MÊME balise, l'ordre suivi de « : » (« [ES]Vale, vamos a practicar. Repite:
         /// perro.[/ES] »). Le mot va du « : » à la fin de la balise.
         /// </summary>
@@ -180,6 +207,7 @@ namespace SchoolWebApp.Api.Services.Voix
                 demande = OrdreDansLaBalise().Matches(fin).LastOrDefault();
                 dansLaBalise = demande is not null;
             }
+            demande ??= ATonTour(fin);
             if (demande is null || UnChoix().IsMatch(fin[(demande.Index + demande.Length)..])) return null;
 
             // #114 : « en espagnol » se cherche dans la PHRASE de la demande, pas dans tout le message (« répète-le après
@@ -201,6 +229,34 @@ namespace SchoolWebApp.Api.Services.Voix
                 return null;
 
             return Propre(cible);
+        }
+
+        /// <summary>
+        /// #114 KO lot 12 : « [ES]perro[/ES] ↵↵ À toi ! » en fin de message. #114 v2 (Ismail) :
+        /// - « À toi, … » avec une suite : retenu SEULEMENT si la suite est un ordre de redire (liste blanche : répète, redis,
+        ///   essaie, prononce, « dernier essai »…) — « À toi, présente-toi / mets-le au pluriel / épelle-le » ne le sont pas ;
+        /// - « À toi » seul : retenu seulement si la PHRASE qui introduit le mot (depuis la dernière fin de phrase) fait
+        ///   écouter, sans consigne de production (« dis-moi ce que tu as compris », « je commence : », « voici un exemple »).
+        ///   Pas une fenêtre de N caractères : elle attrapait « Bonne prononciation ! » du tour d'avant.
+        /// </summary>
+        private static Match? ATonTour(string fin)
+        {
+            var m = BalisePuisATon().Match(fin);
+            if (!m.Success) return null;
+
+            if (m.Groups["suite"].Success)
+            {
+                var suite = m.Groups["suite"].Value;
+                return SuiteDeRedire().IsMatch(suite) && !SuiteAutreQueRedire().IsMatch(suite) ? m : null;
+            }
+
+            // #114 v3 (Ismail) : « À toi » seul après une PHRASE entière (« Écoute ma réponse : [ES]Tengo doce años[/ES]. À toi ! »)
+            // = modèle à imiter, pas une répétition. Seul un mot ou deux (« perro », « el perro ») vaut demande de redire.
+            if (m.Groups["texte"].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length > 2) return null;
+
+            var debut = m.Index > 0 ? fin.LastIndexOfAny(FinsDePhrase, m.Index - 1) + 1 : 0;
+            var phrase = Balise().Replace(fin[debut..m.Index], " ");
+            return EcouteAvant().IsMatch(phrase) && !ConsigneDeProduction().IsMatch(phrase) ? m : null;
         }
 
         /// <summary>
