@@ -139,7 +139,8 @@ namespace SchoolWebApp.Api.Services
         public static string Fait(string attente) =>
             "[Fait pour ce tour, pour toi seul : il te pose une QUESTION à lui, alors que ta question « " + attente + " » attend "
             + "encore sa réponse. Réponds-lui d'abord, juste et court (2 à 3 phrases, un exemple au tableau si ça aide), sans "
-            + "lancer d'autre exercice ni poser d'autre question. Puis REPOSE ta question « " + attente + " » pour reprendre où "
+            + "lancer d'autre exercice ni poser d'autre question, et sans la renvoyer à plus tard (pas de « on y reviendra une "
+            + "autre fois »). Puis REPOSE ta question « " + attente + " » pour reprendre où "
             + "vous en étiez. Si sa question revient à te demander la réponse de la tienne, ne la donne pas (ta règle absolue "
             + "tient toujours) : un indice, puis ta question.]";
     }
