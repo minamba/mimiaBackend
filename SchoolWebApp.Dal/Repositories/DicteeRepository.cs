@@ -939,6 +939,25 @@ namespace SchoolWebApp.Dal.Repositories
                 .Select(Projection)
                 .ToListAsync(ct);
 
+        public async Task<IReadOnlyList<string>> MessagesEleveDepuisAsync(
+            int eleveId, int matiereId, DateTime depuis, CancellationToken ct = default)
+        {
+            var messages = await _context.Messages
+                .AsNoTracking()
+                .Where(m => m.Conversation!.EleveId == eleveId
+                    && m.Conversation.MatiereId == matiereId
+                    && m.DateCreation >= depuis
+                    && m.Role != "assistant"
+                    && m.Contenu != null)
+                .OrderByDescending(m => m.Id)
+                .Take(200)
+                .Select(m => m.Contenu!)
+                .ToListAsync(ct);
+
+            messages.Reverse();
+            return messages;
+        }
+
         public async Task<DicteeEleve?> GetDetailAsync(
             int dicteeId, int eleveId, CancellationToken ct = default) =>
             // Le filtre sur l'élève est la garde d'accès.

@@ -862,7 +862,12 @@ namespace SchoolWebApp.Api.Builders.impl
                     : "\n" + ecarts + "\n[Ces numéros font foi, même contre ce que tu as pu écrire "
                         + "à une séance précédente : si tu avais appelé « erreur 1 » un autre écart, "
                         + "c'était une erreur de ta part. Reprends au n°1, sauf si l'historique montre "
-                        + "que l'élève en a déjà corrigé — alors au premier numéro qui reste.]";
+                        + "que l'élève en a déjà corrigé — alors au premier numéro qui reste.]"
+                        // CE QU'IL A DÉJÀ CORRIGÉ, MÊME À UNE SÉANCE PRÉCÉDENTE — signalement #107 : voir EcartsDictee.DejaCorriges.
+                        + (EcartsDictee.FaitDejaCorriges(enAttente.TexteDicte, enAttente.Copie,
+                            await _dictees.MessagesEleveDepuisAsync(eleveId, matiereId, enAttente.DateCreation, ct)) is { } dejaCorriges
+                            ? "\n" + dejaCorriges
+                            : string.Empty);
 
                 // L'APPLICATION LA REMET AU TABLEAU ELLE-MÊME — Camara, le
                 // 04/10/2026 : « vu que le prof a dit qu'on reprenait la
@@ -2373,7 +2378,17 @@ namespace SchoolWebApp.Api.Builders.impl
                 if (correction.DicteeId is int id)
                 {
                     var dictee = await _dictees.GetDetailAsync(id, eleveId);
-                    return dictee is null ? null : FaitsDuTour(dictee.TexteDicte, dictee.Copie);
+                    if (dictee is null) return null;
+
+                    var faits = FaitsDuTour(dictee.TexteDicte, dictee.Copie);
+
+                    // CE QU'IL A DÉJÀ CORRIGÉ, MÊME À UNE SÉANCE PRÉCÉDENTE — signalement #107 (« On reprend ta dictée.
+                    // Erreur n°1 … « ru » » une 3e fois). Le message de ce tour se juge à part (Reecriture) : retiré ici.
+                    var messages = (await _dictees.MessagesEleveDepuisAsync(eleveId, dictee.MatiereId, dictee.DateCreation)).ToList();
+                    if (messages.Count > 0 && messages[^1] == message) messages.RemoveAt(messages.Count - 1);
+
+                    var dejaCorriges = EcartsDictee.FaitDejaCorriges(dictee.TexteDicte, dictee.Copie, messages);
+                    return dejaCorriges is null ? faits : (faits is null ? dejaCorriges : faits + "\n\n" + dejaCorriges);
                 }
 
                 return FaitsDuTour(correction.Dicte, correction.Copie);

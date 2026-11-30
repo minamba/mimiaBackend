@@ -271,7 +271,8 @@ namespace SchoolWebApp.Api.Services
             var lignes = ecarts.Select(e =>
                 $"n°{e.Numero} — dictée {(e.Dicte.Length > 0 ? $"« {e.Dicte} »" : ": rien")}"
                 + $" / sa copie {(e.Copie.Length > 0 ? $"« {e.Copie} »" : ": rien (mot oublié)")}"
-                + (e.Dicte.Length == 0 ? " (mot en trop)" : string.Empty));
+                + (e.Dicte.Length == 0 ? " (mot en trop)" : string.Empty)
+                + (LettresManquantes(e) is { } manque ? $" ({manque})" : string.Empty));
 
             return "[LES ÉCARTS NUMÉROTÉS AU TABLEAU — exactement ce que l'élève voit, "
                 + "calculé par l'application :\n"
@@ -283,6 +284,108 @@ namespace SchoolWebApp.Api.Services
                 + "numérotées. L'élève parle à voix haute et un mot étranger peut arriver déformé "
                 + "(« end » pour « and ») : rapporte ce qu'il dit à cette liste, et n'invente "
                 + "jamais un mot qui n'est pas dans les deux textes.]";
+        }
+
+        /// <summary>
+        /// LA LETTRE QUI MANQUE, DITE PAR LE CODE — signalement #107 (Adam, CE1, 30/11/2026) : « rue » / « ru » puis
+        /// « nez » / « ne » ; le professeur a dit « il manque la lettre « e » dans « ne », pour écrire « nez » » (il
+        /// avait recopié la lettre de l'erreur précédente). Un seul mot de chaque côté, et seulement les cas sûrs : la
+        /// copie est le début du mot dicté (lettres de la fin), ou le mot dicté moins UNE lettre. Sinon null.
+        /// </summary>
+        internal static string? LettresManquantes(EcartDictee e)
+        {
+            var d = CleMot(e.Dicte);
+            var c = CleMot(e.Copie);
+            if (c.Length == 0 || d.Length <= c.Length || d.Contains(' ') || c.Contains(' ')) return null;
+
+            if (d.StartsWith(c, StringComparison.Ordinal))
+            {
+                var fin = d[c.Length..];
+                return fin.Length == 1
+                    ? $"il manque la lettre « {fin} » à la fin"
+                    : $"il manque les lettres « {fin} » à la fin";
+            }
+
+            if (d.Length != c.Length + 1) return null;
+
+            for (var i = 0; i < d.Length; i++)
+            {
+                if (string.Concat(d.AsSpan(0, i), d.AsSpan(i + 1)) == c)
+                    return $"il manque la lettre « {d[i]} »";
+            }
+
+            return null;
+        }
+
+        [GeneratedRegex(@"corrig", RegexOptions.IgnoreCase)]
+        private static partial Regex ParleDeCorrection();
+
+        /// <summary>
+        /// LES ÉCARTS QU'IL A DÉJÀ CORRIGÉS, LUS SUR SES MESSAGES — signalement #107 (Adam, CE1, 30/11/2026) : dictée
+        /// en attente « sac. pot. rue. nez. chat. », « rue » et « nez » réécrits juste à la séance d'avant ; la séance
+        /// suivante repartait de « Erreur n°1 … « ru » », trois fois. Le professeur ne voit pas les séances passées.
+        ///
+        /// Un écart compte pour corrigé quand l'élève a écrit, après sa copie, un message COURT (au plus 3 mots, ou
+        /// le nombre de mots de l'écart + 2) — ou qui parle de correction (« j'ai déjà corrigé rue ») — contenant le
+        /// mot dicté tel quel, sans la forme fautive de sa copie, sans « ? » ni négation. Une phrase recopiée ou une
+        /// question qui cite le mot ne compte pas. La copie rendue au clavier (marquée) non plus.
+        /// </summary>
+        public static IReadOnlyList<EcartDictee> DejaCorriges(string? dicte, string? copie, IEnumerable<string?>? messagesEleve)
+        {
+            var ecarts = Calculer(dicte, copie);
+            if (ecarts is null || messagesEleve is null) return [];
+
+            var messages = messagesEleve
+                .Where(m => !string.IsNullOrWhiteSpace(m)
+                    && !m!.Contains("[DICT", StringComparison.OrdinalIgnoreCase)
+                    && !m.Contains('?')
+                    && !DebutInterrogatif().IsMatch(m))
+                .Select(m => (Texte: m!, Cles: Mots(m).Select(x => x.Cle).ToList()))
+                .Where(m => !m.Cles.Contains("pas") && !m.Cles.Contains("jamais") && !m.Cles.Contains("sais"))
+                .ToList();
+
+            static bool Contient(List<string> mots, List<string> suite)
+            {
+                if (suite.Count == 0 || suite.Count > mots.Count) return false;
+                for (var i = 0; i + suite.Count <= mots.Count; i++)
+                    if (mots.Skip(i).Take(suite.Count).SequenceEqual(suite)) return true;
+                return false;
+            }
+
+            return ecarts
+                .Where(e => e.Dicte.Length > 0)
+                .Where(e =>
+                {
+                    var juste = Mots(e.Dicte).Select(x => x.Cle).ToList();
+                    var fautif = Mots(e.Copie).Select(x => x.Cle).ToList();
+                    return messages.Any(m =>
+                        (m.Cles.Count <= Math.Max(3, juste.Count + 2) || ParleDeCorrection().IsMatch(m.Texte))
+                        && Contient(m.Cles, juste)
+                        && !Contient(m.Cles, fautif));
+                })
+                .ToList();
+        }
+
+        /// <summary>Le fait de <see cref="DejaCorriges"/>, ou null s'il n'a rien corrigé depuis sa copie.</summary>
+        public static string? FaitDejaCorriges(string? dicte, string? copie, IEnumerable<string?>? messagesEleve)
+        {
+            var corriges = DejaCorriges(dicte, copie, messagesEleve);
+            if (corriges.Count == 0) return null;
+
+            var restants = (Calculer(dicte, copie) ?? [])
+                .Where(e => corriges.All(c => c.Numero != e.Numero))
+                .ToList();
+
+            var liste = string.Join(", ", corriges.Select(e => $"n°{e.Numero} (« {CleMot(e.Dicte)} »)"));
+
+            return "[DÉJÀ CORRIGÉS PAR L'ÉLÈVE depuis sa copie — calculé par l'application sur ses messages, y compris "
+                + $"ceux d'une séance précédente : {liste}. Ne les lui redemande pas et ne les présente plus comme des "
+                + "erreurs à corriger. "
+                + (restants.Count > 0
+                    ? $"Reprends au n°{restants[0].Numero}, le premier qui reste "
+                        + $"(il reste : {string.Join(", ", restants.Select(e => $"n°{e.Numero}"))}).]"
+                    : "Il n'en reste aucun : dis-lui que toute sa dictée est corrigée, sans lui faire réécrire ces "
+                        + "mots.]");
         }
 
         /// <summary>

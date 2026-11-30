@@ -137,6 +137,14 @@ namespace SchoolWebApp.Domain.Repositories
         Task<IEnumerable<DicteeEleve>> GetParMatiereAsync(
             int eleveId, int matiereId, CancellationToken ct = default);
 
+        /// <summary>
+        /// Les messages de l'élève dans cette matière depuis <paramref name="depuis"/> (UTC), toutes séances
+        /// confondues, du plus ancien au plus récent — signalement #107 : ses corrections d'une dictée en attente
+        /// faites à une séance précédente. Lecture seule, bornée aux 200 plus récents.
+        /// </summary>
+        Task<IReadOnlyList<string>> MessagesEleveDepuisAsync(
+            int eleveId, int matiereId, DateTime depuis, CancellationToken ct = default);
+
         /// <summary>Une dictée complète, avec l'identité de l'élève, pour l'imprimer.</summary>
         Task<DicteeEleve?> GetDetailAsync(
             int dicteeId, int eleveId, CancellationToken ct = default);
