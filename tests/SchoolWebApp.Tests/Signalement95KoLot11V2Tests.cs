@@ -69,6 +69,37 @@ namespace SchoolWebApp.Tests
             Assert.Equal(sortie, Filtrer(garde, sortie, 7));
         }
 
+        [Fact]
+        public void Banc_cas_E_exemple_cite_de_plusieurs_mots_intact()
+        {
+            // Sortie réelle du banc (cas E) : la phrase d'exemple disparaissait derrière « Regarde encore « esta » ».
+            var garde = FormeJusteGarde.Pour(Fil(("user", "Mi madre esta cansada."), ("assistant", ProfEsta)), "Je ne comprends pas ser et estar.")!;
+            const string sortie = "\"estar\" sert pour un état. Par exemple \"estoy contento\", \"el libro está en la mesa\".";
+            Assert.Equal(sortie, Filtrer(garde, sortie, 4));
+        }
+
+        [Fact]
+        public void Sa_phrase_corrigee_citee_reste_une_correction()
+        {
+            var garde = FormeJusteGarde.Pour(Fil(("user", "Mi madre esta cansada hoy."), ("assistant", ProfEsta)), "Vale.")!;
+            Assert.StartsWith("Regarde encore « esta »", Filtrer(garde, "On écrit « Mi madre está cansada hoy ». ¿Seguimos?", 10_000));
+        }
+
+        [Fact]
+        public void Fait_du_tour_dit_les_mots_des_tableaux_d_avant_restants_et_deja_corriges()
+        {
+            const string profTrois = "Muy bien. [ARDOISE]\nMe yamo Adam. Hablo un poco espanol y frances.\n✗ « yamo » : ce son ne s'écrit pas avec un « y » ici\n"
+                + "✗ « espanol » : il manque un signe sur une lettre\n✗ « frances » : il manque un accent écrit\n[/ARDOISE]\nTu peux me réécrire ces mots ?";
+            var fil = Fil(("user", "Me yamo Adam. Hablo un poco espanol y frances."), ("assistant", profTrois),
+                ("user", "Me llamo Adam. Hablo un poco español."), ("assistant", "Bien. ¿Y francés?"),
+                ("user", "Mi madre esta cansada."), ("assistant", ProfEsta));
+            var (porteur, depuis) = LangueEtrangereAuTour.TableauAffiche(fil);
+            var fait = LangueEtrangereAuTour.Fait("agent-espagnol", "5E", "Mi madre esta cansada.", ProfEsta, null, false, false, porteur, depuis, fil)!;
+            Assert.Contains("Encore à corriger par lui : « esta »", fait);
+            Assert.Contains("Des tableaux d'avant, encore à corriger : « frances ».", fait);
+            Assert.Contains("Déjà corrigés par lui, ne les redemande plus : « yamo », « espanol ».", fait);
+        }
+
         // ------------------------------------------------ correction : jamais de phrase vide, jamais de question retirée
 
         [Theory]

@@ -25,6 +25,7 @@ namespace SchoolWebApp.Api.Services
         private readonly IReadOnlyList<(string Tape, string Juste, string Indice)> _gardes;
         private readonly StringBuilder _attente = new();
         private readonly HashSet<string> _indicesDonnes = new(StringComparer.OrdinalIgnoreCase);
+        private readonly IReadOnlyList<string> _textesEleve;
 
         /// <summary>Nombre de phrases ou de mots remplacés par le code dans ce flux.</summary>
         public int Remplacements { get; private set; }
@@ -35,7 +36,11 @@ namespace SchoolWebApp.Api.Services
         /// <summary>Essais ratés sur un mot ✗ après lesquels la forme juste peut être donnée (prompt : « deux essais ratés »).</summary>
         public const int EssaisAvantLaReponse = 2;
 
-        internal FormeJusteGarde(IReadOnlyList<(string Tape, string Juste, string Indice)> gardes) => _gardes = gardes;
+        internal FormeJusteGarde(IReadOnlyList<(string Tape, string Juste, string Indice)> gardes, IReadOnlyList<string>? textesEleve = null)
+        {
+            _gardes = gardes;
+            _textesEleve = textesEleve ?? [];
+        }
 
         /// <summary>
         /// La garde du tour, ou null (rien à garder). <paramref name="messageEnvoye"/> = le message du tour envoyé au modèle
@@ -64,7 +69,10 @@ namespace SchoolWebApp.Api.Services
             foreach (var f in LangueEtrangereAuTour.FautesEspagnol(reponse))
                 if (!f.Pourquoi.StartsWith("il manque le ¿") && !liberes.Contains(f.Tape))
                     Ajouter(gardes, f.Tape, f.Juste, LangueEtrangereAuTour.IndiceSansReponse(f));
-            return gardes.Count > 0 ? new FormeJusteGarde(gardes) : null;
+            // Ce qu'il a écrit (pour reconnaître SA phrase corrigée dans une citation de plusieurs mots).
+            var textes = fil.Where(m => m.Role == "user" && !string.IsNullOrWhiteSpace(m.Contenu)).Select(m => m.Contenu!)
+                .Append(reponse ?? string.Empty).Where(t => t.Length > 0).ToList();
+            return gardes.Count > 0 ? new FormeJusteGarde(gardes, textes) : null;
         }
 
         private static void Ajouter(List<(string, string, string)> gardes, string tape, string juste, string indice)
@@ -178,7 +186,7 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         private string RendrePhrase(string phrase)
         {
-            var trouves = _gardes.Where(g => Present(phrase, g.Juste) && EnCorrection(phrase, g.Tape, g.Juste)).ToList();
+            var trouves = _gardes.Where(g => Present(phrase, g.Juste) && EnCorrection(phrase, g.Tape, g.Juste, _textesEleve)).ToList();
             if (trouves.Count == 0) return phrase;
             // Une balise ([ES]…, [VOIX]…) dans la phrase : on n'y coupe rien, on remet la forme tapée.
             if (phrase.Contains('[') || phrase.Contains(']')) return Substituer(phrase, trouves);
@@ -230,17 +238,30 @@ namespace SchoolWebApp.Api.Services
         /// un mot de correction (« on écrit está », « c'est está », « está avec un accent »). Sinon c'est un mot de la
         /// conversation (« ¿Hablas español en casa? », « ¿Cómo está tu hermano? », « Esta frase está casi bien ») : il passe.
         /// </summary>
-        internal static bool EnCorrection(string phrase, string tape, string juste)
+        internal static bool EnCorrection(string phrase, string tape, string juste, IReadOnlyList<string> textesEleve)
         {
             var texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
             var mot = Regex.Escape(juste);
             const RegexOptions o = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-            if (Regex.IsMatch(texte, $@"[«""“*]\s*(?:\p{{L}}+\s+){{0,6}}{mot}(?!\p{{L}})[^«»""“”\n]{{0,60}}[»""”*]", o)) return true;
+            // Le mot cité SEUL (« "estáis" ») est une correction ; une citation de plusieurs mots ne l'est que si c'est SA
+            // phrase corrigée (« On écrit « Me llamo Adam » ») : « "el libro está en la mesa" » est un exemple, il passe.
+            foreach (Match q in Regex.Matches(texte, @"[«""“*]\s*(?<c>[^«»""“”*\n]{1,80}?)\s*[»""”*]"))
+            {
+                var cite = q.Groups["c"].Value;
+                if (!MotEntier(juste).IsMatch(cite)) continue;
+                if (Regex.IsMatch(cite, $@"^\W*{mot}\W*$", o)) return true;
+                var saForme = Normal(MotEntier(juste).Replace(cite, tape));
+                if (saForme.Length > 0 && textesEleve.Any(t => Normal(t).Contains(saForme, StringComparison.Ordinal))) return true;
+            }
             if (!string.Equals(tape, juste, StringComparison.OrdinalIgnoreCase) && MotEntier(tape).IsMatch(texte)) return true;
             // « como » sans accent seulement (IgnoreCase ne confond pas o et ó) : « ¿Cómo está tu hermano? » passe.
             if (Regex.IsMatch(texte, $@"(?<!\p{{L}})(?:{AvantLaCorrection})\s*{mot}(?!\p{{L}})", o)) return true;
             return Regex.IsMatch(texte, $@"(?<!\p{{L}}){mot}(?!\p{{L}}){ApresLaCorrection}", o);
         }
+
+        /// <summary>Minuscules, sans ponctuation ni blancs en trop (comparaison d'une citation avec ce qu'il a écrit).</summary>
+        private static string Normal(string s) =>
+            Regex.Replace(Regex.Replace(s.ToLowerInvariant(), @"[^\p{L}\p{N}]+", " "), @"\s+", " ").Trim();
 
         private static Regex MotEntier(string mot) =>
             new($@"(?<!\p{{L}}){Regex.Escape(mot)}(?!\p{{L}})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

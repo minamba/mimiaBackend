@@ -794,6 +794,23 @@ namespace SchoolWebApp.Api.Services
                     sb.Append($" Encore à corriger par lui : {string.Join(", ", reste.Select(t => $"« {t} »"))}. S'il ne les a "
                         + "pas réécrits (oubliés ou laissés de côté), redemande-les en les citant EXACTEMENT comme ci-dessus, "
                         + "jamais avec la lettre ou l'accent qui manque, ni dans « complète avec … ».");
+                // #95 KO lot 11 v2 (banc sur le fil exact) : le professeur relisait SES messages d'avant (« trois mots qui
+                // attendent : yamo, espanol, frances ») et redemandait des mots déjà corrigés par l'élève. Avec le fil, le code
+                // dit lesquels des autres tableaux restent et lesquels sont faits.
+                if (fil is not null)
+                {
+                    var liste = fil.ToList();
+                    var autres = MotsEnAttente(liste, message).Select(m => m.Tape)
+                        .Where(t => !reste.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList();
+                    var faits = liste.Where(m => m.Role == "assistant").SelectMany(m => CroixDuTableau(DernierTableau(m.Contenu)))
+                        .Where(c => c.Justes.Count > 0).Select(c => c.Tape).Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Where(t => !reste.Contains(t, StringComparer.OrdinalIgnoreCase) && !autres.Contains(t, StringComparer.OrdinalIgnoreCase))
+                        .ToList();
+                    if (autres.Count > 0)
+                        sb.Append($" Des tableaux d'avant, encore à corriger : {string.Join(", ", autres.Select(t => $"« {t} »"))}.");
+                    if (faits.Count > 0)
+                        sb.Append($" Déjà corrigés par lui, ne les redemande plus : {string.Join(", ", faits.Select(t => $"« {t} »"))}.");
+                }
                 sb.Append(']');
 
                 // #104 KO lot 10 : il a corrigé le DERNIER mot ✗ (« Mi madre está cansada hoy. ») et le professeur a dit

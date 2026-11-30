@@ -4905,7 +4905,8 @@ namespace SchoolWebApp.Api.Builders.impl
                     venuDuMicro, accueil,
                     // #95 KO lot 11 : le tableau affiché (dernier [ARDOISE] récent) et ce que l'élève a réécrit depuis.
                     tableauAffiche.Porteur, tableauAffiche.ReponsesDepuis,
-                    accueil ? historique.Select(m => (m.Role ?? string.Empty, (string?)m.Contenu)) : null);
+                    // #95 KO lot 11 v2 : le fil aussi en cours de séance (mots ✗ des tableaux d'avant restants / déjà corrigés).
+                    historique.Select(m => (m.Role ?? string.Empty, (string?)m.Contenu)));
                 if (faitLangue is not null) declencheur += "\n\n" + faitLangue;
             }
 
