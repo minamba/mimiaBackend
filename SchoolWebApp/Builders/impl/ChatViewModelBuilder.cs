@@ -4549,16 +4549,19 @@ namespace SchoolWebApp.Api.Builders.impl
                 var precisionLangue = LangueEtrangereAuTour.PrecisionDuVerdict(contexte.Conversation.AgentSlug, venuDuMicro);
                 var suffixeLangue = precisionLangue is null ? string.Empty : " " + precisionLangue;
                 var nomLangue = LangueEtrangereAuTour.NomDeLaLangueDu(contexte.Conversation.AgentSlug);
+                string? rappelSansFaute = null;
                 if (ReponseCourte.Concerne(contenu, dernierDuProfesseur))
-                    declencheur += "\n\n" + (fautesTapees ? LangueEtrangereAuTour.PasDeOuiSurUneFaute : ReponseCourte.Rappel + suffixeLangue);
+                    rappelSansFaute = ReponseCourte.Rappel + suffixeLangue;
                 // #87 v2 : cède au rappel d'exercice type (#90) et à une copie déjà jugée (#88, rien de plus sur une copie).
                 // #80 : FaitNomDuTexte reste dans la branche Concerne ci-dessus ; ce rappel reste en else if.
                 else if (!exercicesTypeEnJeu && longueurApresCopie is null
                     && ReponseCourte.ReponseAvantQuestion(contenu, dernierDuProfesseur, coursDeLangue: nomLangue is not null)
                         is { } reponseAvantQuestion)
-                    declencheur += "\n\n" + (fautesTapees
-                        ? LangueEtrangereAuTour.PasDeOuiSurUneFaute
-                        : ReponseCourte.RappelAvecQuestion(reponseAvantQuestion, venuDuMicro, nomLangue) + suffixeLangue);
+                    rappelSansFaute = ReponseCourte.RappelAvecQuestion(reponseAvantQuestion, venuDuMicro, nomLangue) + suffixeLangue;
+                // Audit espagnol 2 (D8) : avec des fautes tapées, « pas de Oui » quelle que soit la longueur de la réponse.
+                if (LangueEtrangereAuTour.RappelDuVerdict(fautesTapees, rappelSansFaute, copieDejaJugee: longueurApresCopie is not null)
+                        is { } rappelDuVerdict)
+                    declencheur += "\n\n" + rappelDuVerdict;
             }
 
             // TAPER LE Ñ (signalement #100) — voir ClavierEspagnol : professeurs d'espagnol seulement, sur ces tours-là.

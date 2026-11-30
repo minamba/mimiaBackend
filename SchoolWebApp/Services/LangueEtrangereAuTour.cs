@@ -49,6 +49,12 @@ namespace SchoolWebApp.Api.Services
             ["telefono"] = "teléfono", ["numero"] = "número", ["pagina"] = "página", ["sabado"] = "sábado",
             ["miercoles"] = "miércoles", ["platano"] = "plátano", ["rapido"] = "rápido",
             ["ultimo"] = "último", ["proximo"] = "próximo",
+            // Audit espagnol 2 (D8, « vi una pelicula ») : noms et adjectifs accentués courants au collège, jamais des mots
+            // sans leur accent (« medico » n'existe que comme verbe rare, « yo medico » : même choix que numero / ultimo).
+            ["pelicula"] = "película", ["peliculas"] = "películas", ["medico"] = "médico", ["medicos"] = "médicos",
+            ["sabados"] = "sábados", ["matematicas"] = "matemáticas", ["informatica"] = "informática",
+            ["lampara"] = "lámpara", ["boligrafo"] = "bolígrafo", ["simpatico"] = "simpático", ["simpatica"] = "simpática",
+            ["rapida"] = "rápida", ["examenes"] = "exámenes", ["jovenes"] = "jóvenes", ["musicas"] = "músicas",
             ["dias"] = "días", ["tio"] = "tío", ["tia"] = "tía",
             ["yamo"] = "llamo", ["yama"] = "llama", ["yamas"] = "llamas",
             // #94 : les autres personnes d'estar sans accent ne sont jamais des mots (≠ esta/estas, voir EstarSansAccent).
@@ -636,7 +642,21 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         public const string PasDeOuiSurUneFaute =
             "[SA RÉPONSE CONTIENT DES FAUTES D'ÉCRITURE (voir « ÉCRIT DE L'ÉLÈVE ») : elle n'est PAS juste. Ne commence pas par "
-            + "« Oui » et ne dis pas « c'est bien ça ».]";
+            // Audit espagnol 2 (D8) : « ¡Muy bien, Léa! La frase tiene buen sentido… » sur une phrase à deux fautes.
+            + "« Oui » ni par un compliment (« ¡Muy bien! », « ¡Bien! », « Bravo », « Parfait », « Excellent »), et ne dis pas "
+            + "« c'est bien ça ».]";
+
+        /// <summary>
+        /// Audit espagnol 2 (D8) : le rappel de verdict du tour. <paramref name="rappelSansFaute"/> = le rappel #87 que le
+        /// tour recevrait sans faute (réponse courte, ou réponse suivie d'une question), null sinon. Avec des fautes tapées
+        /// sûres, c'est toujours « pas de Oui », QUELLE QUE SOIT LA LONGUEUR (une phrase longue qui répond à « Cuéntame »
+        /// n'avait que le fait d'écrit et recevait « ¡Muy bien! ») ; seule exception gardée : une copie déjà jugée (#88,
+        /// rien de plus sur une copie). Sans faute tapée : rien ne change.
+        /// </summary>
+        public static string? RappelDuVerdict(bool fautesTapees, string? rappelSansFaute, bool copieDejaJugee) =>
+            !fautesTapees ? rappelSansFaute
+            : rappelSansFaute is not null || !copieDejaJugee ? PasDeOuiSurUneFaute
+            : null;
 
         public const string JusteVeutDireBienEcrite =
             "[Cours de langue, réponse TAPÉE : « juste » veut dire aussi bien ÉCRITE (accents, ñ, ¿ ¡, article et genre). "
