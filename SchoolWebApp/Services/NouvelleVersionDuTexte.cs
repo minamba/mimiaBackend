@@ -93,14 +93,16 @@ namespace SchoolWebApp.Api.Services
         /// #89 KO lot 7 (Adam, 30/11/2026, CE1) : avec les rappels, Adrien ne relevait encore que la majuscule et le point,
         /// puis recopiait le texte propre avec « tout est juste ». Il voyait les fautes (sa version les corrigeait) mais ne
         /// les listait jamais. Il les écrit d'abord dans un bloc que le code retire (<see cref="RelectureCachee"/>).
-        /// ~60 jetons de plus en sortie, sur ces tours seulement.
+        /// Coût réel (banc du 30/11, Omar) : le bloc faisait 6 à 8 lignes, ~100 à 150 jetons de sortie et ~1,5 à 2 s avant le
+        /// premier mot, sur ces tours seulement. #89 v2 : limité à 5 lignes (il n'en montre qu'une), soit ~90 jetons au plus.
         /// </summary>
         public const string RelireAvantDeParler =
             "AVANT de lui parler, commence ta réponse par " + RelectureCachee.Ouverture + " … " + RelectureCachee.Fermeture
-            + " (l'enfant ne le verra pas) : chaque faute qui reste dans son texte, une par ligne, au mot près (« mot écrit "
+            + " (l'enfant ne le verra pas) : les fautes qui restent dans son texte, une par ligne, au mot près (« mot écrit "
             + "→ ce qui ne va pas » : orthographe, accents, terminaison des verbes, accords, majuscule de CHAQUE phrase, "
-            + "point final), ou « aucune ». S'il y a au moins une ligne : ni « tout est juste » ni « bien écrit », et tu ne "
-            + "lui montres que la première.";
+            + "point final), 5 lignes AU PLUS (les premières du texte), ou « aucune ». Ferme TOUJOURS le bloc par "
+            + RelectureCachee.Fermeture + " avant de parler. S'il y a au moins une ligne : ni « tout est juste » ni « bien "
+            + "écrit », et tu ne lui montres que la première.";
 
         /// <summary>Combien de ses messages (celui du tour compris) on remonte pour retrouver sa demande.</summary>
         public const int MessagesDeLaDemande = 4;
@@ -194,8 +196,20 @@ namespace SchoolWebApp.Api.Services
             if (texte is null) return false;
             if (!precedentsDeLEleve.TakeLast(MessagesDeLaDemandePourUnMot).Any(DemandeLaCorrection)) return false;
 
-            return mots.Any(m => m.Length >= 3 && !PasUnMotDuTexte.Contains(m)
-                && texte.Any(t => t.Length >= 3 && Ecart(m, t) <= 2));
+            // #89 v2 (Omar) : un mot recopié TEL QUEL de son texte (accents compris) n'est pas une réécriture — c'est la
+            // réponse à une question du prof (« Quel est le verbe ? » → « chat ») : ReponseCourte la juge, pas ce rappel
+            // qui ferait dire « c'est bien écrit » à une mauvaise réponse.
+            var telsQuels = new HashSet<string>(
+                Mot().Matches(FaitEntreCrochets().Replace(precedentsDeLEleve[^1]!, " ")).Select(m => m.Value.ToLowerInvariant()),
+                StringComparer.Ordinal);
+            var motsDits = Mot().Matches(dit).Select(m => m.Value.ToLowerInvariant()).ToList();
+
+            return motsDits.Any(brut =>
+            {
+                var m = SansAccent(brut);
+                return m.Length >= 3 && !PasUnMotDuTexte.Contains(m) && !telsQuels.Contains(brut)
+                    && texte.Any(t => t.Length >= 3 && Ecart(m, t) <= 2);
+            });
         }
 
         /// <summary>Même cession que <see cref="Concerne(string?, string?, bool, bool)"/> (#90, #88).</summary>
