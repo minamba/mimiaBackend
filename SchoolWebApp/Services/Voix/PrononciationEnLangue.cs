@@ -77,7 +77,7 @@ namespace SchoolWebApp.Api.Services.Voix
         /// </remarks>
         private const string Ordre =
             @"(?<!\b(?:tu|je|te|il|elle)\s+)"
-            + @"(?:r[ée]p[èée]te(?:s|z|r)?|repete|redis|redire|prononce(?:s|z|r)?|dis(?=\s*(?::|\[ES\]))|r[ée]essaie|r[ée]essaye"
+            + @"(?:r[ée]p[èée]te(?:s|z|r)?|repete|redis|redire|prononce(?:s|z|r)?|dis(?=\s*(?::|\[ES\]))|r[ée]essa(?:ie|ye)r?"
             + @"|rep[ií]te(?:lo|la)?|repetid|pronuncia(?:lo|la)?|repeat|pronounce)";
 
         /// <summary>Ce qui peut séparer l'ordre de la balise : « -le », « après moi », « bien », « ce mot », « : »…</summary>
@@ -141,16 +141,33 @@ namespace SchoolWebApp.Api.Services.Voix
             if (string.IsNullOrWhiteSpace(parole) || LangueDuCours(langue) is null) return null;
 
             var fin = parole[Math.Max(0, parole.Length - ParoleMax)..];
-            if (PasUnePrononciation().IsMatch(Balise().Replace(fin, " "))) return null;
 
             var demande = OrdrePuisBalise().Matches(fin).LastOrDefault()
                 ?? BalisePuisOrdre().Matches(fin).LastOrDefault()
                 ?? OrdreDansLaBalise().Matches(fin).LastOrDefault();
             if (demande is null || UnChoix().IsMatch(fin[(demande.Index + demande.Length)..])) return null;
 
+            // #114 : la traduction ou la question de sens se cherche dans la PHRASE de la demande, pas dans tout le message
+            // (« répète-le après moi : [ES]perro[/ES] ↵ Attention, en espagnol le rr se roule » était refusé).
+            if (PasUnePrononciation().IsMatch(Balise().Replace(PhraseDe(fin, demande.Index, demande.Length), " "))) return null;
+
             var cible = demande.Groups["texte"].Value;
             return QuestionOuTrou().IsMatch(cible) ? null : Propre(cible);
         }
+
+        /// <summary>
+        /// La phrase (ou les phrases) qui contient la demande : du dernier « . ! ? » ou saut de ligne avant elle jusqu'au
+        /// prochain après elle, ponctuation finale comprise (« … : ça veut dire quoi ? »).
+        /// </summary>
+        private static string PhraseDe(string texte, int debut, int longueur)
+        {
+            var avant = debut > 0 ? texte.LastIndexOfAny(FinsDePhrase, debut - 1) + 1 : 0;
+            var finDemande = debut + longueur;
+            var apres = finDemande < texte.Length ? texte.IndexOfAny(FinsDePhrase, finDemande) : -1;
+            return texte[avant..(apres < 0 ? texte.Length : apres + 1)];
+        }
+
+        private static readonly char[] FinsDePhrase = ['.', '!', '?', '\n'];
 
         /// <summary>Le texte à dire, sans ponctuation ni balise ; null s'il est vide ou trop long pour une « courte phrase ».</summary>
         public static string? Propre(string? cible)

@@ -75,6 +75,28 @@ namespace SchoolWebApp.Tests
         public void Demandes_d_Adam_114(string parole, string attendu) =>
             Assert.Equal(attendu, PrononciationEnLangue.CibleADire(parole, "es"));
 
+        // #114 : les messages BRUTS de Lucía tels qu'enregistrés (messages 12474 à 12506 du retest), sauts de ligne compris.
+        // Cause de l'essai 1 : « en espagnol » APRÈS la demande (« Attention, en espagnol le rr… ») bloquait tout le message.
+        [Theory]
+        [InlineData("D'accord, on fait de la prononciation !\n\n[COMPREHENSION_SUPPRIMEE]dernier[/COMPREHENSION_SUPPRIMEE]\n\nÉcoute bien ce mot et répète-le après moi : [ES]perro[/ES]\n\nAttention, en espagnol le \"rr\" se roule bien fort, c'est très différent du \"r\" français.", "perro")]
+        [InlineData("¡Muy bien, Adam! \"Perro\" — le rr bien roulé, c'est exactement ça.\n\n[ARDOISE]\nperro\n[/ARDOISE]\n\nOn essaie un autre mot avec le même son ? Écoute et répète : [ES]carro[/ES]", "carro")]
+        [InlineData("Pas encore tout à fait, Adam, mais tu y es presque. Réessaie en m'écoutant bien : [ES]carro[/ES]", "carro")]
+        [InlineData("Pas encore, Adam : tu répètes \"perro\", mais on travaille un autre mot maintenant.\n\n[ARDOISE]\ncarro\n[/ARDOISE]\n\nÉcoute bien la première lettre, elle n'est pas pareille que dans \"perro\" : [ES]carro[/ES]\n\nTu peux réessayer ?", "carro")]
+        [InlineData("D'accord, Adam, on continue la prononciation !\n\n[ARDOISE]\npero\n[/ARDOISE]\n\nÉcoute bien, un seul \"r\" cette fois, c'est plus doux : [ES]pero[/ES]\n\nTu peux répéter ?", "pero")]
+        [InlineData("Pas encore, Adam : \"perro\" a le rr qui roule fort, mais \"pero\" n'a qu'un seul r, bien plus doux et rapide.\n\n[ARDOISE]\npero\n[/ARDOISE]\n\nEssaie de dire juste \"pe\" puis \"ro\" très vite à la suite, sans rouler la langue : [ES]pero[/ES]\n\nTu peux réessayer ?", "pero")]
+        [InlineData("¡Muy bien! [ES]Pedro olvidó su mochila, es correcto.[/ES] También se levantó temprano, desayunó rápido y fue a la escuela en bicicleta — la idea principal la captaste bien.\n\n[ES]Vale, vamos a practicar la pronunciación. Repite: perro.[/ES]\n\nAdelante, dilo al micrófono cuando estés listo.", "perro")]
+        public void Messages_bruts_de_Lucia_114(string parole, string attendu) =>
+            Assert.Equal(attendu, PrononciationEnLangue.CibleADire(parole, "es"));
+
+        // #114 : « en espagnol » / « veut dire quoi ? » DANS la phrase de la demande bloquent toujours.
+        [Theory]
+        [InlineData("Répète en espagnol : [ES]el perro[/ES]")]
+        [InlineData("Répète : [ES]el perro[/ES], ça veut dire quoi ?")]
+        [InlineData("Traduis puis répète : [ES]el perro[/ES]")]
+        [InlineData("Répète : [ES]el perro[/ES] et traduis-le.")]
+        public void Traduction_dans_la_phrase_de_la_demande_114(string parole) =>
+            Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
+
         // #114 : des messages ORDINAIRES de même forme (français ET espagnol) ne déclenchent toujours rien.
         [Theory]
         [InlineData("Super, tu prononces bien [ES]el perro[/ES] ! Quelle est ta couleur préférée ?")]   // 🟡 #1 d'Omar (v2)
