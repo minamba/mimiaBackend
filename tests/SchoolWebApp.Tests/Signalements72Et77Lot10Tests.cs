@@ -144,6 +144,18 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public void Lot10_77_sortie_reelle_du_banc_sonnet_5_prompt_complet_corrigee()
+        {
+            // banc77.md, tirage 2 (claude-sonnet-5, prompt complet, message exact d'Adam) : la borne est « après le 500 » de la
+            // MÊME phrase, pas « entre 0 et 1000 » de la phrase d'avant.
+            const string brut = "[ARDOISE]\n0         500        1000\n|----------|----------|\n               ↑\n              700\n[/ARDOISE]\n\nVoilà ta droite ! Le 500 est pile au milieu, entre 0 et 1000. Et le 700, tu vois, il est un peu après le 500, plus proche du 1000.\n\nTu veux qu'on essaie avec un autre nombre, pour voir si tu sais le placer tout seul ?";
+            var f = new ProcheDe.Filtre("Je connais déjà jusqu'à 10. Dessine une droite de 0 à 1000 avec 500 au milieu, et montre où est 700.");
+            var sortie = f.Passer(brut) + f.Terminer();
+            Assert.Equal(brut.Replace(" il est un peu après le 500, plus proche du 1000.", " il est un peu après le 500."), sortie);
+            Assert.Equal(1, f.Corrigees);
+        }
+
+        [Fact]
         public void Lot10_77_sans_incise_le_nombre_est_remplace()
         {
             Assert.Equal("Elle est plus proche de 500.", ProcheDe.Corriger("Elle est plus proche de 1000.", Eleve77_3));

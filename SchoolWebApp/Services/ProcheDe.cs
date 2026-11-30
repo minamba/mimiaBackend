@@ -37,6 +37,9 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(Nombre)]
         private static partial Regex Nombres();
 
+        [GeneratedRegex(@"(?<sens>avant|apr[eè]s)\s+(?:le\s+|la\s+)?(?<x>" + Nombre + @")", RegexOptions.IgnoreCase)]
+        private static partial Regex Seul();
+
         [GeneratedRegex(@"(?<n>" + Nombre + @")\s*(?:,\s*)?(?:il\s+|elle\s+)?(?:est|c'est|c’est|se\s+trouve)?\s*(?:bien\s+)?plus\s+(?:proche|pr[eè]s)\s+(?:de\s+|du\s+|d'|d’)(?<a>" + Nombre + @")\s+que\s+(?:de\s+|du\s+|d'|d’)(?<b>" + Nombre + @")", RegexOptions.IgnoreCase)]
         private static partial Regex AffirmationComplete();
 
@@ -50,19 +53,36 @@ namespace SchoolWebApp.Api.Services
         {
             if (phrase.TrimEnd().EndsWith('?') || !Affirmation().IsMatch(phrase)) return phrase;
             var tout = contexte + "\n" + phrase;
-            var paires = Entre().Matches(tout).Concat(AvantApres().Matches(tout))
-                .Select(m => (X: Valeur(m.Groups["x"].Value), Y: Valeur(m.Groups["y"].Value))).ToList();
+            List<(long X, long Y)> Paires(string t) => Entre().Matches(t).Concat(AvantApres().Matches(t))
+                .Select(m => (Valeur(m.Groups["x"].Value), Valeur(m.Groups["y"].Value))).ToList();
+            var pairesPhrase = Paires(phrase);
+            var pairesContexte = Paires(tout);
+            var nombresPhrase = Nombres().Matches(phrase).Select(m => Valeur(m.Value)).Distinct().ToList();
             var nombres = Nombres().Matches(tout).Select(m => Valeur(m.Value)).Distinct().ToList();
 
             return Affirmation().Replace(phrase, m =>
             {
                 var a = Valeur(m.Groups["a"].Value);
+                // L'autre borne, la plus proche d'abord : « que de B » ; une paire DANS la phrase (« entre 500 et 1000 »,
+                // « avant 1000 … après 500 ») ; « après 500 » / « avant 1000 » seul dans la phrase (banc lot 10 : « il est un
+                // peu après le 500, plus proche du 1000 », alors que la phrase d'avant disait « entre 0 et 1000 ») ; enfin
+                // une paire du contexte.
                 long? b = m.Groups["b"].Success ? Valeur(m.Groups["b"].Value) : null;
-                b ??= paires.Where(p => p.X == a ^ p.Y == a).Select(p => (long?)(p.X == a ? p.Y : p.X)).LastOrDefault();
+                b ??= pairesPhrase.Where(p => p.X == a ^ p.Y == a).Select(p => (long?)(p.X == a ? p.Y : p.X)).LastOrDefault();
+                if (b is null)
+                {
+                    var seuls = Seul().Matches(phrase)
+                        .Select(s => (Apres: s.Groups["sens"].Value.StartsWith("ap", StringComparison.OrdinalIgnoreCase), X: Valeur(s.Groups["x"].Value)))
+                        .Where(s => s.Apres ? s.X < a : s.X > a).Select(s => s.X).Distinct().ToList();
+                    if (seuls.Count == 1) b = seuls[0];
+                }
+                b ??= pairesContexte.Where(p => p.X == a ^ p.Y == a).Select(p => (long?)(p.X == a ? p.Y : p.X)).LastOrDefault();
                 if (b is not { } autre || autre == a) return m.Value;
 
                 var (bas, haut) = (Math.Min(a, autre), Math.Max(a, autre));
-                var places = nombres.Where(n => n > bas && n < haut).ToList();
+                // Le nombre placé : dans la phrase d'abord, sinon dans le contexte.
+                var places = nombresPhrase.Where(n => n > bas && n < haut).ToList();
+                if (places.Count == 0) places = nombres.Where(n => n > bas && n < haut).ToList();
                 // Un seul nombre placé possible qui rend la phrase vraie (ou à égale distance) : rien ne bouge.
                 if (places.Count == 0 || places.Any(n => Math.Abs(n - a) <= Math.Abs(n - autre))) return m.Value;
 
