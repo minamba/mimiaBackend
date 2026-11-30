@@ -60,11 +60,17 @@ namespace SchoolWebApp.Api.Services
         /// (<see cref="DemandeDeRepetition"/>) porte « RÉPÉTITION ORALE » : la section part avec lui.
         /// </summary>
         [GeneratedRegex(
-            @"\[CONVERSATION\]|\[/?EXPRESSION_ORALE|expression\s+orale|conversation|speaking"
-            + @"|r[ée]p[ée]tition\s+orale|exercices?\s+de\s+(?:r[ée]p[ée]tition|prononciation)"
-            + @"|(?:travailler|am[ée]liorer)\s+(?:la|ta|ma|sa)\s+prononciation",
+            @"\[CONVERSATION\]|\[/?EXPRESSION_ORALE|expression\s+orale|conversation|speaking",
             RegexOptions.IgnoreCase)]
         private static partial Regex ExpressionOrale();
+
+        // D7 v2 (🟠 d'Omar) : à part, pour que le refus (« Arrête la répétition orale, on fait les verbes ? ») ne charge
+        // pas la section — voir DemandeDeRepetition.NommeSansRefus.
+        [GeneratedRegex(
+            @"r[ée]p[ée]tition\s+orale|exercices?\s+de\s+(?:r[ée]p[ée]tition|prononciation)"
+            + @"|(?:travailler|am[ée]liorer)\s+(?:la|ta|ma|sa)\s+prononciation",
+            RegexOptions.IgnoreCase)]
+        private static partial Regex RepetitionOrale();
 
         /// <summary>
         /// La consigne au tableau compte aussi : un professeur qui reprend un
@@ -176,7 +182,7 @@ namespace SchoolWebApp.Api.Services
             if (textes.Any(t => Ecoute().IsMatch(t)))
                 concernes.Add(PromptsPedagogiques.ExerciceLangue.Ecoute);
 
-            if (textes.Any(t => ExpressionOrale().IsMatch(t)))
+            if (textes.Any(t => ExpressionOrale().IsMatch(t) || DemandeDeRepetition.NommeSansRefus(RepetitionOrale(), t)))
                 concernes.Add(PromptsPedagogiques.ExerciceLangue.ExpressionOrale);
 
             if (textes.Any(t => ExpressionEcrite().IsMatch(t)))

@@ -41,6 +41,39 @@ namespace SchoolWebApp.Api.Services
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Demande();
 
+        // UN REFUS N'EST PAS UNE DEMANDE (audit 2, D7 v2, 🟠 d'Omar) : « Je veux pas faire de répétition, on peut faire du
+        // vocabulaire ? », « Pas de répétition aujourd'hui, on fait une dictée ? », « Arrête la répétition orale… ». Négation
+        // ou refus DEVANT le nom de l'exercice, dans la même proposition (voir FinDeProposition).
+        [GeneratedRegex(
+            @"(?<!\p{L})(?:pas|plus|jamais|sans|non|aucune?|marre|assez|stop|stopp?(?:e|es|ez|er)|arr[êe]t(?:e|es|ez|er|ons)"
+            + @"|d[ée]j[àa]\s+(?:fait|faite|eu)|fini[rst]?|d[ée]teste)(?!\p{L})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex Refus();
+
+        // Une proposition s'arrête à la ponctuation, à « mais », à « plutôt » : « je veux plus de vocabulaire, on fait de la
+        // répétition orale ? » reste une demande (la négation est dans l'autre proposition).
+        [GeneratedRegex(
+            @"[.?!;,:\n«»""]|(?<!\p{L})(?:mais|plut[ôo]t)(?!\p{L})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex FinDeProposition();
+
+        /// <summary>
+        /// Le texte nomme-t-il l'exercice (<paramref name="nom"/>) SANS refus ni négation devant, dans la même proposition ?
+        /// Sert aussi à <see cref="DetecteurExercicesLangue"/> : un refus ne charge pas le bloc expression orale.
+        /// </summary>
+        public static bool NommeSansRefus(Regex nom, string? texte)
+        {
+            if (string.IsNullOrEmpty(texte)) return false;
+            foreach (Match m in nom.Matches(texte))
+            {
+                var avant = texte[..m.Index];
+                var coupures = FinDeProposition().Matches(avant);
+                var debut = coupures.Count == 0 ? 0 : coupures[^1].Index + coupures[^1].Length;
+                if (!Refus().IsMatch(avant[debut..])) return true;
+            }
+            return false;
+        }
+
         [GeneratedRegex(@"\[[^\]]*\]")]
         private static partial Regex Crochets();
 
@@ -53,7 +86,7 @@ namespace SchoolWebApp.Api.Services
             if (!RepetitionEnLangue.Concerne(agentSlug) || string.IsNullOrWhiteSpace(messageEleve)) return false;
             var dit = Crochets().Replace(messageEleve, " ");
             if (Mot().Matches(dit).Count > MotsMax) return false;
-            return Exercice().IsMatch(dit) && Demande().IsMatch(dit);
+            return NommeSansRefus(Exercice(), dit) && Demande().IsMatch(dit);
         }
 
         /// <summary>Le fait du tour, avec la balise de la langue du professeur (« ES », « EN »…).</summary>

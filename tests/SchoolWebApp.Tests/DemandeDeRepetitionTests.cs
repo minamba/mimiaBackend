@@ -93,5 +93,32 @@ namespace SchoolWebApp.Tests
             Assert.DoesNotContain(PromptsPedagogiques.ExerciceLangue.ExpressionOrale,
                 DetecteurExercicesLangue.Concernes(historique, "el perro"));
         }
+
+        // D7 v2 (🟠 d'Omar, revues/audit-espagnol-2/omar/) : un REFUS de l'exercice ne déclenche ni le fait ni la section.
+        [Theory]
+        [InlineData("Je veux pas faire de répétition, on peut faire du vocabulaire ?")]
+        [InlineData("Pas de répétition aujourd'hui, on fait une dictée ?")]
+        [InlineData("J'en ai marre de la répétition, on peut faire autre chose ?")]
+        [InlineData("Stop la répétition, on passe à la suite ?")]
+        [InlineData("On a déjà fait la répétition hier, on peut faire autre chose ?")]
+        [InlineData("Arrête la répétition orale, on fait les verbes ?")]
+        [InlineData("Je n'ai pas envie de travailler la prononciation, tu peux me faire un exercice écrit ?")]
+        public void Un_refus_de_la_repetition_ne_recoit_rien(string message)
+        {
+            Assert.False(DemandeDeRepetition.Concerne("agent-espagnol", message));
+            Assert.DoesNotContain(PromptsPedagogiques.ExerciceLangue.ExpressionOrale,
+                DetecteurExercicesLangue.Concernes(new List<DomainMessage>(), message));
+        }
+
+        [Theory]
+        [InlineData("Je veux plus de vocabulaire, on fait de la répétition orale ?")]
+        [InlineData("Pas les verbes, on fait de la répétition orale ?")]
+        [InlineData("J'aime pas la grammaire mais on peut travailler la prononciation ?")]
+        public void Une_vraie_demande_avec_une_negation_ailleurs_recoit_le_fait(string message)
+        {
+            Assert.True(DemandeDeRepetition.Concerne("agent-espagnol", message));
+            Assert.Contains(PromptsPedagogiques.ExerciceLangue.ExpressionOrale,
+                DetecteurExercicesLangue.Concernes(new List<DomainMessage>(), message));
+        }
     }
 }
