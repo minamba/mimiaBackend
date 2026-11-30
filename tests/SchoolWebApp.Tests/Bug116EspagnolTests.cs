@@ -106,5 +106,78 @@ namespace SchoolWebApp.Tests
             Assert.Null(LangueEtrangereAuTour.MotALaPlace("esta", tableau, "Mi madre está cansada hoy."));
             Assert.Null(LangueEtrangereAuTour.MotALaPlace("esta", tableau, "Mi padre es francés."));
         }
+
+        // ---- v2 (verdict d'Omar) ----
+
+        private static string? FaitSous(string ardoise, string message)
+        {
+            var prof = "[ARDOISE]\n" + ardoise + "\n[/ARDOISE]\n[ES]¿Qué cambia?[/ES]";
+            var fil = new List<(string Role, string? Contenu)> { ("assistant", prof) };
+            var t = LangueEtrangereAuTour.TableauAffiche(fil);
+            return LangueEtrangereAuTour.Fait(Es, "TROISIEME", message, prof, [], false,
+                porteurDuTableau: t.Porteur, reponsesDepuisLeTableau: t.ReponsesDepuis, fil: fil);
+        }
+
+        private const string TableauFrances = "Hablo un poco espanol y frances.\n✗ « frances » : il manque un accent écrit";
+        private const string TableauNino = "El nino esta en casa.\n✗ « nino » : il manque le tilde";
+        private const string TableauCansado = "Mi madre está cansado hoy.\n✗ « cansado » : accorde avec madre";
+
+        [Theory]
+        [InlineData("Quiero trabajar ser y estar.")]
+        [InlineData("miércoles y sábado.")]
+        [InlineData("On y va ?")]
+        [InlineData("Hablo un poco espanol y el examen esta cerca.")]
+        public void V2_mot_outil_ou_fin_de_phrase_ne_suffit_pas(string message)
+        {
+            Assert.Null(LangueEtrangereAuTour.MotALaPlace("frances", TableauFrances, message));
+            var f = FaitSous(TableauFrances, message)!;
+            Assert.DoesNotContain("À la place de", f);
+            Assert.Contains("Encore à corriger par lui : « frances »", f);
+        }
+
+        [Fact]
+        public void V2_article_el_ne_suffit_pas()
+        {
+            const string message = "Hablo un poco espanol y el examen esta cerca.";
+            Assert.Null(LangueEtrangereAuTour.MotALaPlace("nino", TableauNino, message));
+            var f = FaitSous(TableauNino, message)!;
+            Assert.DoesNotContain("À la place de", f);
+            Assert.Contains("Encore à corriger par lui : « nino »", f);
+        }
+
+        [Fact]
+        public void V2_phrase_apres_deux_points_en_francais()
+        {
+            var f = FaitApresAccueil("Je sais pas encore la date. Interroge-moi directement s'il te plaît. Ma réponse : Mi madre es cansada hoy.")!;
+            Assert.Contains("À la place de « esta », il a écrit « es »", f);
+            Assert.Contains("« Mi madre es cansada hoy. »", f);
+        }
+
+        [Fact]
+        public void V2_mot_oublie_n_est_pas_un_remplacement()
+        {
+            Assert.Null(LangueEtrangereAuTour.MotALaPlace("esta", "Mi madre esta cansada hoy.", "Mi madre cansada hoy."));
+        }
+
+        [Fact]
+        public void V2_un_mot_ajoute_est_tolere()
+        {
+            Assert.Equal(("es", "Mi madre es muy cansada hoy."),
+                LangueEtrangereAuTour.MotALaPlace("esta", "Mi madre esta cansada hoy.", "Mi madre es muy cansada hoy."));
+        }
+
+        [Theory]
+        [InlineData("Mi madre parece cansada hoy.", "esta", "parece")]
+        [InlineData("Mi madre está enferma hoy.", "cansado", "enferma")]
+        public void V2_variante_juste_texte_neutre(string message, string tape, string mot)
+        {
+            var f = tape == "esta" ? FaitApresAccueil(message)! : FaitSous(TableauCansado, message)!;
+            Assert.Contains($"À la place de « {tape} », il a écrit « {mot} » : juge ce mot dans SA nouvelle phrase.", f);
+            Assert.Contains("Ligne ✗ seulement pour une faute certaine ; une variante juste se valide.", f);
+            Assert.DoesNotContain("pas la forme attendue", f);
+            Assert.DoesNotContain("dont celui qu'il a mis à la place", f);
+            // Règle #95 : aucune forme juste écrite (« está » pour esta, « cansada » pour cansado).
+            Assert.DoesNotContain(tape == "esta" ? "está" : "cansada", f);
+        }
     }
 }

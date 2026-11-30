@@ -112,6 +112,17 @@ namespace SchoolWebApp.Tests.CorpusRejeu
                 m => LangueEtrangereAuTour.Fait("agent-espagnol", "CINQUIEME", m.Texte,
                     "Presque !\n\n[ARDOISE]\nMi madre esta cansada.\n✗ « esta » : il manque un accent écrit\n[/ARDOISE]\n\n"
                     + "Tu peux me réécrire cette phrase corrigée ?", null, m.Micro ?? false));
+            // #116 v2 (Omar) : mot ✗ remplacé par un autre (MotALaPlace) sous des tableaux de 4 à 6 mots.
+            foreach (var (nom, ardoise) in new[]
+            {
+                ("esta", "Mi madre esta cansada hoy.\n✗ « esta » : il manque un accent écrit"),
+                ("frances", "Hablo un poco espanol y frances.\n✗ « frances » : il manque un accent écrit"),
+                ("nino", "El nino esta en casa.\n✗ « nino » : il manque le tilde"),
+                ("cansado", "Mi madre está cansado hoy.\n✗ « cansado » : accorde avec madre"),
+            })
+                Ecrire($"LangueEtrangereAuTour.Fait.espagnol-croix-{nom}.eleve", Eleves.Value,
+                    m => LangueEtrangereAuTour.Fait("agent-espagnol", "TROISIEME", m.Texte,
+                        "[ARDOISE]\n" + ardoise + "\n[/ARDOISE]\n[ES]¿Qué cambia?[/ES]", null, m.Micro ?? false));
             Ecrire("LangueEtrangereAuTour.Fait.anglais.eleve", Eleves.Value,
                 m => LangueEtrangereAuTour.Fait("agent-anglais", "CINQUIEME", m.Texte, "What's your name?", null, m.Micro ?? false));
             Ecrire("LangueEtrangereAuTour.PartDeLaLangue.es.eleve", Eleves.Value,
