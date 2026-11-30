@@ -256,9 +256,10 @@ namespace SchoolWebApp.Api.Services
         /// <summary>
         /// « On verra la dictée après », « la dictée plus tard », « pas de dictée », « pas une dictée » : il remet la
         /// dictée à plus tard ou n'en veut pas (signalement #108). Lu sur SES mots seulement (faits retirés).
+        /// « Pas une dictée de phrases, une dictée de mots » nomme un type : ce n'est pas un refus.
         /// </summary>
         [System.Text.RegularExpressions.GeneratedRegex(
-            @"\b(?:pas|plus)\s+(?:de|d'|une|la|cette)\s*dict[ée]e"
+            @"\b(?:pas|plus)\s+(?:de|d'|une|la|cette)\s*dict[ée]e(?!s?\s+de\s+(?:mots?|phrases?)\b)"
             + @"|dict[ée]e\s+(?:apr[èe]s|plus\s+tard|tout\s+[àa]\s+l'heure|demain|une\s+autre\s+fois)"
             + @"|\bon\s+verra\s+(?:la|pour\s+la)\s+dict[ée]e",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase)]

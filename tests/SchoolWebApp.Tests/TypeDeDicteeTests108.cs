@@ -76,9 +76,19 @@ namespace SchoolWebApp.Tests
         [InlineData("On fait une dictée ?", false)]
         [InlineData("Après la dictée, on fera les contraires.", false)]
         [InlineData("Oui, une dictée !", false)]
+        [InlineData("Non, pas une dictée de phrases, une dictée de mots.", false)]
+        [InlineData("Pas de dictée de mots, une dictée de phrases", false)]
         public void RemetLaDictee(string message, bool attendu)
         {
             Assert.Equal(attendu, TypeDeDictee.RemetLaDictee(message));
+        }
+
+        [Theory]
+        [InlineData("Non, pas une dictée de phrases, une dictée de mots.")]
+        [InlineData("Pas de dictée de mots, une dictée de phrases")]
+        public void UnTypeNommeParLaNegative_LeRappelNeRefusePasLaDictee(string message)
+        {
+            Assert.DoesNotContain("PAS DE DICTÉE MAINTENANT", TypeDeDictee.Rappel(Ce1(), true, Historique, message));
         }
 
         [Fact]
