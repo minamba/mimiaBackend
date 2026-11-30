@@ -72,20 +72,19 @@ namespace SchoolWebApp.Tests
         [InlineData("Pour « joyeux », je ne t'ai encore rien demandé de clair : quel est son contraire ?")]
         [InlineData("[ARDOISE]\ngrand → petit\njoyeux → ?\n[/ARDOISE]\n\nQuel est le contraire de « joyeux » ?")]
         [InlineData("Hmm, je t'écoute : quel mot veut dire l'inverse de « joyeux » ?")]
-        public void Lot10_72_une_vraie_relance_passe_telle_quelle(string reponse)
+        public void Lot10_72_une_vraie_relance_est_aussi_remplacee_depuis_le_lot13(string reponse)
         {
+            // KO #72 lot 13 : le code répond toujours (une relance peut donner le mot sans guillemets ni tableau).
             var garde = new OuiSansReponseGarde("oui", "joyeux", contraires: true);
-            Assert.Equal(reponse, garde.Passer(reponse) + garde.Terminer());
-            Assert.Null(garde.Remplacement);
-            Assert.False(garde.QuestionAjoutee);
+            Assert.Equal(Attendu72, garde.Passer(reponse) + garde.Terminer());
+            Assert.False(garde.ModeleValidait);
         }
 
         [Fact]
-        public void Lot10_72_une_reponse_sans_question_recoit_la_question_du_code()
+        public void Lot10_72_une_reponse_sans_question_est_remplacee_depuis_le_lot13()
         {
             var garde = new OuiSansReponseGarde("oui", "joyeux", contraires: true);
-            Assert.Equal("Je t'écoute.\n\nQuel est le contraire de « joyeux » ?", garde.Passer("Je t'écoute.") + garde.Terminer());
-            Assert.True(garde.QuestionAjoutee);
+            Assert.Equal(Attendu72, garde.Passer("Je t'écoute.") + garde.Terminer());
         }
 
         [Fact]

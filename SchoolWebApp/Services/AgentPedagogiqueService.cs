@@ -250,11 +250,10 @@ namespace SchoolWebApp.Api.Services
             // KO retest #72 lot 10 : « oui » au mot donné n'est jamais validé, garanti par le code (voir OuiSansReponseGarde).
             // Seulement quand le fait nommé est parti dans les consignes de ce tour ET que le jeu des contraires est en cours
             // (corpus : ailleurs, le « mot donné » peut être un mot à répéter au micro ; là, le fait seul reste).
-            var garde = CalculAuTableau.MotDonneDuFait(messageEleve) is { } motDonne
-                && OuiSansReponseGarde.JeuDesContraires(
-                    historique.Where(m => m.Role == "assistant").TakeLast(3).Select(m => (string?)m.Contenu))
-                ? new OuiSansReponseGarde(motDonne.Cite, motDonne.Mot, contraires: true)
-                : null;
+            // KO #72 lot 13 : allumé aussi quand le prof a posé une question OUVERTE (« Chaud, c'est le contraire de quoi ? »),
+            // où le fait ne part pas ; le code répond alors toujours (voir OuiSansReponseGarde.Depuis).
+            var garde = OuiSansReponseGarde.Depuis(messageEleve,
+                historique.Where(m => m.Role == "assistant").TakeLast(3).Select(m => (string?)m.Contenu).ToList());
 
             await foreach (var evenement in _client.Messages.CreateStreaming(parameters, cancellationToken: ct))
             {
@@ -318,10 +317,10 @@ namespace SchoolWebApp.Api.Services
                 _logger.LogInformation("Proximite corrigee par le code ({Nombre}) (conversation {ConversationId}).",
                     proche.Corrigees, conversation.Id);
             }
-            if (garde is not null && (garde.Remplacement is not null || garde.QuestionAjoutee))
+            if (garde is { Remplacement: not null })
             {
                 _logger.LogInformation("Oui sans reponse : {Action} (conversation {ConversationId}).",
-                    garde.Remplacement is not null ? "reponse remplacee par le code" : "question du code ajoutee", conversation.Id);
+                    garde.ModeleValidait ? "reponse validante remplacee par le code" : "relance remplacee par le code", conversation.Id);
             }
             if (finDuTableau.Length > 0)
             {
