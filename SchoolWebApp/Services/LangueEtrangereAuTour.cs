@@ -426,11 +426,23 @@ namespace SchoolWebApp.Api.Services
             + "fausse.]";
 
         /// <summary>#100 KO lot 10 : une autre phrase dans la langue pendant une correction en cours.</summary>
-        public static string JugerLAutrePhraseDAbord(string phrase, string nomLangue) =>
-            $"[IL A ÉCRIT UNE AUTRE PHRASE EN {nomLangue.ToUpperInvariant()} : « {phrase} ». Ce n'est pas la correction "
+        public static string JugerLAutrePhraseDAbord(string phrase, string nomLangue, bool sansFauteVue = false) =>
+            $"[IL A ÉCRIT UNE AUTRE PHRASE EN {nomLangue.ToUpperInvariant()} : « {phrase} »."
+            + (sansFauteVue ? " " + AucuneFauteVue : "")
+            + " Ce n'est pas la correction "
             + "attendue, mais c'est une phrase à JUGER, et D'ABORD : ta première phrase la cite et dit si elle est juste "
             + "(« … : c'est juste ! ») ou nomme sa faute. Ensuite réponds à sa question s'il en pose une. Enfin seulement, "
             + "reviens aux mots ✗ du tableau.]";
+
+        /// <summary>
+        /// #100 KO lot 10 (Min's 10h05, solution A) : « Hablo un poco español » (juste) déclarée fausse, « il manque un
+        /// petit mot : on dit « hablo un poco de español » ». Le code n'y voyait aucune faute : il le dit. La garde de
+        /// sortie <see cref="AutrePhraseJusteGarde"/> relit ce repère.
+        /// </summary>
+        public const string AucuneFauteVue =
+            "Le code n'y voit aucune faute d'écriture (accents, ñ, signes) ; il ne juge pas la grammaire. Ne la dis fausse "
+            + "que pour une faute CERTAINE (verbe, accord, pronom…), jamais pour un mot qui peut y être ou pas : une variante "
+            + "juste n'est pas une faute, n'y ajoute ni n'en retire aucun mot.";
 
         /// <summary>Mots-outils français qui ne sont pas espagnols (« la », « que », « me » écartés).</summary>
         [GeneratedRegex(@"(?<!\p{L})(?:je|j['’]|tu|il|elle|n['’]|pas|le|les|des|du|est|c['’]est|mon|ma|mes|sur|avec|pour|ai|suis|comment|quoi|et|qui|ce|donc|mais|voudrais|veux|fais|peux)(?!\p{L})", RegexOptions.IgnoreCase)]
@@ -675,7 +687,7 @@ namespace SchoolWebApp.Api.Services
                 // Adam. Hablo un poco español. » + une question sur le ñ) : « redemande-les » l'emportait, sa phrase n'était
                 // jamais jugée. Le code la cite et fixe l'ordre : verdict, réponse à sa question, retour au tableau.
                 else if (langue == "es" && !ditAuMicro && reste.Count > 0 && AutrePhraseDansLaLangue(message, DernierTableau(dernierDuProfesseur)!) is { } autre)
-                    sb.Append("\n\n").Append(JugerLAutrePhraseDAbord(autre, nom));
+                    sb.Append("\n\n").Append(JugerLAutrePhraseDAbord(autre, nom, FautesEspagnol(autre).Count == 0));
             }
 
             // 5 bis. #104 KO lot 8 : après une bonne réponse, la forme juste s'écrivait SEULE au tableau (« Mi madre está

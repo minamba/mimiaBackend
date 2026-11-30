@@ -221,6 +221,10 @@ namespace SchoolWebApp.Api.Services
             // près du modèle : l'écran, la voix, le texte enregistré et l'historique relu voient tous la droite juste.
             var droite = new DroiteGraduee.Filtre();
 
+            // #100 KO lot 10 (Min's, solution A) : une autre phrase espagnole où le code ne voit aucune faute n'est jamais
+            // déclarée fausse pour un mot facultatif (« on dit « hablo un poco de español » ») — voir AutrePhraseJusteGarde.
+            var phraseJuste = AutrePhraseJusteGarde.Depuis(messageEleve);
+
             await foreach (var evenement in _client.Messages.CreateStreaming(parameters, cancellationToken: ct))
             {
                 if (evenement.TryPickStart(out var debut))
@@ -239,6 +243,7 @@ namespace SchoolWebApp.Api.Services
                 else if (evenement.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var bloc))
                 {
                     var redresse = droite.Passer(bloc.Text);
+                    if (phraseJuste is not null) redresse = phraseJuste.Passer(redresse);
                     if (redresse.Length == 0) continue;
                     texte.Append(redresse);
                     yield return new FragmentReponse(redresse);
@@ -250,6 +255,13 @@ namespace SchoolWebApp.Api.Services
             }
 
             var finDuTableau = droite.Terminer();
+            if (phraseJuste is not null)
+            {
+                finDuTableau = phraseJuste.Passer(finDuTableau) + phraseJuste.Terminer();
+                if (phraseJuste.Corrigees > 0)
+                    _logger.LogInformation("Faute inventee sur une phrase juste remplacee par le code ({Nombre}) (conversation {ConversationId}).",
+                        phraseJuste.Corrigees, conversation.Id);
+            }
             if (finDuTableau.Length > 0)
             {
                 texte.Append(finDuTableau);
