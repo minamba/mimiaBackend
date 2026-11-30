@@ -47,6 +47,8 @@ namespace SchoolWebApp.Api.Services
             ["ultimo"] = "último", ["proximo"] = "próximo",
             ["dias"] = "días", ["tio"] = "tío", ["tia"] = "tía",
             ["yamo"] = "llamo", ["yama"] = "llama", ["yamas"] = "llamas",
+            // #94 : les autres personnes d'estar sans accent ne sont jamais des mots (≠ esta/estas, voir EstarSansAccent).
+            ["estan"] = "están", ["estais"] = "estáis",
         };
 
         /// <summary>
