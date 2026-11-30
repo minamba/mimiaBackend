@@ -368,6 +368,22 @@ namespace SchoolWebApp.Api.Services
             !ditAuMicro && PromptsPedagogiques.LangueDe(agentSlug) is { } l && l != "fr"
                 ? (l == "es" ? JusteVeutDireBienEcrite : JusteVeutDireBienEcriteAutres) : null;
 
+        /// <summary>
+        /// #95 v3 : une QUESTION de vocabulaire (« la voiture, en espagnol, c'est bien la coche ? ») et pas une phrase
+        /// espagnole tapée qui finit par « ? » (« ¿Estas lista para el examen? », « Como te yamas? ») : il faut le « ? »
+        /// ET, soit seulement des fautes de genre, soit une demande en français. Sinon : tableau imposé, sans forme juste.
+        /// </summary>
+        internal static bool QuestionDeVocabulaire(string message, IReadOnlyList<(string Tape, string Juste, string Pourquoi)> fautes)
+        {
+            var dit = Dit(message);
+            if (!dit.TrimEnd().EndsWith('?')) return false;
+            return fautes.All(f => f.Pourquoi.StartsWith("genre")) || DemandeEnFrancais().IsMatch(dit);
+        }
+
+        /// <summary>Tournure de demande en français autour d'un mot (« c'est bien », « en espagnol », « on dit »…).</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:c'est\s+bien|c['’]est\s+(?:juste|correct|comme\s+[cç]a)|en\s+espagnol|on\s+dit|ça\s+se\s+dit|ca\s+se\s+dit|se\s+dit|comment\s+(?:on\s+)?dit|veut\s+dire|est-ce\s+que|ça\s+s['’][ée]crit|ca\s+s['’][ée]crit|s['’][ée]crit)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex DemandeEnFrancais();
+
         // ------------------------------------------------------------------ le fait
 
         /// <summary>
@@ -392,7 +408,7 @@ namespace SchoolWebApp.Api.Services
                     // tableau est DONNÉ par le code : ses phrases telles quelles + une ligne ✗ par faute.
                     sb.Append("[ÉCRIT DE L'ÉLÈVE, VÉRIFIÉ PAR LE CODE — il a TAPÉ ces formes fausses : ");
                     sb.Append(string.Join(" ; ", fautes.Select(f => $"« {f.Tape} » ({IndiceSansReponse(f)})")));
-                    if (Dit(message!).TrimEnd().EndsWith('?'))
+                    if (QuestionDeVocabulaire(message!, fautes))
                     {
                         // Une QUESTION de vocabulaire (« c'est bien la coche ? ») : il demande, on lui répond.
                         sb.Append(". C'est une question : commence par « presque » et corrige l'article. Ne valide pas une "
