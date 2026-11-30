@@ -1,0 +1,290 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using SchoolWebApp.Api.Services.Prompts;
+
+namespace SchoolWebApp.Api.Services
+{
+    /// <summary>
+    /// LES FAITS DU TOUR D'UN COURS DE LANGUE ÉTRANGÈRE — retest KO d'Adam du lot 5 (30/11/2026, #94 #95 #97 #98).
+    ///
+    /// LE BLOC « LangueEtrangereEcriteEtParlee » PART BIEN (socle de tous les professeurs de langue étrangère), mais il
+    /// est loin dans le prompt système, et la spécialité espagnole dit juste avant « les corrections : en français ;
+    /// l'espagnol dans l'ardoise ou la balise ». Le modèle suit la règle la plus proche et la plus simple : ~90 % de
+    /// français en 3e et en seconde, « hable » validé, « la coche » laissé. Une consigne ne vaut pas un fait : le code
+    /// calcule ici, AU TOUR, ce qui est vérifiable (forme tapée sans accent, genre d'un nom piège, ¿ oublié, part de
+    /// langue due à la classe ou demandée par l'élève, trous du tableau, « apprendre à dire ») et le dit au professeur
+    /// juste avant sa réponse. Aucun fait = aucun jeton de plus.
+    ///
+    /// PORTÉE : générique (tous les professeurs de langue étrangère) pour la part de langue, les trous du tableau et
+    /// « apprendre à dire » ; espagnol pour l'orthographe et le genre (lexique propre à la langue, extensible).
+    /// </summary>
+    public static partial class LangueEtrangereAuTour
+    {
+        private static readonly Dictionary<string, string> NomDeLaLangue = new(StringComparer.Ordinal)
+        {
+            ["en"] = "anglais", ["es"] = "espagnol", ["de"] = "allemand", ["it"] = "italien", ["zh"] = "chinois",
+            ["ar"] = "arabe",
+        };
+
+        // ------------------------------------------------------------------ orthographe (espagnol)
+
+        /// <summary>
+        /// Formes tapées SANS accent / sans ñ qui ne sont PAS des mots espagnols (aucune ambiguïté) → forme juste.
+        /// Les paires ambiguës (esta/está, si/sí, el/él, tu/tú) ne sont pas ici : leur sens dépend de la phrase.
+        /// </summary>
+        private static readonly Dictionary<string, string> SansAccent = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["espanol"] = "español", ["espanola"] = "española", ["frances"] = "francés", ["ingles"] = "inglés",
+            ["aleman"] = "alemán", ["anos"] = "años", ["ano"] = "año", ["manana"] = "mañana", ["nino"] = "niño",
+            ["nina"] = "niña", ["ninos"] = "niños", ["senor"] = "señor", ["senora"] = "señora", ["espana"] = "España",
+            ["pequeno"] = "pequeño", ["pequena"] = "pequeña", ["companero"] = "compañero", ["companera"] = "compañera",
+            ["tambien"] = "también", ["despues"] = "después", ["ademas"] = "además", ["jamas"] = "jamás",
+            ["todavia"] = "todavía", ["aqui"] = "aquí", ["alli"] = "allí", ["ahi"] = "ahí", ["facil"] = "fácil",
+            ["dificil"] = "difícil", ["musica"] = "música", ["arbol"] = "árbol", ["lapiz"] = "lápiz",
+            ["cancion"] = "canción", ["leccion"] = "lección", ["corazon"] = "corazón", ["habitacion"] = "habitación",
+            ["telefono"] = "teléfono", ["numero"] = "número", ["pagina"] = "página", ["sabado"] = "sábado",
+            ["miercoles"] = "miércoles", ["platano"] = "plátano", ["rapido"] = "rápido",
+            ["ultimo"] = "último", ["proximo"] = "próximo",
+            ["dias"] = "días", ["tio"] = "tío", ["tia"] = "tía",
+            ["yamo"] = "llamo", ["yama"] = "llama", ["yamas"] = "llamas",
+        };
+
+        /// <summary>Marqueur du passé (« ayer yo hable » → « hablé »).</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:ayer|anoche|anteayer|el (?:año|mes|fin de semana|verano|lunes|martes|domingo) pasado|la semana pasada|hace \p{L}+ (?:días|dias|años|anos))(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex MarqueurDuPasse();
+
+        /// <summary>« yo » + verbe en -ar à la 1re personne du passé sans accent (hable, cante, trabaje…).</summary>
+        [GeneratedRegex(@"(?<!\p{L})yo\s+(?<v>(?:habl|cant|trabaj|estudi|jug|mir|escuch|tom|compr|viaj|visit|llam|lleg|pas|cocin|bail|nad|camin|ayud|termin|gan|bes|dibuj|cen|desayun|lav|limpi|prepar|habit|mand|necesit|olvid|pens|regres|sac|us|vot|entr|esper|ech)e)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex YoPasseSansAccent();
+
+        /// <summary>Noms dont le genre piège un francophone : nom → article défini juste.</summary>
+        private static readonly Dictionary<string, string> GenrePiege = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["coche"] = "el", ["problema"] = "el", ["día"] = "el", ["dia"] = "el", ["mapa"] = "el", ["planeta"] = "el",
+            ["tema"] = "el", ["idioma"] = "el", ["sistema"] = "el", ["programa"] = "el", ["color"] = "el",
+            ["dolor"] = "el", ["olor"] = "el", ["valor"] = "el", ["equipo"] = "el", ["árbol"] = "el",
+            ["leche"] = "la", ["nariz"] = "la", ["sangre"] = "la", ["sal"] = "la", ["miel"] = "la",
+            ["costumbre"] = "la", ["mano"] = "la", ["radio"] = "la", ["foto"] = "la", ["moto"] = "la",
+            ["señal"] = "la", ["calle"] = "la", ["clase"] = "la", ["serie"] = "la",
+        };
+
+        [GeneratedRegex(@"(?<!\p{L})(?<art>el|la|un|una|los|las|unos|unas)\s+(?<nom>\p{L}+)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex ArticleNom();
+
+        /// <summary>Une phrase interrogative espagnole : mot interrogatif ou verbe usuel de question.</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:cómo|qué|dónde|cuándo|cuál|cuáles|quién|cuánto|cuánta|cuántos|puedes|tienes|eres|estás|hay|se dice|te gusta|vienes|quieres)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex InterrogatifEspagnol();
+
+        /// <summary>Les mots tapés, hors balises techniques ([DIT AU MICRO], [ES]…[/ES]).</summary>
+        private static string Dit(string message) => Regex.Replace(message, @"\[[^\]]*\]", " ");
+
+        /// <summary>
+        /// Les fautes d'écriture que le code est SÛR de voir dans une réponse tapée en espagnol, sous forme
+        /// « forme tapée → forme juste ». Vide si rien.
+        /// </summary>
+        public static IReadOnlyList<(string Tape, string Juste, string Pourquoi)> FautesEspagnol(string? message)
+        {
+            var fautes = new List<(string, string, string)>();
+            if (string.IsNullOrWhiteSpace(message)) return fautes;
+            var dit = Dit(message);
+            var vus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (Match m in Regex.Matches(dit, @"\p{L}+"))
+            {
+                var mot = m.Value;
+                if (!SansAccent.TryGetValue(mot, out var juste) || string.Equals(juste, mot, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!vus.Add(mot)) continue;
+                var pourquoi = mot.StartsWith("ya", StringComparison.OrdinalIgnoreCase) ? "graphie (ll)"
+                    : juste.Contains('ñ') && !mot.Contains('ñ') ? "il manque le ñ" : "il manque l'accent écrit";
+                if (juste.Length > 0 && char.IsUpper(juste[0]) && !char.IsUpper(mot[0])) pourquoi += " (et la majuscule)";
+                fautes.Add((mot, juste, pourquoi));
+            }
+
+            if (MarqueurDuPasse().IsMatch(dit))
+            {
+                foreach (Match m in YoPasseSansAccent().Matches(dit))
+                {
+                    var v = m.Groups["v"].Value;
+                    if (!vus.Add(v)) continue;
+                    fautes.Add((v, v[..^1] + "é", "passé (pretérito indefinido) : accent écrit sur le é final"));
+                }
+            }
+
+            foreach (Match m in ArticleNom().Matches(dit))
+            {
+                var art = m.Groups["art"].Value.ToLowerInvariant();
+                var nom = m.Groups["nom"].Value;
+                if (!GenrePiege.TryGetValue(nom, out var defini)) continue;
+                var feminin = art is "la" or "una" or "las" or "unas";
+                if (feminin == (defini == "la")) continue;
+                var justeArt = art switch
+                {
+                    "la" => "el", "el" => "la", "una" => "un", "un" => "una",
+                    "las" => "los", "los" => "las", "unas" => "unos", _ => "unas",
+                };
+                if (!vus.Add(m.Value)) continue;
+                fautes.Add((m.Value, justeArt + " " + nom,
+                    $"genre : « {nom} » est {(defini == "el" ? "masculin" : "féminin")} en espagnol"));
+            }
+
+            // ¿ oublié : une phrase finie par « ? », espagnole, sans « ¿ ».
+            foreach (Match m in Regex.Matches(dit, @"[^.!?¿¡\n]*\?"))
+            {
+                var phrase = m.Value.Trim();
+                if (phrase.Length < 4 || !InterrogatifEspagnol().IsMatch(phrase)) continue;
+                var debut = m.Index > 0 ? dit[..m.Index] : string.Empty;
+                if (debut.TrimEnd().EndsWith('¿') || phrase.Contains('¿')) continue;
+                fautes.Add((phrase, "¿" + phrase, "il manque le ¿ d'ouverture"));
+                break;
+            }
+            return fautes;
+        }
+
+        // ------------------------------------------------------------------ part de langue
+
+        private static int RangDeClasse(string? niveau)
+        {
+            var n = (niveau ?? string.Empty).Trim().ToUpperInvariant();
+            if (n.StartsWith("SIXIEME") || n == "6E") return 6;
+            if (n.StartsWith("CINQUIEME") || n == "5E") return 7;
+            if (n.StartsWith("QUATRIEME") || n == "4E") return 8;
+            if (n.StartsWith("TROISIEME") || n == "3E") return 9;
+            if (n.StartsWith("SECONDE") || n == "2NDE") return 10;
+            if (n.StartsWith("PREMIERE") || n == "1ERE") return 11;
+            if (n.StartsWith("TERMINALE") || n == "TLE") return 12;
+            return 0;
+        }
+
+        private static readonly Dictionary<string, string[]> MotsOutils = new(StringComparer.Ordinal)
+        {
+            ["es"] = ["yo", "el", "los", "las", "es", "estoy", "soy", "quiero", "con", "mi", "mis", "por", "favor", "hola",
+                      "muy", "pero", "y", "también", "fui", "fue", "fueron", "tengo", "gusta", "hablar", "puedes", "más",
+                      "una", "ayer", "hoy", "mucho", "contigo", "español", "trabajar", "ser", "estar", "del", "al"],
+            ["en"] = ["i", "the", "is", "am", "are", "you", "my", "and", "with", "to", "of", "it", "can", "please", "hello",
+                      "yesterday", "went", "want", "like", "speak", "english", "more"],
+        };
+
+        /// <summary>Part de mots-outils de la langue dans le message (0 si langue sans liste).</summary>
+        public static double PartDeLaLangue(string? langue, string? message)
+        {
+            if (langue is null || string.IsNullOrWhiteSpace(message) || !MotsOutils.TryGetValue(langue, out var outils)) return 0;
+            var mots = Regex.Matches(Dit(message), @"\p{L}+").Select(m => m.Value.ToLowerInvariant()).ToList();
+            if (mots.Count < 3) return 0;
+            var set = new HashSet<string>(outils);
+            var fr = new HashSet<string> { "je", "tu", "il", "est", "le", "les", "des", "un", "une", "et", "avec", "pour", "pas", "que", "c", "en" };
+            var dans = mots.Count(m => set.Contains(m));
+            var francais = mots.Count(m => fr.Contains(m) && !set.Contains(m));
+            return francais >= dans ? 0 : (double)dans / mots.Count;
+        }
+
+        /// <summary>« ¿Puedes hablarme más en español? », « parle-moi plus en espagnol », « in English please ».</summary>
+        public static bool DemandePlusDeLangue(string? langue, string? message)
+        {
+            if (langue is null || string.IsNullOrWhiteSpace(message) || !NomDeLaLangue.TryGetValue(langue, out var nom)) return false;
+            var dit = Dit(message).ToLowerInvariant();
+            // « comment on dit "plus" en espagnol ? » : une question de vocabulaire, pas une demande.
+            if (Regex.IsMatch(dit, @"comment|dit-on|se dit|veut dire|tradui|cómo se dice")) return false;
+            if (Regex.IsMatch(dit, $@"(?<!\p{{L}})(?:plus|davantage|que|qu'|seulement|uniquement|tout)\s+(?:en\s+)?{nom}(?!\p{{L}})")
+                || Regex.IsMatch(dit, $@"(?:parle|parler|parles|réponds|repond|répondre|écris)(?:-moi)?\s+(?:\p{{L}}+\s+){{0,2}}en\s+{nom}"))
+                return true;
+            return langue switch
+            {
+                "es" => Regex.IsMatch(dit, @"(?:más|mas|solo|sólo|todo)\s+en\s+español|habla(?:me|r)?\s+(?:\p{L}+\s+){0,2}en\s+español|en\s+español,?\s+por\s+favor"),
+                "en" => Regex.IsMatch(dit, @"(?:more|only)\s+in\s+english|speak\s+(?:\p{L}+\s+){0,2}english|in\s+english,?\s+please"),
+                _ => false,
+            };
+        }
+
+        // ------------------------------------------------------------------ trous et « apprendre à dire »
+
+        [GeneratedRegex(@"_{3,}|…\s*\(|\.{3}\s*\(")]
+        private static partial Regex Trous();
+
+        [GeneratedRegex(@"\[ARDOISE\](?<c>.*?)\[/ARDOISE\]", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+        private static partial Regex Ardoise();
+
+        [GeneratedRegex(@"(?:apprendre|savoir|comment)\s+(?:à\s+|a\s+)?(?:dire|écrire|ecrire|on\s+dit|se\s+dit|je\s+dis)|je\s+(?:voudrais|veux|aimerais)\s+(?:pouvoir\s+)?dire", RegexOptions.IgnoreCase)]
+        private static partial Regex ApprendreADire();
+
+        /// <summary>Le dernier tableau du professeur (ou le message de l'élève) contient un exercice à trous.</summary>
+        public static bool TrousEnCours(string? message, string? dernierDuProfesseur)
+        {
+            if (!string.IsNullOrEmpty(message) && Trous().IsMatch(message)) return true;
+            if (string.IsNullOrEmpty(dernierDuProfesseur)) return false;
+            var ardoises = Ardoise().Matches(dernierDuProfesseur);
+            return ardoises.Count > 0 && Trous().IsMatch(ardoises[^1].Groups["c"].Value);
+        }
+
+        // ------------------------------------------------------------------ le fait
+
+        /// <summary>
+        /// Le fait du tour pour un professeur de langue étrangère, ou null (aucun jeton). <paramref name="historiqueEleve"/>
+        /// = ses messages d'avant (pour qu'une demande « plus en espagnol » tienne toute la séance).
+        /// </summary>
+        public static string? Fait(string? agentSlug, string? niveau, string? message, string? dernierDuProfesseur,
+            IEnumerable<string?>? historiqueEleve, bool ditAuMicro)
+        {
+            var langue = PromptsPedagogiques.LangueDe(agentSlug);
+            if (langue is null || langue == "fr") return null;
+            var nom = NomDeLaLangue.GetValueOrDefault(langue, "la langue");
+            var sb = new StringBuilder();
+
+            // 1. Orthographe d'une réponse TAPÉE (pas au micro : elle se juge au son).
+            if (langue == "es" && !ditAuMicro)
+            {
+                var fautes = FautesEspagnol(message);
+                if (fautes.Count > 0)
+                {
+                    sb.Append("[ÉCRIT DE L'ÉLÈVE, VÉRIFIÉ PAR LE CODE — il a TAPÉ ces formes fausses : ");
+                    sb.Append(string.Join(" ; ", fautes.Select(f => $"« {f.Tape} » ({f.Pourquoi}, forme juste : {f.Juste})")));
+                    sb.Append(". Ne valide PAS ce qu'il a écrit tant qu'elles y sont, même si le sens est bon, et ne recopie pas "
+                        + "sa phrase corrigée comme si c'était la sienne. Dis ce qui est juste, puis NOMME chaque mot fautif "
+                        + "sans écrire la forme juste (ni dans ton texte, ni à l'ardoise, ni dans la voix) : il la cherche, "
+                        + "tu valides ensuite. Pour une question de vocabulaire (« c'est bien la coche ? »), commence par "
+                        + "« presque » et corrige l'article. C'est un message écrit : ne parle pas de sa prononciation.]");
+                }
+            }
+
+            // 2. Part de langue : la classe, ce qu'il écrit, ce qu'il demande (et qui tient toute la séance).
+            var rang = RangDeClasse(niveau);
+            var demande = DemandePlusDeLangue(langue, message)
+                || (historiqueEleve ?? []).Any(h => DemandePlusDeLangue(langue, h));
+            var ecritDansLaLangue = PartDeLaLangue(langue, message) >= 0.25;
+            if (demande || rang >= 9 || ecritDansLaLangue)
+            {
+                if (sb.Length > 0) sb.Append("\n\n");
+                var part = demande || rang >= 11
+                    ? $"PRESQUE TOUT TON MESSAGE EN {nom.ToUpperInvariant()}"
+                    : rang >= 9
+                        ? $"AU MOINS LA MOITIÉ DE TON MESSAGE EN {nom.ToUpperInvariant()}"
+                        : $"tes félicitations, consignes courtes et relances en {nom}";
+                sb.Append($"[LANGUE DE CE MESSAGE — {part} : félicitations, consignes, questions et relances dans la "
+                    + $"langue, avec des mots simples qu'il connaît ; le français seulement pour une règle de grammaire "
+                    + $"difficile ou une incompréhension, en une phrase (balise de voix comme d'habitude).");
+                if (demande) sb.Append($" Il t'a DEMANDÉ de lui parler davantage en {nom} : fais-le, et garde-le pour la suite de la séance.");
+                else if (ecritDansLaLangue) sb.Append($" Il t'écrit en {nom} : réponds-lui en {nom}.");
+                sb.Append(']');
+            }
+
+            // 3. Exercice à trous au tableau : c'est à lui de les remplir.
+            if (TrousEnCours(message, dernierDuProfesseur))
+            {
+                if (sb.Length > 0) sb.Append("\n\n");
+                sb.Append("[EXERCICE À TROUS EN COURS : les trous sont à l'élève. Recopie l'exercice AVEC SES TROUS au tableau ; "
+                    + "ne remplis aucun trou toi-même, ni au tableau ni dans ton texte, même s'il l'avait trouvé une autre fois. "
+                    + "Tu remplis un trou seulement après sa réponse.]");
+            }
+
+            // 4. « Je voudrais apprendre à dire mon âge, j'ai douze ans » : pas SA phrase en modèle.
+            if (!string.IsNullOrEmpty(message) && ApprendreADire().IsMatch(Dit(message)))
+            {
+                if (sb.Length > 0) sb.Append("\n\n");
+                sb.Append("[IL VEUT APPRENDRE À DIRE QUELQUE CHOSE : montre la structure avec un AUTRE exemple (autre nombre, "
+                    + "autre personne), au tableau et à l'oral, puis demande-lui de construire SA phrase. N'écris jamais sa "
+                    + "phrase à lui, ni au tableau, ni dans ta question.]");
+            }
+
+            return sb.Length > 0 ? sb.ToString() : null;
+        }
+    }
+}

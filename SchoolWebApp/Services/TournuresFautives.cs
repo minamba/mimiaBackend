@@ -58,9 +58,26 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"(?<!\b(?:[Jj]e|[Ii]l|[Ee]lle|[Oo]n|[Nn]ous|[Vv]ous|[Ii]ls|[Ee]lles|[Nn]e|[Qq]ui|[Ll]e|[Ll]a|[Ll]es)\s+)\b(?<t>[Tt])['’](?=(?:entends|écoutes|ecoutes|as\s+entendu)\b)")]
         private static partial Regex TuElide();
 
+        /// <summary>
+        /// LES TEMPS ESPAGNOLS FRANCISÉS — retest KO #99 (Adam, 30/11/2026) : « prétérito indefinido » trois fois en trois
+        /// tours, malgré la consigne « sans accent français ». « prétérito » / « indéfinido » n'existent dans aucune des deux
+        /// langues (français : prétérit ; espagnol : pretérito, indefinido) : réécriture sûre, partout.
+        /// </summary>
+        [GeneratedRegex(@"(?<!\p{L})(?<p>[Pp])r[ée]t[ée]rito(?!\p{L})")]
+        private static partial Regex PreteritoFrancise();
+
+        [GeneratedRegex(@"(?<=(?<!\p{L})[Pp]ret[ée]rito\s+)ind[ée]f[ií]nido(?!\p{L})")]
+        private static partial Regex IndefinidoFrancise();
+
         public static string Corriger(string? texte)
         {
             if (string.IsNullOrEmpty(texte)) return texte ?? string.Empty;
+
+            if (texte.Contains("rito", StringComparison.Ordinal))
+            {
+                texte = PreteritoFrancise().Replace(texte, "${p}retérito");
+                texte = IndefinidoFrancise().Replace(texte, "indefinido");
+            }
 
             if (texte.Contains("ça vient", StringComparison.Ordinal)) texte = CaVient().Replace(texte, "qu'est-ce qui vient");
             if (texte.Contains('\'') || texte.Contains('’'))

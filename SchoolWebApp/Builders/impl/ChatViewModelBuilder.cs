@@ -4783,6 +4783,19 @@ namespace SchoolWebApp.Api.Builders.impl
             var faitDitAuMicro = Services.Voix.ReponseDiteAuMicro.Fait(ditAuMicro && !accueil, contexte.Conversation.MatiereCode);
             if (faitDitAuMicro is not null) declencheur += "\n\n" + faitDitAuMicro;
 
+            // LANGUE ÉTRANGÈRE, FAITS DU TOUR (retest KO lot 5, #94 #95 #97 #98) — voir LangueEtrangereAuTour : écrit tapé
+            // vérifié (accent, ñ, genre piège, ¿), part de langue due à la classe ou demandée, trous du tableau, « apprendre
+            // à dire ». Hors contrôle noté. Null (aucun jeton) quand rien ne s'applique.
+            if (!controleOuvert)
+            {
+                var faitLangue = LangueEtrangereAuTour.Fait(contexte.Conversation.AgentSlug, contexte.Eleve.NiveauCode,
+                    accueil ? null : contenu,
+                    historique.LastOrDefault(m => m.Role == "assistant" && !string.IsNullOrWhiteSpace(m.Contenu))?.Contenu,
+                    historique.Where(m => m.Role == "user").TakeLast(12).Select(m => m.Contenu),
+                    ditAuMicro);
+                if (faitLangue is not null) declencheur += "\n\n" + faitLangue;
+            }
+
             // LA VITESSE D'ÉCOUTE, MÊME CHEMIN QUE LE TEMPS : elle vit dans le
             // navigateur, elle voyage avec le tour de l'élève, et elle n'est
             // pas persistée. Sans elle, « plus lent » n'a pas de cran de
