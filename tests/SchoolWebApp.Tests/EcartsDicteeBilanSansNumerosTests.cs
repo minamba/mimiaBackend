@@ -17,8 +17,8 @@ namespace SchoolWebApp.Tests
 
             Assert.NotNull(bilan);
             Assert.Contains("« chat noir grand » : absent de sa copie (oublié)", bilan);
-            Assert.Contains("« petit » : mal écrit (« peti »)", bilan);
-            Assert.Contains("« lit » : mal écrit (« li »)", bilan);
+            Assert.Contains("« petit » : mal écrit (« peti » — il manque la lettre « t » à la fin)", bilan);
+            Assert.Contains("« lit » : mal écrit (« li » — il manque la lettre « t » à la fin)", bilan);
             Assert.Contains("« au clavier » : dans sa copie, mais pas dans la dictée", bilan);
             Assert.Contains("Bien écrits : aucun.", bilan);
             Assert.DoesNotContain(": bien écrit", bilan);

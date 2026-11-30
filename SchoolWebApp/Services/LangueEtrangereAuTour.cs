@@ -251,6 +251,20 @@ namespace SchoolWebApp.Api.Services
             return ardoises.Count > 0 && Trous().IsMatch(ardoises[^1].Groups["c"].Value);
         }
 
+        /// <summary>
+        /// L'élève ne répond pas aux trous : il envoie un texte (plus de 12 mots) ou demande autre chose (un texte à
+        /// corriger, une explication, un autre exercice). #104 KO lot 6 (Seconde, Lucía).
+        /// </summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:text[eo]s?(?!\p{L})|corr[ií]g|expli(?:qu|c)|conjug|autres?(?!\p{L})|otr[oa]s?(?!\p{L})|nouve(?:au|l)|on\s+change|on\s+passe|passer\s+à)", RegexOptions.IgnoreCase)]
+        private static partial Regex AutreDemande();
+
+        public static bool PasseAAutreChose(string? message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return false;
+            var dit = Dit(message);
+            return Regex.Matches(dit, @"\p{L}+").Count > 12 || AutreDemande().IsMatch(dit);
+        }
+
         // ------------------------------------------------------------------ le verdict d'une réponse courte
 
         /// <summary>
@@ -331,13 +345,15 @@ namespace SchoolWebApp.Api.Services
                 sb.Append(']');
             }
 
-            // 3. Exercice à trous au tableau : c'est à lui de les remplir.
-            if (TrousEnCours(message, dernierDuProfesseur))
+            // 3. Exercice à trous au tableau : c'est à lui de les remplir. #104 KO lot 6 : seulement s'il y RÉPOND ; s'il
+            // passe à autre chose (« Te escribo un pequeño texto, corrígelo »), l'ancien « recopie l'exercice » figeait
+            // le tableau sur l'exercice d'avant pendant que le professeur corrigeait le nouveau texte.
+            if (TrousEnCours(message, dernierDuProfesseur) && !PasseAAutreChose(message))
             {
                 if (sb.Length > 0) sb.Append("\n\n");
-                sb.Append("[EXERCICE À TROUS EN COURS : les trous sont à l'élève. Recopie l'exercice AVEC SES TROUS au tableau ; "
-                    + "ne remplis aucun trou toi-même, ni au tableau ni dans ton texte, même s'il l'avait trouvé une autre fois. "
-                    + "Tu remplis un trou seulement après sa réponse.]");
+                sb.Append("[EXERCICE À TROUS EN COURS : les trous sont à l'élève. Ne remplis aucun trou toi-même avant sa "
+                    + "réponse, ni au tableau ni dans ton texte, même s'il l'avait trouvé une autre fois. Après sa réponse, "
+                    + "le tableau montre ce qu'il a écrit (avec ✗ si c'est faux, la forme juste et la règle si c'est juste).]");
             }
 
             // 4. « Je voudrais apprendre à dire mon âge, j'ai douze ans » : pas SA phrase en modèle.

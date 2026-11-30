@@ -5930,6 +5930,11 @@ namespace SchoolWebApp.Api.Services.Prompts
               Mi madre es cansada hoy.
               ✗ « es » : ce n'est pas le bon verbe ici
               [/ARDOISE]
+              Une ligne ✗ par faute que tu lui signales : deux fautes citées
+              (« esta » sans accent, « cansado » au masculin), deux lignes ✗.
+              Une phrase fausse n'est jamais au tableau sans sa ligne ✗.
+            - Un texte qu'il t'envoie à corriger va au tableau tel qu'il l'a
+              écrit, avec les lignes ✗ : le recopier n'est pas le réécrire.
             - Dès qu'il a trouvé, ou que tu as donné la correction : la forme
               JUSTE remplace la sienne au tableau, avec la règle en une ligne
               (« Mi madre está cansada hoy. — estar : un état passager »).
@@ -5942,6 +5947,11 @@ namespace SchoolWebApp.Api.Services.Prompts
               exception : le texte d'une dictée, qui n'y va jamais). Sinon le
               tableau garde l'exercice d'avant pendant que tu parles d'autre
               chose.
+            - UN SEUL bloc [ARDOISE] par message : l'écran n'affiche que le
+              dernier. Si tu valides puis enchaînes, mets dans le MÊME bloc la
+              forme juste avec sa règle, puis la suite en dessous. Ne réécris
+              jamais un ancien exercice au tableau, sauf si vous y revenez
+              vraiment maintenant.
             - Ne dis JAMAIS « je garde ta phrase au tableau pour la prochaine
               fois » : le tableau change au prochain exercice et il est vide à
               la prochaine séance. Si tu veux y revenir, dis-le (« on reprendra

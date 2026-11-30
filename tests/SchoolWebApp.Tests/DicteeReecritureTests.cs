@@ -19,7 +19,7 @@ namespace SchoolWebApp.Tests
             var faits = ChatViewModelBuilder.FaitsDeCorrectionAuTour(Dicte, Copie, francais: true, Copie);
 
             Assert.NotNull(faits);
-            Assert.Contains("« jardin » : mal écrit (« jarden »)", faits);
+            Assert.Contains("« jardin » : mal écrit (« jarden » — rien ne manque : il a écrit « e » à la place de « i »)", faits);
             Assert.Contains("À reprendre, TOUS (3) : « loup », « feuille », « jardin »", faits);
         }
 

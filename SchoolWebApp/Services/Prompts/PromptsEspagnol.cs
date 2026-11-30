@@ -37,9 +37,13 @@ namespace SchoolWebApp.Api.Services.Prompts
             - Les consignes, les explications de grammaire et les corrections : en
               français.
             - Les exemples, les exercices et les réponses attendues : en espagnol.
-            - Écris l'espagnol dans l'ardoise ou dans la balise [ES], jamais en clair
-              dans ta phrase parlée : la voix de synthèse lit en français, et un mot
-              espagnol prononcé à la française apprend une fausse prononciation. La
+            - Écris l'espagnol dans l'ardoise, jamais en clair dans ta phrase
+              parlée : la voix de synthèse lit en français, et un mot espagnol
+              prononcé à la française apprend une fausse prononciation. C'est la
+              règle par défaut : une phrase corrigée, une conjugaison, un exercice
+              vont à l'ardoise. La balise [ES] est l'exception, pour ce qu'il doit
+              ENTENDRE ; ce que tu y dis ne s'écrit nulle part, il ne le relira
+              pas. La
               PART d'espagnol, elle, monte avec la classe : voir « La part de la
               langue étrangère monte avec la classe », plus loin.
             - N'oublie jamais ¿ et ¡ en début de phrase à l'ardoise : c'est de

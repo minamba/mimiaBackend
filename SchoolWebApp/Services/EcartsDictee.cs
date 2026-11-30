@@ -272,7 +272,7 @@ namespace SchoolWebApp.Api.Services
                 $"n°{e.Numero} — dictée {(e.Dicte.Length > 0 ? $"« {e.Dicte} »" : ": rien")}"
                 + $" / sa copie {(e.Copie.Length > 0 ? $"« {e.Copie} »" : ": rien (mot oublié)")}"
                 + (e.Dicte.Length == 0 ? " (mot en trop)" : string.Empty)
-                + (LettresManquantes(e) is { } manque ? $" ({manque})" : string.Empty));
+                + ((LettresManquantes(e) ?? LettreAChanger(e)) is { } manque ? $" ({manque})" : string.Empty));
 
             return "[LES ÉCARTS NUMÉROTÉS AU TABLEAU — exactement ce que l'élève voit, "
                 + "calculé par l'application :\n"
@@ -315,6 +315,30 @@ namespace SchoolWebApp.Api.Services
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// LA LETTRE À CHANGER, DITE PAR LE CODE — commentaire 88 du #107 (Adam, CP, 30/11/2026) : dictée « loup. dix.
+        /// feu. sac. nid. », copie « lou dis / feu / sak ni ». Le fait disait « il manque p » et « il manque d », rien
+        /// pour « dis » et « sak » : le professeur a étendu à tous « il manque une lettre à la fin, qui ne se dit
+        /// jamais » (faux : rien ne manque, et le c de « sac » se prononce). Un seul mot de chaque côté, même longueur,
+        /// UNE seule lettre différente (hors simple accent : « ete » / « été » reste muet). Sinon null.
+        /// </summary>
+        internal static string? LettreAChanger(EcartDictee e)
+        {
+            var d = CleMot(e.Dicte);
+            var c = CleMot(e.Copie);
+            if (c.Length == 0 || d.Length != c.Length || d.Contains(' ') || c.Contains(' ')) return null;
+
+            var diff = Enumerable.Range(0, d.Length).Where(i => d[i] != c[i]).ToList();
+            if (diff.Count != 1) return null;
+            var (lj, lc) = (d[diff[0]], c[diff[0]]);
+            if (!char.IsLetter(lj) || !char.IsLetter(lc) || SansAccent(lj) == SansAccent(lc)) return null;
+
+            return $"rien ne manque : il a écrit « {lc} » à la place de « {lj} »";
+
+            static char SansAccent(char x) =>
+                x.ToString().Normalize(NormalizationForm.FormD)[0];
         }
 
         [GeneratedRegex(@"corrig", RegexOptions.IgnoreCase)]
@@ -455,7 +479,12 @@ namespace SchoolWebApp.Api.Services
                 }
                 else
                 {
-                    lignes.Add($"« {mot} » : mal écrit (« {Nu(motsCopie[op.B].Texte)} »)");
+                    // Commentaire 88 du #107 (CP) : sans la lettre en cause, « dis » et « sak » passaient pour des
+                    // lettres muettes oubliées, comme « lou » et « ni » à côté. Le code dit laquelle, quand c'est sûr.
+                    var ecart = new EcartDictee(0, mot, Nu(motsCopie[op.B].Texte));
+                    var precision = LettresManquantes(ecart) ?? LettreAChanger(ecart);
+                    lignes.Add($"« {mot} » : mal écrit (« {Nu(motsCopie[op.B].Texte)} »"
+                        + (precision is null ? string.Empty : $" — {precision}") + ")");
                 }
             }
 
