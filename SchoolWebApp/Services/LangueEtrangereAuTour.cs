@@ -361,7 +361,13 @@ namespace SchoolWebApp.Api.Services
                 var tape = m.Groups["t"].Value.Trim();
                 if (tape.Length == 0 || reste.Contains(tape)) continue;
                 // Corrigé = la forme juste connue du code est dans sa réponse et la forme fausse n'y est plus.
-                var justes = FautesEspagnol(tape).Select(f => f.Juste).ToList();
+                // v2 (Ismail) : « esta »/« estas » ne sont fautifs que selon le mot qui suit (#111/#94) : la forme juste se
+                // cherche aussi dans la phrase du tableau qui porte le mot (contexte), pas seulement sur le mot seul.
+                var justes = FautesEspagnol(tape)
+                    .Concat(tableau.Split('\n').Where(l => !l.Contains('✗'))
+                        .SelectMany(l => FautesEspagnol(l))
+                        .Where(f => string.Equals(f.Tape, tape, StringComparison.OrdinalIgnoreCase)))
+                    .Select(f => f.Juste).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 bool Contient(string s) => s.Length > 0 && Regex.IsMatch(dit, $@"(?<!\p{{L}}){Regex.Escape(s.TrimStart('¿').TrimEnd('?').Trim())}(?!\p{{L}})", RegexOptions.IgnoreCase);
                 var corrige = justes.Count > 0 && justes.All(j => Contient(j)) && !Contient(tape);
                 if (!corrige) reste.Add(tape);

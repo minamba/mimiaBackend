@@ -43,6 +43,26 @@ namespace SchoolWebApp.Tests
             Assert.Empty(LangueEtrangereAuTour.MotsEncoreACorriger("Très bien !", "Hablo francés."));
         }
 
+        // Tableau d'Adam (esmic 07:40) : la faute sur « esta » dépend du mot qui suit (verbe estar, #111/#94).
+        private const string ProfEsta = "Presque !\n\n[ARDOISE]\nMi madre esta cansada.\n✗ « esta » : il manque un accent écrit\n"
+            + "[/ARDOISE]\n\nRegarde bien ce mot : qu'est-ce qui lui manque ?";
+
+        [Fact]
+        public void Mots_encore_a_corriger_esta_forme_juste_cherchee_dans_la_phrase_du_tableau()
+        {
+            Assert.Empty(LangueEtrangereAuTour.MotsEncoreACorriger(ProfEsta, "Mi madre está cansada."));
+            Assert.Equal(new[] { "esta" }, LangueEtrangereAuTour.MotsEncoreACorriger(ProfEsta, "Mi madre esta cansada."));
+            Assert.Equal(new[] { "esta" },
+                LangueEtrangereAuTour.MotsEncoreACorriger(ProfEsta, "Esta casa es grande. Tengo esta lista de palabras."));
+        }
+
+        [Fact]
+        public void Cas3_tape_esta_corrige_le_fait_ne_redemande_pas_esta()
+        {
+            var f = LangueEtrangereAuTour.Fait(Agent, "CINQUIEME", "Mi madre está cansada.", ProfEsta, null, ditAuMicro: false) ?? "";
+            Assert.DoesNotContain("Encore à corriger par lui", f);
+        }
+
         [Fact]
         public void Cas2_accueil_nomme_estais_sans_l_accent()
         {

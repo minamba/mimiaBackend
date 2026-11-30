@@ -1,4 +1,4 @@
-﻿using SchoolWebApp.Api.Services;
+using SchoolWebApp.Api.Services;
 using Xunit;
 
 namespace SchoolWebApp.Tests

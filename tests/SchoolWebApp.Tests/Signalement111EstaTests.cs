@@ -1,4 +1,4 @@
-﻿using SchoolWebApp.Api.Services;
+using SchoolWebApp.Api.Services;
 using SchoolWebApp.Api.Services.Voix;
 
 namespace SchoolWebApp.Tests
