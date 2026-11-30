@@ -66,6 +66,25 @@ namespace SchoolWebApp.Tests
         public void A_toi_consigne_ordinaire_d_Ismail(string parole) =>
             Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
 
+        // 🟠 d'Ismail (v3) : modèle de phrase + « À toi » seul, ou « essaie » de production — null (sur 1be8681 : cible).
+        [Theory]
+        [InlineData("Écoute ma réponse : [ES]Tengo doce años[/ES]. À toi !")]
+        [InlineData("Écoute comment je décris mon frère : [ES]Mi hermano es alto[/ES]. À toi !")]
+        [InlineData("Écoute ma phrase : [ES]Me gusta el fútbol[/ES]. À toi, essaie avec ton sport préféré !")]
+        [InlineData("Écoute bien : [ES]perro[/ES]. À toi, essaie de le mettre au pluriel !")]
+        public void A_toi_modele_ou_production_v3(string parole) =>
+            Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
+
+        // v3 (Ismail) : ses 5 nouveaux positifs restent jugés au son.
+        [Theory]
+        [InlineData("Je te le refais écouter : [ES]jirafa[/ES]\n\nÀ toi !", "jirafa")]
+        [InlineData("Écoute bien la jota : [ES]jirafa[/ES]\n\nÀ ton tour !", "jirafa")]
+        [InlineData("Écoute encore : [ES]carro[/ES]\n\nÀ toi, redis-le !", "carro")]
+        [InlineData("Encore une fois, écoute : [ES]perro[/ES]\n\nAllez, à toi !", "perro")]
+        [InlineData("Bravo pour le mot d'avant !\nÉcoute bien celui-ci : [ES]el perro[/ES] ¡Te toca!", "el perro")]
+        public void A_toi_positifs_v3(string parole, string attendu) =>
+            Assert.Equal(attendu, PrononciationEnLangue.CibleADire(parole, "es"));
+
         // Seconde (élève 34) : « Repite: X. » reste jugé (4/4 au retest).
         [Theory]
         [InlineData("[ES]Repite: gato.[/ES]", "gato")]

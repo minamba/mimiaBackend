@@ -120,7 +120,7 @@ namespace SchoolWebApp.Api.Services.Voix
         private static partial Regex SuiteDeRedire();
 
         /// <summary>La suite de « À toi, … » qui demande autre chose que de redire (écrire, traduire, inventer, répondre).</summary>
-        [GeneratedRegex(@"[ée]cri|\btape|tradu|conjug|phrase|r[ée]pond|choisi|trouve|compl[èe]te|invente|en\s+fran[çc]ais|veut\s+dire", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        [GeneratedRegex(@"[ée]cri|\btape|tradu|conjug|phrase|r[ée]pond|choisi|trouve|compl[èe]te|invente|en\s+fran[çc]ais|veut\s+dire|\bavec\b|pluriel|f[ée]minin|masculin|contraire|\bmets|mettre|devine", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex SuiteAutreQueRedire();
 
         /// <summary>#114 v2 (Ismail) : la phrase qui introduit le mot est une consigne de production ou de compréhension
@@ -249,6 +249,10 @@ namespace SchoolWebApp.Api.Services.Voix
                 var suite = m.Groups["suite"].Value;
                 return SuiteDeRedire().IsMatch(suite) && !SuiteAutreQueRedire().IsMatch(suite) ? m : null;
             }
+
+            // #114 v3 (Ismail) : « À toi » seul après une PHRASE entière (« Écoute ma réponse : [ES]Tengo doce años[/ES]. À toi ! »)
+            // = modèle à imiter, pas une répétition. Seul un mot ou deux (« perro », « el perro ») vaut demande de redire.
+            if (m.Groups["texte"].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length > 2) return null;
 
             var debut = m.Index > 0 ? fin.LastIndexOfAny(FinsDePhrase, m.Index - 1) + 1 : 0;
             var phrase = Balise().Replace(fin[debut..m.Index], " ");
