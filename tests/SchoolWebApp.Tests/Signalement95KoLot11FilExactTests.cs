@@ -171,7 +171,8 @@ a_revoir: Corriger "yamo", "espanol", "frances" ; accent de "estáis"
             Assert.Equal(["frances", "estais"], garde.MotsGardes.OrderBy(x => x == "estais").ToList());
             var filtre = Filtrer(garde, "[TABLEAU_EFFACE]\n\nOn repart sur \"llamo\", \"español\" et \"francés\" ? Tu peux me les réécrire corrigés ?", 3);
             Assert.DoesNotContain("francés", filtre);
-            Assert.Contains("Regarde encore « frances » : il manque un accent écrit.", filtre);
+            // v2 (Omar) : une question n'est jamais retirée → forme tapée remise ; llamo et español, corrigés par lui, restent.
+            Assert.Contains("On repart sur \"llamo\", \"español\" et \"frances\" ? Tu peux me les réécrire corrigés ?", filtre);
         }
 
         [Fact]

@@ -20,7 +20,7 @@ namespace SchoolWebApp.Api.Services
     /// remplacée par la forme tapée (le tableau montre sa phrase telle qu'il l'a écrite). Cours d'espagnol tapé
     /// seulement : une réponse venue du micro se juge au son (Min's), la garde ne s'active pas.
     /// </summary>
-    public sealed class FormeJusteGarde
+    public sealed partial class FormeJusteGarde
     {
         private readonly IReadOnlyList<(string Tape, string Juste, string Indice)> _gardes;
         private readonly StringBuilder _attente = new();
@@ -31,6 +31,9 @@ namespace SchoolWebApp.Api.Services
 
         /// <summary>Les mots tapés gardés (pour le journal et les tests).</summary>
         public IReadOnlyList<string> MotsGardes => _gardes.Select(g => g.Tape).Distinct().ToList();
+
+        /// <summary>Essais ratés sur un mot ✗ après lesquels la forme juste peut être donnée (prompt : « deux essais ratés »).</summary>
+        public const int EssaisAvantLaReponse = 2;
 
         internal FormeJusteGarde(IReadOnlyList<(string Tape, string Juste, string Indice)> gardes) => _gardes = gardes;
 
@@ -50,10 +53,16 @@ namespace SchoolWebApp.Api.Services
         internal static FormeJusteGarde? Pour(IEnumerable<(string Role, string? Contenu)> historique, string? reponse)
         {
             var gardes = new List<(string, string, string)>();
-            foreach (var (tape, justes, indice) in LangueEtrangereAuTour.MotsEnAttente(historique, reponse))
+            var fil = historique.ToList();
+            // v2 : deux essais ratés sur un mot (règle du prompt) → libéré, le professeur donne enfin la forme juste. Pas à
+            // l'accueil : une nouvelle séance fait chercher à nouveau.
+            var attente = LangueEtrangereAuTour.MotsEnAttente(fil, reponse, reponse is null ? null : EssaisAvantLaReponse);
+            var liberes = LangueEtrangereAuTour.MotsEnAttente(fil, reponse).Select(m => m.Tape)
+                .Except(attente.Select(m => m.Tape), StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var (tape, justes, indice) in attente)
                 foreach (var j in justes) Ajouter(gardes, tape, j, indice);
             foreach (var f in LangueEtrangereAuTour.FautesEspagnol(reponse))
-                if (!f.Pourquoi.StartsWith("il manque le ¿"))
+                if (!f.Pourquoi.StartsWith("il manque le ¿") && !liberes.Contains(f.Tape))
                     Ajouter(gardes, f.Tape, f.Juste, LangueEtrangereAuTour.IndiceSansReponse(f));
             return gardes.Count > 0 ? new FormeJusteGarde(gardes) : null;
         }
@@ -161,30 +170,39 @@ namespace SchoolWebApp.Api.Services
             return sortie.ToString();
         }
 
+        /// <summary>
+        /// v2 (CORRIGER d'Omar) : une phrase n'est JAMAIS supprimée et une question n'est JAMAIS retirée. Seule une phrase où
+        /// la forme juste sert de CORRECTION du ✗ est touchée (<see cref="EnCorrection"/>) ; « ¿Hablas español en casa? » ou
+        /// « ¿Cómo está tu hermano? » passent tels quels. Phrase de correction : 1re fois → indice ; question, balise ou indice
+        /// déjà donné → la forme tapée remise (comme au tableau).
+        /// </summary>
         private string RendrePhrase(string phrase)
         {
-            var trouves = _gardes.Where(g => Present(phrase, g.Juste)).ToList();
+            var trouves = _gardes.Where(g => Present(phrase, g.Juste) && EnCorrection(phrase, g.Tape, g.Juste)).ToList();
             if (trouves.Count == 0) return phrase;
             // Une balise ([ES]…, [VOIX]…) dans la phrase : on n'y coupe rien, on remet la forme tapée.
-            if (phrase.Contains('[') || phrase.Contains(']')) return Substituer(phrase);
+            if (phrase.Contains('[') || phrase.Contains(']')) return Substituer(phrase, trouves);
+            // Une question du professeur reste une question : forme tapée remise, jamais d'indice à sa place.
+            if (phrase.Contains('?') || phrase.Contains('¿')) return Substituer(phrase, trouves);
+            var tapes = trouves.Select(g => g.Tape).Distinct(StringComparer.OrdinalIgnoreCase).Where(t => _indicesDonnes.Add(t)).ToList();
+            if (tapes.Count == 0) return Substituer(phrase, trouves);
             Remplacements++;
             var blanc = phrase[..(phrase.Length - phrase.TrimStart().Length)];
             var finDeLigne = phrase[phrase.TrimEnd().Length..];
-            var tapes = trouves.Select(g => g.Tape).Distinct(StringComparer.OrdinalIgnoreCase).Where(t => _indicesDonnes.Add(t)).ToList();
-            if (tapes.Count == 0) return finDeLigne.Contains('\n') ? finDeLigne : string.Empty;
             var indice = tapes.Count == 1
                 ? $"Regarde encore « {tapes[0]} » : {trouves.First(g => g.Tape == tapes[0]).Indice.TrimEnd('.', ' ')}."
                 : $"Regarde encore {Liste(tapes)} : il manque quelque chose à ces mots.";
-            return blanc + indice + (finDeLigne.Length > 0 ? finDeLigne : " ");
+            // La phrase suivante porte son propre blanc de tête (les fins de phrase tombent juste après la ponctuation).
+            return blanc + indice + finDeLigne;
         }
 
         private static string Liste(List<string> tapes) =>
             string.Join(", ", tapes.Take(tapes.Count - 1).Select(t => $"« {t} »")) + $" et « {tapes[^1]} »";
 
         /// <summary>La forme juste remplacée par la forme tapée (majuscule initiale gardée).</summary>
-        private string Substituer(string texte)
+        private string Substituer(string texte, IEnumerable<(string Tape, string Juste, string Indice)>? gardes = null)
         {
-            foreach (var (tape, juste, _) in _gardes)
+            foreach (var (tape, juste, _) in gardes ?? _gardes)
             {
                 texte = MotEntier(juste).Replace(texte, m =>
                 {
@@ -196,6 +214,33 @@ namespace SchoolWebApp.Api.Services
         }
 
         private static bool Present(string texte, string juste) => MotEntier(juste).IsMatch(texte);
+
+        /// <summary>Mots qui, juste AVANT la forme juste, en font la correction (« on écrit está », « c'est está », « → está »).</summary>
+        private const string AvantLaCorrection =
+            @"c['’]est|comme|como|on écrit|s['’]écrit|ça s['’]écrit|il faut écrire|on dit|se dit|se escribe|se dice|es con|→|->|"
+            + @"(?:accent|acento|tilde|lettre|letra|signe|signo)\s+(?:\p{L}+\s+){0,3}";
+
+        /// <summary>Mots qui, juste APRÈS la forme juste, en font la correction (« está avec un accent », « está con tilde »).</summary>
+        private const string ApresLaCorrection =
+            @"(?:\s+\p{L}+){0,2}\s+(?:avec|con|lleva|prend|necesita|a besoin d['’]un|sans|sin)\s+(?:\p{L}+\s+){0,2}(?:accent|acento|tilde)";
+
+        /// <summary>
+        /// v2 (CORRIGER d'Omar) : la forme juste est-elle utilisée comme CORRECTION du ✗ dans cette phrase ? Oui si elle est
+        /// citée (« », " ", “ ”, * *), si la forme tapée est dans la même phrase (« estais → estáis »), ou si elle est collée à
+        /// un mot de correction (« on écrit está », « c'est está », « está avec un accent »). Sinon c'est un mot de la
+        /// conversation (« ¿Hablas español en casa? », « ¿Cómo está tu hermano? », « Esta frase está casi bien ») : il passe.
+        /// </summary>
+        internal static bool EnCorrection(string phrase, string tape, string juste)
+        {
+            var texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
+            var mot = Regex.Escape(juste);
+            const RegexOptions o = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+            if (Regex.IsMatch(texte, $@"[«""“*]\s*(?:\p{{L}}+\s+){{0,6}}{mot}(?!\p{{L}})[^«»""“”\n]{{0,60}}[»""”*]", o)) return true;
+            if (!string.Equals(tape, juste, StringComparison.OrdinalIgnoreCase) && MotEntier(tape).IsMatch(texte)) return true;
+            // « como » sans accent seulement (IgnoreCase ne confond pas o et ó) : « ¿Cómo está tu hermano? » passe.
+            if (Regex.IsMatch(texte, $@"(?<!\p{{L}})(?:{AvantLaCorrection})\s*{mot}(?!\p{{L}})", o)) return true;
+            return Regex.IsMatch(texte, $@"(?<!\p{{L}}){mot}(?!\p{{L}}){ApresLaCorrection}", o);
+        }
 
         private static Regex MotEntier(string mot) =>
             new($@"(?<!\p{{L}}){Regex.Escape(mot)}(?!\p{{L}})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

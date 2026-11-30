@@ -89,7 +89,8 @@ namespace SchoolWebApp.Tests
             var sortie = "¡Hola Adam! On repart sur \"llamo\", \"español\" et \"francés\" ? Tu peux me les réécrire corrigés ?";
             var filtre = Filtrer(garde, sortie, 5);
             foreach (var juste in new[] { "llamo", "español", "francés" }) Assert.DoesNotContain(juste, filtre);
-            Assert.Contains("Regarde encore « yamo », « espanol » et « frances » : il manque quelque chose à ces mots.", filtre);
+            // v2 (Omar) : une question n'est jamais retirée → la forme tapée remplace la forme juste.
+            Assert.Contains("On repart sur \"yamo\", \"espanol\" et \"frances\" ?", filtre);
             Assert.Contains("Tu peux me les réécrire corrigés ?", filtre);
         }
 

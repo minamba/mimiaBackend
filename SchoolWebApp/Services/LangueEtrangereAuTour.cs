@@ -402,8 +402,12 @@ namespace SchoolWebApp.Api.Services
         /// les tableaux du fil que l'élève n'a jamais réécrits justes depuis (sa réponse du tour comprise), même si le
         /// tableau a changé entre-temps (« ¿Dónde estais? » puis « Mi madre está cansada »). Dernière apparition de chaque mot.
         /// </summary>
+        /// <param name="libereApres">v2 (CORRIGER d'Omar, règle du prompt « forme juste après sa trouvaille ou deux essais
+        /// ratés ») : un mot que l'élève a déjà raté <paramref name="libereApres"/> fois depuis sa 1re apparition (réponse du
+        /// tour comprise, <see cref="EssaisRates"/>) n'est plus en attente : le professeur peut enfin donner la forme juste.
+        /// Null = jamais libéré (faits, accueil).</param>
         public static IReadOnlyList<(string Tape, IReadOnlyList<string> Justes, string Indice)> MotsEnAttente(
-            IEnumerable<(string Role, string? Contenu)> historique, string? reponse)
+            IEnumerable<(string Role, string? Contenu)> historique, string? reponse, int? libereApres = null)
         {
             var liste = historique.ToList();
             var derniers = new Dictionary<string, (int Rang, IReadOnlyList<string> Justes, string Indice)>(StringComparer.OrdinalIgnoreCase);
@@ -418,9 +422,28 @@ namespace SchoolWebApp.Api.Services
             {
                 // Les formes justes viennent de la phrase du tableau d'origine (contexte de « esta »).
                 var depuis = liste.Skip(rang + 1).Where(m => m.Role == "user").Select(m => m.Contenu);
-                if (justes.Count > 0 && EncoreACorriger(tape, justes, depuis.Append(reponse))) attente.Add((tape, justes, indice));
+                if (justes.Count == 0 || !EncoreACorriger(tape, justes, depuis.Append(reponse))) continue;
+                if (libereApres is { } n && EssaisRates(tape, justes, depuis.Append(reponse)) >= n) continue;
+                attente.Add((tape, justes, indice));
             }
             return attente;
+        }
+
+        /// <summary>
+        /// Nombre de réponses où l'élève réécrit le mot encore faux : la forme tapée, ou une variante qui n'a que les accents de
+        /// différents sans être une forme juste (« estàis », « estais » pour « estáis »).
+        /// </summary>
+        public static int EssaisRates(string tape, IReadOnlyList<string> justes, IEnumerable<string?> reponses)
+        {
+            var cle = SansAccents(tape);
+            var n = 0;
+            foreach (var r in reponses.Where(r => !string.IsNullOrWhiteSpace(r)))
+            {
+                var mots = Regex.Matches(Dit(r!), @"\p{L}+").Select(m => m.Value);
+                if (mots.Any(m => SansAccents(m) == cle && !justes.Any(j => string.Equals(j.Trim('¿', '?', ' '), m, StringComparison.OrdinalIgnoreCase))))
+                    n++;
+            }
+            return n;
         }
 
         private static bool EncoreACorriger(string tape, IReadOnlyList<string> justes, IEnumerable<string?> reponses)
