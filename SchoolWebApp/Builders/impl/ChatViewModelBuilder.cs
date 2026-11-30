@@ -4455,13 +4455,21 @@ namespace SchoolWebApp.Api.Builders.impl
                     && !string.IsNullOrWhiteSpace(m.Contenu)
                     && !m.Contenu!.TrimStart().StartsWith("[FICHE]", StringComparison.OrdinalIgnoreCase)
                     && !m.Contenu.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase))?.Contenu;
+                // LANGUE ÉTRANGÈRE (retest KO lot 5, #94/#98) : le « commence par Oui » se jugeait au SENS. Une réponse tapée
+                // avec des fautes sûres (LangueEtrangereAuTour) ne reçoit pas ce rappel mais « pas de Oui » ; sinon le rappel
+                // dit que « juste » veut dire aussi bien écrite. Au micro : rien ne change (elle se juge au son).
+                var fautesTapees = LangueEtrangereAuTour.FautesTapees(contexte.Conversation.AgentSlug, contenu, ditAuMicro);
+                var precisionLangue = LangueEtrangereAuTour.PrecisionDuVerdict(contexte.Conversation.AgentSlug, ditAuMicro);
+                var suffixeLangue = precisionLangue is null ? string.Empty : " " + precisionLangue;
                 if (ReponseCourte.Concerne(contenu, dernierDuProfesseur))
-                    declencheur += "\n\n" + ReponseCourte.Rappel;
+                    declencheur += "\n\n" + (fautesTapees ? LangueEtrangereAuTour.PasDeOuiSurUneFaute : ReponseCourte.Rappel + suffixeLangue);
                 // #87 v2 : cède au rappel d'exercice type (#90) et à une copie déjà jugée (#88, rien de plus sur une copie).
                 // #80 : FaitNomDuTexte reste dans la branche Concerne ci-dessus ; ce rappel reste en else if.
                 else if (!exercicesTypeEnJeu && longueurApresCopie is null
                     && ReponseCourte.ReponseAvantQuestion(contenu, dernierDuProfesseur) is { } reponseAvantQuestion)
-                    declencheur += "\n\n" + ReponseCourte.RappelAvecQuestion(reponseAvantQuestion);
+                    declencheur += "\n\n" + (fautesTapees
+                        ? LangueEtrangereAuTour.PasDeOuiSurUneFaute
+                        : ReponseCourte.RappelAvecQuestion(reponseAvantQuestion) + suffixeLangue);
             }
 
             // TAPER LE Ñ (signalement #100) — voir ClavierEspagnol : professeurs d'espagnol seulement, sur ces tours-là.

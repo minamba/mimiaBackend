@@ -145,5 +145,26 @@ namespace SchoolWebApp.Tests
             Assert.Contains("pretérito indefinido", sortie);
             Assert.DoesNotContain("prétérito", sortie);
         }
+
+        // ---------------------------------------------------------------- cause réelle : le « commence par Oui » de #87
+
+        [Fact]
+        public void Reponse_courte_fautive_ne_recoit_pas_le_oui()
+        {
+            Assert.True(LangueEtrangereAuTour.FautesTapees("agent-espagnol", "Ayer yo hable con mi amigo.", false));
+            Assert.False(LangueEtrangereAuTour.FautesTapees("agent-espagnol", "Ayer yo hable con mi amigo.", true));
+            Assert.False(LangueEtrangereAuTour.FautesTapees("agent-espagnol", "Ayer yo hablé con mi amigo.", false));
+            Assert.False(LangueEtrangereAuTour.FautesTapees("agent-francais", "Ayer yo hable con mi amigo.", false));
+            Assert.DoesNotContain("COMMENCE par « Oui »", LangueEtrangereAuTour.PasDeOuiSurUneFaute);
+        }
+
+        [Theory]
+        [InlineData("agent-espagnol", false, true)]
+        [InlineData("agent-anglais", false, true)]
+        [InlineData("agent-espagnol", true, false)]
+        [InlineData("agent-francais", false, false)]
+        [InlineData("agent-maths", false, false)]
+        public void Precision_du_verdict_seulement_langue_etrangere_tapee(string agent, bool micro, bool attendue) =>
+            Assert.Equal(attendue, LangueEtrangereAuTour.PrecisionDuVerdict(agent, micro) is not null);
     }
 }

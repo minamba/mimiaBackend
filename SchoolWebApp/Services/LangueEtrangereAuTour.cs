@@ -215,6 +215,30 @@ namespace SchoolWebApp.Api.Services
             return ardoises.Count > 0 && Trous().IsMatch(ardoises[^1].Groups["c"].Value);
         }
 
+        // ------------------------------------------------------------------ le verdict d'une réponse courte
+
+        /// <summary>
+        /// LE TROU DU CODE (cause réelle du retest KO #94/#98) : le rappel « réponse courte » (#87, <see cref="ReponseCourte"/>)
+        /// dit « si elle est juste, ta réponse COMMENCE par « Oui » », et le modèle juge sur le SENS. D'où « Oui, c'est bien ça
+        /// pour "hablé" ! » sur « Ayer yo hable » et « Oui, "Yo soy estudiante" est juste ! » en français. Ce rappel, au tour
+        /// même, l'emportait sur le bloc commun, loin dans le système.
+        /// </summary>
+        public const string PasDeOuiSurUneFaute =
+            "[SA RÉPONSE CONTIENT DES FAUTES D'ÉCRITURE (voir « ÉCRIT DE L'ÉLÈVE ») : elle n'est PAS juste. Ne commence pas par "
+            + "« Oui » et ne dis pas « c'est bien ça ».]";
+
+        public const string JusteVeutDireBienEcrite =
+            "[Cours de langue, réponse TAPÉE : « juste » veut dire aussi bien ÉCRITE (accents, ñ, ¿ ¡, article et genre). "
+            + "Une seule faute d'écriture, et ce n'est pas un « Oui ».]";
+
+        /// <summary>Le professeur enseigne une langue étrangère, la réponse est tapée, et le code y voit des fautes sûres.</summary>
+        public static bool FautesTapees(string? agentSlug, string? message, bool ditAuMicro) =>
+            !ditAuMicro && PromptsPedagogiques.LangueDe(agentSlug) == "es" && FautesEspagnol(message).Count > 0;
+
+        /// <summary>La précision à joindre au rappel « commence par Oui » d'un cours de langue étrangère (null sinon).</summary>
+        public static string? PrecisionDuVerdict(string? agentSlug, bool ditAuMicro) =>
+            !ditAuMicro && PromptsPedagogiques.LangueDe(agentSlug) is { } l && l != "fr" ? JusteVeutDireBienEcrite : null;
+
         // ------------------------------------------------------------------ le fait
 
         /// <summary>
