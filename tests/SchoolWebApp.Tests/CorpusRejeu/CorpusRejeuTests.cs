@@ -14,6 +14,7 @@ namespace SchoolWebApp.Tests.CorpusRejeu
     /// Deux instantanés (avant / après une modification) se comparent avec outils/corpus-rejeu.sh, qui produit
     /// corpus-diff.txt. Aucun appel au modèle, aucune base : 0 $.
     /// - Corpus lu : $CORPUS_REJEU_DOSSIER (le script y met revues/corpus du cerveau), sinon la copie CorpusRejeu/corpus.
+    /// Facultatif : messages-prof-brut.json (messages prof AVEC balises, « fil-brut ») est ajouté aux messages prof s'il existe.
     /// - Instantané écrit dans : $CORPUS_REJEU_SORTIE, sinon &lt;dossier de sortie des tests&gt;/corpus-instantane.
     /// - Lancer seul : dotnet test tests/SchoolWebApp.Tests --filter Categorie=CorpusRejeu
     /// Ajouter un détecteur : une ligne Ecrire("Nom", messages, m =&gt; …) ; le résultat doit être court et stable.
@@ -29,16 +30,17 @@ namespace SchoolWebApp.Tests.CorpusRejeu
         private static readonly string Sortie = Environment.GetEnvironmentVariable("CORPUS_REJEU_SORTIE") is { Length: > 0 } s
             ? s : Path.Combine(AppContext.BaseDirectory, "corpus-instantane");
 
-        private static readonly Lazy<IReadOnlyList<Message>> Profs = new(() => Lire("messages-prof.json"));
+        private static readonly Lazy<IReadOnlyList<Message>> Profs = new(() => Lire("messages-prof.json").Concat(Lire("messages-prof-brut.json", facultatif: true)).ToList());
         private static readonly Lazy<IReadOnlyList<Message>> Eleves = new(() => Lire("messages-eleve.json"));
 
         /// <summary>Question fixe à laquelle l'élève « répond » pour les détecteurs à deux messages.</summary>
         private const string Question = "Combien font 3 fois 4 ?";
         private const string QuestionEspagnol = "¿Cómo te llamas? Réponds en espagnol.";
 
-        private static IReadOnlyList<Message> Lire(string fichier)
+        private static IReadOnlyList<Message> Lire(string fichier, bool facultatif = false)
         {
             var chemin = Path.Combine(Dossier, fichier);
+            if (facultatif && !File.Exists(chemin)) return Array.Empty<Message>();
             Assert.True(File.Exists(chemin), $"Corpus introuvable : {chemin}");
             using var doc = JsonDocument.Parse(File.ReadAllText(chemin));
             return doc.RootElement.EnumerateArray()
