@@ -7862,23 +7862,59 @@ namespace SchoolWebApp.Api.Builders.impl
             // la réponse (ImputerQuotaAsync), depuis le dernier message. On le
             // retire ici, sinon l'échéance donnée au navigateur arriverait trop
             // tard. Au-delà du plafond d'inactivité, l'attente n'est pas comptée.
-            var dernier = (await _conversationService.GetMessagesAsync(conversationId, 1)).LastOrDefault()?.DateCreation;
-            var enCours = 0;
-            if (dernier is { } date)
-            {
-                // La pause n'est pas du temps de cours : elle ne rapproche pas la coupure.
-                var pause = await _conversationService.LirePauseAsync(conversationId, ct);
-                var ecoule = DateTime.UtcNow - date - TimeSpan.FromSeconds(pause);
-                if (ecoule <= PlafondInactivite) enCours = Math.Max(0, (int)ecoule.TotalSeconds);
-            }
+            var enCours = await SecondesTourEnCoursAsync(conversationId, ct);
 
             return echeance with { Secondes = Math.Max(0, echeance.Secondes - enCours) };
         }
+
+        /// <summary>
+        /// Les secondes de cours écoulées depuis le dernier message, pas encore
+        /// décomptées : pause retirée, zéro au-delà du plafond d'inactivité.
+        /// </summary>
+        private async Task<int> SecondesTourEnCoursAsync(int conversationId, CancellationToken ct)
+        {
+            var dernier = (await _conversationService.GetMessagesAsync(conversationId, 1)).LastOrDefault()?.DateCreation;
+            if (dernier is not { } date) return 0;
+
+            // La pause n'est pas du temps de cours : elle ne rapproche pas la coupure.
+            var pause = await _conversationService.LirePauseAsync(conversationId, ct);
+            var ecoule = DateTime.UtcNow - date - TimeSpan.FromSeconds(pause);
+            return ecoule <= PlafondInactivite ? Math.Max(0, (int)ecoule.TotalSeconds) : 0;
+        }
+
+        /// <summary>
+        /// GARDE DE COHÉRENCE DE LA FIN DE FORFAIT (signalement #115, 30/11/2026) :
+        /// le navigateur ne doit couper qu'à l'échéance, quand ce qui reste au
+        /// forfait est à peu près le temps du tour en cours. Une coupure qui
+        /// arrive alors qu'il reste bien plus (minuteur du navigateur déclenché
+        /// trop tôt) ne doit JAMAIS décompter ce reste : sur un compte « offert à
+        /// vie », EpuiserAsync avait inscrit d'un coup 990 870 min à un enfant.
+        /// </summary>
+        internal const int MargeFinForfaitSecondes = 120;
+
+        internal static bool FinForfaitCoherente(int secondesRestantes, int secondesTourEnCours)
+            => secondesRestantes - Math.Max(0, secondesTourEnCours) <= MargeFinForfaitSecondes;
 
         public async Task<bool> TerminerForfaitAsync(int conversationId, CancellationToken ct = default)
         {
             var contexte = await _resolver.ResoudreConversationAsync(conversationId)
                 ?? throw new UnauthorizedAccessException();
+
+            var echeance = await _abonnements.EcheanceAsync(contexte.Eleve.Id, ct);
+            if (echeance is null) return false;
+
+            var enCours = await SecondesTourEnCoursAsync(conversationId, ct);
+            if (!FinForfaitCoherente(echeance.Secondes, enCours))
+            {
+                // Refusée et tracée : seul le temps réel sera décompté (au tour
+                // suivant, comme pour un onglet fermé). La séance, elle, est
+                // finie côté élève : le compte rendu reste dû.
+                _logger.LogWarning(
+                    "Fin de forfait refusee (#115) : conversation {ConversationId}, eleve {EleveId}, reste {Restant} s, tour en cours {EnCours} s.",
+                    conversationId, contexte.Eleve.Id, echeance.Secondes, enCours);
+                await MarquerSortieAsync(conversationId);
+                return false;
+            }
 
             if (!await _abonnements.EpuiserAsync(contexte.Eleve.Id, ct)) return false;
 
