@@ -61,6 +61,44 @@ namespace SchoolWebApp.Tests
         public void Pas_une_demande_de_prononciation(string parole) =>
             Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
 
+        // #114 (Adam, retest lot 8, 30/11) : les formulations EXACTES de Lucía, toutes à juger au son.
+        [Theory]
+        [InlineData("Écoute bien ce mot et répète-le après moi : [ES]perro[/ES]", "perro")]                          // essai 1
+        [InlineData("Écoute et répète : [ES]carro[/ES]", "carro")]                                                     // essai 2 (déjà jugé)
+        [InlineData("Réessaie en m'écoutant bien : [ES]carro[/ES]", "carro")]                                          // essai 3 : « réessaie »
+        [InlineData("un seul r cette fois, c'est plus doux : [ES]pero[/ES] Tu peux répéter ?", "pero")]                // essai 4 : l'ordre après
+        [InlineData("[ES]Vale, vamos a practicar la pronunciación. Repite: perro.[/ES]", "perro")]                     // essai 5 : dans la balise
+        [InlineData("[ES]Muy bien. Repite conmigo: el perro.[/ES]", "el perro")]
+        [InlineData("[ES]Repite:[/ES] [ES]el perro[/ES]", "el perro")]
+        [InlineData("Presque ! [ES]carro[/ES] Peux-tu le redire ?", "carro")]
+        [InlineData("[ES]el coche[/ES]. À toi de le répéter !", "el coche")]
+        public void Demandes_d_Adam_114(string parole, string attendu) =>
+            Assert.Equal(attendu, PrononciationEnLangue.CibleADire(parole, "es"));
+
+        // #114 : des messages ORDINAIRES de même forme (français ET espagnol) ne déclenchent toujours rien.
+        [Theory]
+        [InlineData("Super, tu prononces bien [ES]el perro[/ES] ! Quelle est ta couleur préférée ?")]   // 🟡 #1 d'Omar (v2)
+        [InlineData("Je te dis : [ES]hola[/ES], et toi tu réponds quoi ?")]                              // 🟡 #1 d'Omar (v2)
+        [InlineData("Répète : [ES]ser[/ES] ou [ES]estar[/ES] ?")]                                      // un choix
+        [InlineData("Réessaie de conjuguer le verbe [ES]hablar[/ES] avec yo.")]
+        [InlineData("Réessaie : [ES]Yo ___ español[/ES]")]
+        [InlineData("Réessaie : quel est le pluriel de [ES]el libro[/ES] ?")]
+        [InlineData("[ES]Repite: ¿Cómo te llamas?[/ES]")]
+        [InlineData("[ES]Muy bien. Repite después de mí.[/ES]")]
+        [InlineData("[ES]Di: ¿qué hiciste ayer?[/ES]")]
+        [InlineData("[ES]Dime: ¿cuántos años tienes?[/ES]")]
+        [InlineData("[ES]Vale, vamos a practicar. Responde: tengo doce años.[/ES]")]
+        [InlineData("[ES]Escribe: el perro come.[/ES]")]
+        [InlineData("[ES]Completa: el perro ___ grande.[/ES]")]
+        [InlineData("[ES]Traduce: el perro.[/ES]")]
+        [InlineData("[ES]Muy bien, repite conmigo la frase completa la próxima vez.[/ES]")]
+        [InlineData("[ES]El perro[/ES] veut dire le chien. Tu peux me dire une phrase avec ce mot ?")]
+        [InlineData("[ES]El perro[/ES] : tu peux répéter la phrase entière en français ?")]
+        [InlineData("[ES]perro[/ES], tu répètes souvent ce mot !")]
+        [InlineData("Lucía te répète : [ES]perro[/ES].")]
+        public void Pas_une_demande_114(string parole) =>
+            Assert.Null(PrononciationEnLangue.CibleADire(parole, "es"));
+
         // ESPAGNOL SEULEMENT dans ce lot : anglais, allemand, italien attendent l'essai réel de Min's.
         [Theory]
         [InlineData("Sprich nach: [DE]Guten Morgen[/DE]", "de")]

@@ -70,22 +70,45 @@ namespace SchoolWebApp.Api.Services.Voix
         /// UN ORDRE EXPLICITE DE RÉPÉTER OU DE PRONONCER (contrôle d'Omar, 30/11 : « essaie », « à toi », « dire », « say »…
         /// déclenchaient sur des exercices ordinaires). « Dis » ne compte que suivi de « : » ou directement de la balise.
         /// </summary>
+        /// <remarks>
+        /// #114 (Adam, 30/11) : « Réessaie en m'écoutant bien : [ES]carro[/ES] » est une demande de redire (« réessaie »
+        /// seul, jamais « essaie »). Un ordre conjugué à une autre personne n'est pas un ordre (« tu prononces bien
+        /// [ES]el perro[/ES] », « je te dis : [ES]hola[/ES] » : 🟡 #1 d'Omar sur la v2).
+        /// </remarks>
         private const string Ordre =
-            @"(?:r[ée]p[èée]te(?:s|z|r)?|repete|redis|redire|prononce(?:s|z|r)?|dis(?=\s*(?::|\[ES\]))"
+            @"(?<!\b(?:tu|je|te|il|elle)\s+)"
+            + @"(?:r[ée]p[èée]te(?:s|z|r)?|repete|redis|redire|prononce(?:s|z|r)?|dis(?=\s*(?::|\[ES\]))|r[ée]essaie|r[ée]essaye"
             + @"|rep[ií]te(?:lo|la)?|repetid|pronuncia(?:lo|la)?|repeat|pronounce)";
 
         /// <summary>Ce qui peut séparer l'ordre de la balise : « -le », « après moi », « bien », « ce mot », « : »…</summary>
         private const string Liaison =
-            @"(?:\s*-?\s*(?:le|la|les|lo|bien|apr[èe]s\s+moi|conmigo|after\s+me|ce\s+mot|cette\s+phrase|le\s+mot|la\s+phrase|encore|une\s+fois|maintenant))*[\s:!.,]*";
+            @"(?:\s*-?\s*(?:le|la|les|lo|bien|apr[èe]s\s+moi|conmigo|after\s+me|ce\s+mot|cette\s+phrase|le\s+mot|la\s+phrase|encore|une\s+fois|maintenant"
+            + @"|en\s+m['’]\s*[ée]coutant|en\s+[ée]coutant))*[\s:!.,]*";
 
-        /// <summary>« Répète : [ES]el coche[/ES] » : la balise de l'espagnol JUSTE APRÈS l'ordre.</summary>
-        [GeneratedRegex(@"\b" + Ordre + Liaison + @"\[ES\](?<texte>.*?)\[/ES\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+        /// <summary>« Répète : [ES]el coche[/ES] » : la balise de l'espagnol JUSTE APRÈS l'ordre (« Repite:[/ES] [ES]perro[/ES] » aussi).</summary>
+        [GeneratedRegex(@"\b" + Ordre + Liaison + @"(?:\[/ES\][\s:]*)?\[ES\](?<texte>.*?)\[/ES\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
         private static partial Regex OrdrePuisBalise();
 
-        /// <summary>« [ES]el coche[/ES]. Répète ! » : la balise collée juste avant l'ordre, qui finit la phrase.</summary>
-        [GeneratedRegex(@"\[ES\](?<texte>[^\[]*?)\[/ES\][\s.,:!]*\b" + Ordre + @"(?:\s*-?\s*(?:le|la|lo|apr[èe]s\s+moi|conmigo|after\s+me))*\s*(?:[!.]|$)",
+        /// <summary>
+        /// « [ES]el coche[/ES]. Répète ! » : la balise collée juste avant l'ordre, qui finit la phrase. #114 : aussi
+        /// « [ES]pero[/ES] Tu peux répéter ? » / « Peux-tu le redire ? » / « À toi de le répéter ! ».
+        /// </summary>
+        [GeneratedRegex(@"\[ES\](?<texte>[^\[]*?)\[/ES\][\s.,:!]*(?:(?:tu\s+peux|peux-tu|[àa]\s+toi\s+de)\s+(?:le\s+|la\s+|me\s+le\s+)?)?\b" + Ordre
+            + @"(?:\s*-?\s*(?:le|la|lo|apr[èe]s\s+moi|conmigo|after\s+me))*\s*(?:[!.?]|$)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
         private static partial Regex BalisePuisOrdre();
+
+        /// <summary>
+        /// #114 : l'ordre et le mot dans LA MÊME balise, l'ordre suivi de « : » (« [ES]Vale, vamos a practicar. Repite:
+        /// perro.[/ES] »). Le mot va du « : » à la fin de la balise.
+        /// </summary>
+        [GeneratedRegex(@"\[ES\][^\[]*?\b(?:rep[ií]te(?:lo|la)?|repetid|pronuncia(?:lo|la)?|di)(?:\s+(?:conmigo|despu[ée]s\s+de\s+m[ií]))?\s*:\s*(?<texte>[^\[:]+?)\s*\[/ES\]",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+        private static partial Regex OrdreDansLaBalise();
+
+        /// <summary>« Répète : [ES]ser[/ES] ou [ES]estar[/ES] ? » : un choix, pas un mot à redire.</summary>
+        [GeneratedRegex(@"^\s*(?:,\s*)?(?:ou|o|or)\s+\[ES\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex UnChoix();
 
         /// <summary>Une question ou un trou à remplir n'est pas un mot à répéter.</summary>
         [GeneratedRegex(@"[¿?]|_{2,}|…|\.\.\.")]
@@ -120,8 +143,10 @@ namespace SchoolWebApp.Api.Services.Voix
             var fin = parole[Math.Max(0, parole.Length - ParoleMax)..];
             if (PasUnePrononciation().IsMatch(Balise().Replace(fin, " "))) return null;
 
-            var demande = OrdrePuisBalise().Matches(fin).LastOrDefault() ?? BalisePuisOrdre().Matches(fin).LastOrDefault();
-            if (demande is null) return null;
+            var demande = OrdrePuisBalise().Matches(fin).LastOrDefault()
+                ?? BalisePuisOrdre().Matches(fin).LastOrDefault()
+                ?? OrdreDansLaBalise().Matches(fin).LastOrDefault();
+            if (demande is null || UnChoix().IsMatch(fin[(demande.Index + demande.Length)..])) return null;
 
             var cible = demande.Groups["texte"].Value;
             return QuestionOuTrou().IsMatch(cible) ? null : Propre(cible);
