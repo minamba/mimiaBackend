@@ -1,0 +1,179 @@
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using SchoolWebApp.Api.Services;
+using SchoolWebApp.Api.Services.Voix;
+
+namespace SchoolWebApp.Tests.CorpusRejeu
+{
+    /// <summary>
+    /// BANC DE REJEU DU CORPUS (règle anti allers-retours de Min's, 30/11/2026). Ne teste rien : il PHOTOGRAPHIE.
+    /// Chaque détecteur pur est passé sur les 574 messages prof et 406 messages élève réels (revues/corpus du cerveau),
+    /// et chaque résultat est écrit dans un INSTANTANÉ trié (un fichier par détecteur : « message ⇒ résultat »).
+    /// Deux instantanés (avant / après une modification) se comparent avec outils/corpus-rejeu.sh, qui produit
+    /// corpus-diff.txt. Aucun appel au modèle, aucune base : 0 $.
+    /// - Corpus lu : $CORPUS_REJEU_DOSSIER (le script y met revues/corpus du cerveau), sinon la copie CorpusRejeu/corpus.
+    /// Facultatif : messages-prof-brut.json (messages prof AVEC balises, « fil-brut ») est ajouté aux messages prof s'il existe.
+    /// - Instantané écrit dans : $CORPUS_REJEU_SORTIE, sinon &lt;dossier de sortie des tests&gt;/corpus-instantane.
+    /// - Lancer seul : dotnet test tests/SchoolWebApp.Tests --filter Categorie=CorpusRejeu
+    /// Ajouter un détecteur : une ligne Ecrire("Nom", messages, m =&gt; …) ; le résultat doit être court et stable.
+    /// </summary>
+    [Trait("Categorie", "CorpusRejeu")]
+    public class CorpusRejeuTests
+    {
+        private sealed record Message(string Source, string Texte, bool? Micro);
+
+        private static readonly string Dossier = Environment.GetEnvironmentVariable("CORPUS_REJEU_DOSSIER") is { Length: > 0 } d
+            ? d : Path.Combine(AppContext.BaseDirectory, "CorpusRejeu", "corpus");
+
+        private static readonly string Sortie = Environment.GetEnvironmentVariable("CORPUS_REJEU_SORTIE") is { Length: > 0 } s
+            ? s : Path.Combine(AppContext.BaseDirectory, "corpus-instantane");
+
+        private static readonly Lazy<IReadOnlyList<Message>> Profs = new(() => Lire("messages-prof.json").Concat(Lire("messages-prof-brut.json", facultatif: true)).ToList());
+        private static readonly Lazy<IReadOnlyList<Message>> Eleves = new(() => Lire("messages-eleve.json"));
+
+        /// <summary>Question fixe à laquelle l'élève « répond » pour les détecteurs à deux messages.</summary>
+        private const string Question = "Combien font 3 fois 4 ?";
+        private const string QuestionEspagnol = "¿Cómo te llamas? Réponds en espagnol.";
+
+        private static IReadOnlyList<Message> Lire(string fichier, bool facultatif = false)
+        {
+            var chemin = Path.Combine(Dossier, fichier);
+            if (facultatif && !File.Exists(chemin)) return Array.Empty<Message>();
+            Assert.True(File.Exists(chemin), $"Corpus introuvable : {chemin}");
+            using var doc = JsonDocument.Parse(File.ReadAllText(chemin));
+            return doc.RootElement.EnumerateArray()
+                .Select(e => new Message(
+                    e.TryGetProperty("source", out var so) ? so.GetString() ?? "" : "",
+                    e.TryGetProperty("texte", out var t) ? t.GetString() ?? "" : "",
+                    e.TryGetProperty("micro", out var mi) && mi.ValueKind is JsonValueKind.True or JsonValueKind.False ? mi.GetBoolean() : null))
+                .Where(m => m.Texte.Length > 0)
+                .ToList();
+        }
+
+        /// <summary>Une ligne par message, triée (ordinal) : « message ⇒ résultat ». Retours à la ligne visibles (⏎).</summary>
+        private static void Ecrire(string detecteur, IEnumerable<Message> messages, Func<Message, object?> resultat)
+        {
+            Directory.CreateDirectory(Sortie);
+            var lignes = new List<string>();
+            foreach (var m in messages)
+            {
+                string r;
+                try { r = Rendre(resultat(m)); }
+                catch (Exception e) { r = "EXCEPTION " + e.GetType().Name; }
+                lignes.Add(Plat(m.Texte) + " ⇒ " + r);
+            }
+            lignes = lignes.Distinct().OrderBy(l => l, StringComparer.Ordinal).ToList();
+            File.WriteAllLines(Path.Combine(Sortie, detecteur + ".txt"), lignes, new UTF8Encoding(false));
+        }
+
+        private static string Rendre(object? r) => r switch
+        {
+            null => "∅",
+            bool b => b ? "OUI" : "non",
+            string s => Plat(s),
+            System.Collections.IEnumerable e => "[" + string.Join(" | ", e.Cast<object?>().Select(Rendre)) + "]",
+            _ => Plat(r.ToString() ?? "∅"),
+        };
+
+        private static string Plat(string s) => s.Replace("\r", "").Replace("\n", "⏎").Replace("\t", " ");
+
+        /// <summary>Un texte réécrit : « = » s'il est inchangé (instantané lisible), sinon le texte réécrit.</summary>
+        private static string Reecrit(string avant, string apres) => apres == avant ? "=" : Plat(apres);
+
+        private static Regex RegexPrivee(Type type, string nom) =>
+            (Regex)type.GetMethod(nom, BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, null)!;
+
+        // ------------------------------------------------------------------ ReponseCourte
+
+        [Fact]
+        public void ReponseCourte_instantane()
+        {
+            Ecrire("ReponseCourte.SeContredit.prof", Profs.Value, m => ReponseCourte.SeContredit(m.Texte));
+            Ecrire("ReponseCourte.Concerne.oui-au-prof", Profs.Value, m => ReponseCourte.Concerne("oui", m.Texte));
+            Ecrire("ReponseCourte.Concerne.eleve", Eleves.Value, m => ReponseCourte.Concerne(m.Texte, Question));
+            Ecrire("ReponseCourte.ReponseAvantQuestion.eleve", Eleves.Value, m => ReponseCourte.ReponseAvantQuestion(m.Texte, Question));
+            Ecrire("ReponseCourte.ReponseAvantQuestion.eleve-langue", Eleves.Value,
+                m => ReponseCourte.ReponseAvantQuestion(m.Texte, QuestionEspagnol, coursDeLangue: true));
+        }
+
+        // ------------------------------------------------------------------ LangueEtrangereAuTour (faits / fautes)
+
+        [Fact]
+        public void LangueEtrangereAuTour_instantane()
+        {
+            Ecrire("LangueEtrangereAuTour.FautesEspagnol.eleve", Eleves.Value,
+                m => LangueEtrangereAuTour.FautesEspagnol(m.Texte).Select(f => $"{f.Tape}→{f.Juste}"));
+            Ecrire("LangueEtrangereAuTour.Fait.espagnol.eleve", Eleves.Value,
+                m => LangueEtrangereAuTour.Fait("agent-espagnol", "CINQUIEME", m.Texte, QuestionEspagnol, null, m.Micro ?? false));
+            Ecrire("LangueEtrangereAuTour.Fait.anglais.eleve", Eleves.Value,
+                m => LangueEtrangereAuTour.Fait("agent-anglais", "CINQUIEME", m.Texte, "What's your name?", null, m.Micro ?? false));
+            Ecrire("LangueEtrangereAuTour.PartDeLaLangue.es.eleve", Eleves.Value,
+                m => LangueEtrangereAuTour.PartDeLaLangue("es", m.Texte).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+            Ecrire("LangueEtrangereAuTour.DemandePlusDeLangue.es.eleve", Eleves.Value, m => LangueEtrangereAuTour.DemandePlusDeLangue("es", m.Texte));
+            Ecrire("LangueEtrangereAuTour.RefusDeLaLangue.es.eleve", Eleves.Value, m => LangueEtrangereAuTour.RefusDeLaLangue("es", m.Texte));
+            Ecrire("LangueEtrangereAuTour.PasseAAutreChose.eleve", Eleves.Value, m => LangueEtrangereAuTour.PasseAAutreChose(m.Texte));
+        }
+
+        // ------------------------------------------------------------------ PrononciationEnLangue.CibleADire
+
+        [Fact]
+        public void PrononciationEnLangue_instantane()
+        {
+            // Le corpus prof est le texte de la SYNTHÈSE VOCALE (sans [ES]/[EN]) : la plupart des résultats sont ∅ tant
+            // que le corpus « fil-brut » (avec balises) n'est pas fourni par le coordinateur.
+            Ecrire("PrononciationEnLangue.CibleADire.es.prof", Profs.Value, m => PrononciationEnLangue.CibleADire(m.Texte, "es"));
+            Ecrire("PrononciationEnLangue.CibleADire.en.prof", Profs.Value, m => PrononciationEnLangue.CibleADire(m.Texte, "en"));
+        }
+
+        // ------------------------------------------------------------------ TournuresFautives / BalisesMalEcrites
+
+        [Fact]
+        public void Reecritures_instantane()
+        {
+            Ecrire("TournuresFautives.Corriger.prof", Profs.Value, m => Reecrit(m.Texte, TournuresFautives.Corriger(m.Texte)));
+            Ecrire("BalisesMalEcrites.Corriger.prof", Profs.Value, m =>
+            {
+                var apres = BalisesMalEcrites.Corriger(m.Texte, out var n);
+                return n == 0 && apres == m.Texte ? "=" : $"{n} : {Plat(apres)}";
+            });
+        }
+
+        // ------------------------------------------------------------------ CalculAuTableau.Attente (fait « oui »)
+
+        [Fact]
+        public void CalculAuTableau_Attente_instantane()
+        {
+            Ecrire("CalculAuTableau.FaitApresUneAttente.oui-au-prof", Profs.Value,
+                m => CalculAuTableau.FaitApresUneAttente(new[] { m.Texte }, "oui") is null ? "∅" : "FAIT");
+            Ecrire("CalculAuTableau.FaitApresUneAttente.eleve-a-question", Eleves.Value,
+                m => CalculAuTableau.FaitApresUneAttente(new[] { "Tu es prêt à continuer ?" }, m.Texte) is null ? "∅" : "FAIT");
+        }
+
+        // ------------------------------------------------------------------ LectureDesNombres
+
+        [Fact]
+        public void LectureDesNombres_instantane()
+        {
+            Ecrire("LectureDesNombres.Affiche.prof", Profs.Value, m => LectureDesNombres.Affiche(m.Texte)?.Cible);
+            Ecrire("LectureDesNombres.ContientUneBalise.prof", Profs.Value, m => LectureDesNombres.ContientUneBalise(m.Texte));
+            Ecrire("LectureDesNombres.CanoniqueDemande.eleve", Eleves.Value, m => LectureDesNombres.CanoniqueDemande(m.Texte));
+            Ecrire("LectureDesNombres.Canonique.eleve", Eleves.Value, m => LectureDesNombres.Canonique(m.Texte));
+            Ecrire("LectureDesNombres.EstUneQuestion.eleve", Eleves.Value, m => LectureDesNombres.EstUneQuestion(m.Texte));
+            Ecrire("LectureDesNombres.EstUneLectureHesitante.eleve", Eleves.Value, m => LectureDesNombres.EstUneLectureHesitante(m.Texte));
+            Ecrire("LectureDesNombres.DemandeUneAutreActivite.eleve", Eleves.Value, m => LectureDesNombres.DemandeUneAutreActivite(m.Texte));
+            Ecrire("LectureDesNombres.FaitUneRemarqueDeMethode.eleve", Eleves.Value, m => LectureDesNombres.FaitUneRemarqueDeMethode(m.Texte));
+        }
+
+        // ------------------------------------------------------------------ EcartsDictee.ParleDeCorrection (regex privée)
+
+        [Fact]
+        public void EcartsDictee_ParleDeCorrection_instantane()
+        {
+            var regex = RegexPrivee(typeof(EcartsDictee), "ParleDeCorrection");
+            Ecrire("EcartsDictee.ParleDeCorrection.prof", Profs.Value, m => regex.IsMatch(m.Texte));
+            Ecrire("EcartsDictee.ParleDeCorrection.eleve", Eleves.Value, m => regex.IsMatch(m.Texte));
+        }
+    }
+}
