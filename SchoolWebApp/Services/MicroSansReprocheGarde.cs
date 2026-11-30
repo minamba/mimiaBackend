@@ -28,6 +28,7 @@ namespace SchoolWebApp.Api.Services
         // v2 : mots (sans accents) dont un reproche ou une ✗ a été retiré : la phrase qui y renvoie juste après part aussi.
         private readonly HashSet<string> _motsRetires = [];
         private bool _reprocheRetire;
+        private bool _reprocheDeTexteRetire;
         private bool _texteGarde;
 
         private MicroSansReprocheGarde(string? messageEleve)
@@ -214,6 +215,7 @@ namespace SchoolWebApp.Api.Services
             {
                 Retraits++;
                 _reprocheRetire = true;
+                _reprocheDeTexteRetire = true;
                 foreach (var mot in MotsCites(nu)) _motsRetires.Add(SansAccents(mot));
                 return Retire(phrase);
             }
@@ -236,6 +238,11 @@ namespace SchoolWebApp.Api.Services
             if (NouvelleConsigne().IsMatch(nu) && !MotsCites(nu).Any(m => _motsRetires.Contains(SansAccents(m)))) return false;
             if (_reprocheRetire && Regex.Matches(nu, @"\p{L}+").Count <= 12
                 && (DemandeDeReecrire().IsMatch(nu) || QuestionDuManque().IsMatch(nu))) return true;
+            // v3 : « [ES]Es la misma palabra que antes.[/ES] », « Je te les remets au tableau. » juste après le reproche retiré.
+            if (_reprocheRetire && !Valide().IsMatch(nu) && (MemeMot().IsMatch(nu) || RemisAuTableau().IsMatch(nu))) return true;
+            // v3 (corpus balisé n°39) : « Tu peux me réécrire tout ça corrigé ? » plus loin dans un message dont un reproche
+            // d'accent a été retiré du texte.
+            if (_reprocheDeTexteRetire && Regex.Matches(nu, @"\p{L}+").Count <= 12 && DemandeDeReecrire().IsMatch(nu) && ToutCa().IsMatch(nu)) return true;
             // Une phrase qui renvoie à un mot dont le reproche a été retiré (« la misma palabra que antes, "está" »).
             return !Valide().IsMatch(nu) && MotsCites(nu).Any(m => _motsRetires.Contains(SansAccents(m)))
                 && (DemandeDeReecrire().IsMatch(nu) || QuestionDuManque().IsMatch(nu) || MemeMot().IsMatch(nu)
@@ -259,6 +266,8 @@ namespace SchoolWebApp.Api.Services
         internal static bool ReprocheDAccent(string phrase, IReadOnlySet<string>? dits = null)
         {
             dits ??= new HashSet<string>();
+            // v3 (🟠 d'Omar) : reproche IMPLICITE (« Mais "espanol" a encore le même souci », « Encore "esta", Adam ! »).
+            if (RepriseDUnMotDit(phrase, dits)) return true;
             if (!MotDeFaute().IsMatch(phrase)) return false;
             if (Prononciation().IsMatch(phrase)) return false;
             // Corpus (pire cas) : « maintenant tout est correct : l'accent sur "está" » est une VALIDATION : gardée tant
@@ -288,6 +297,41 @@ namespace SchoolWebApp.Api.Services
             }
             return false;
         }
+
+        /// <summary>
+        /// v3 (🟠 d'Omar, reproches implicites) : la phrase cite, SANS son accent, un mot que l'élève vient de DIRE, et TOUS
+        /// ses mots cités n'ont pour seule faute que l'accent ou le ñ (« espanol », « esta » ; pas « yamo », vraie faute), avec
+        /// une marque de reprise (« encore », « même souci », « misma palabra », « j'ai vu », « attention à l'écrit »,
+        /// « réécri… »). Jamais : une validation, la prononciation, une demande de redire à l'oral.
+        /// </summary>
+        internal static bool RepriseDUnMotDit(string phrase, IReadOnlySet<string> dits)
+        {
+            if (dits.Count == 0 || !Reprise().IsMatch(phrase)) return false;
+            if (Prononciation().IsMatch(phrase) || DemandeOrale().IsMatch(phrase)) return false;
+            if (Valide().IsMatch(phrase) && !FauteFranche().IsMatch(phrase)) return false;
+            var cites = MotsCites(phrase).ToList();
+            return cites.Count > 0 && cites.Any(m => dits.Contains(SansAccents(m))) && cites.All(AccentSeulEnFaute);
+        }
+
+        /// <summary>Le mot tel qu'il est cité est faux, et seulement par l'accent ou le ñ (« espanol », « frances », « esta »).</summary>
+        private static bool AccentSeulEnFaute(string mot) =>
+            SansAccents(mot) == mot.ToLowerInvariant() && mot.ToLowerInvariant() is "esta" or "estas"
+            || LangueEtrangereAuTour.FautesEspagnol(mot).Any(f => SansAccents(f.Juste.Trim('¿', '?', ' ')) == SansAccents(f.Tape));
+
+        [GeneratedRegex(@"(?<!\p{L})(?:encore|m[eê]me\s+(?:souci|probl[eè]me|mot|faute|erreur)|mism[oa]\s+(?:palabra|problema|error)|j['’]ai\s+vu|he\s+visto|attention\s+[àa]\s+l['’][ée]crit|r[ée]?[ée]cri\p{L}*|reescrib\p{L}*|comme\s+tout\s+[àa]\s+l['’]heure|como\s+antes)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex Reprise();
+
+        // « Redis-moi encore "está" », « Dilo otra vez » : une demande à l'ORAL, pas un reproche d'écrit.
+        [GeneratedRegex(@"(?<!\p{L})(?:r[ée]p[eè]te\p{L}*|redi[st]\p{L}*|dis-(?:le|la|moi)|repite\p{L}*|dilo|dime|prononce\p{L}*|[ée]coute\p{L}*|escucha\p{L}*)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex DemandeOrale();
+
+        // « Tu peux me réécrire tout ça corrigé ? » : la demande globale qui suit un reproche retiré (corpus balisé n°39).
+        [GeneratedRegex(@"(?<!\p{L})(?:tout\s+[çc]a|tout\s+cela|todo\s+(?:eso|esto)|tous|toutes|todos|todas)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex ToutCa();
+
+        // « Je te les remets au tableau. » juste après le reproche retiré.
+        [GeneratedRegex(@"(?<!\p{L})(?:je\s+te\s+(?:le|la|les)\s+(?:re)?mets|te\s+(?:lo|la|los|las)\s+(?:pongo|escribo))(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex RemisAuTableau();
 
         [GeneratedRegex(@"(?<!\p{L})(?:prononc\p{L}*|pronunci\p{L}*|accents?\s+toniques?|acentos?\s+t[oó]nicos?|(?:ton|votre|tu)\s+(?:accent|acento)|(?:un|ton)\s+(?:tr[eè]s\s+)?(?:bel|bon|beau|joli|super|excellent)\s+accent|(?:bel|bon|beau|joli|buen)\s+(?:accent|acento)|(?:accent|acento)\s+(?:est|es)\s+(?:tr[eè]s\s+|muy\s+)?(?:bon|bien|presque|parfait|buen\p{L}*)|accent\s+(?:espagnol|anglais|fran[cç]ais)|acento\s+(?:espa[nñ]ol|ingl[eé]s|franc[eé]s)|roul\p{L}*|vibr\p{L}*|la\s+force|syllabe\p{L}*|s[ií]laba\p{L}*|[àa]\s+l['’]oreille)(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex Prononciation();

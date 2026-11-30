@@ -251,6 +251,104 @@ namespace SchoolWebApp.Tests
         public void V2_garde_allumee_sur_une_phrase_ordinaire_meme_interrogative(string dit) =>
             Assert.NotNull(MicroSansReprocheGarde.Depuis(Es, dit + "\n\n" + LangueEtrangereAuTour.RepereMicro + "]", accueil: false));
 
+        // ---- v3 (🟠 d'Omar) : reproches IMPLICITES sur un mot DIT au micro dont la seule faute est l'accent ----
+        private static MicroSansReprocheGarde GardeDit(string dit) =>
+            MicroSansReprocheGarde.Depuis(Es, dit + "\n\n" + LangueEtrangereAuTour.RepereMicro + "]", accueil: false)!;
+
+        private const string DitExamen = "Mañana estudio porque el examen esta cerca, hablo espanol.";
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void V3_encore_le_meme_souci_sur_un_mot_dit_est_retire(int taille)
+        {
+            var g = GardeDit(DitExamen);
+            var o = Filtrer(g, "\"El examen está cerca\" c'est tout bon, Adam ! Mais \"espanol\" a encore le même souci que tout à l'heure. ¿Y tú?", taille);
+            Assert.DoesNotContain("espanol", o);
+            Assert.Contains("c'est tout bon", o);
+            Assert.Contains("¿Y tú?", o);
+            Assert.Equal(1, g.Retraits);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void V3_j_ai_vu_un_mot_dit_sans_accent_est_retire_avec_la_remise_au_tableau(int taille)
+        {
+            var g = GardeDit(DitExamen);
+            var o = Filtrer(g, "Bonne phrase, Adam ! Mais attention à l'écrit : j'ai vu \"espanol\" dans ton message. Je te le remets au tableau. ¿Y tu hermano?", taille);
+            Assert.DoesNotContain("espanol", o);
+            Assert.DoesNotContain("remets", o);
+            Assert.Contains("Bonne phrase", o);
+            Assert.Contains("¿Y tu hermano?", o);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void V3_yamo_vraie_faute_citee_avec_espanol_la_phrase_reste(int taille)
+        {
+            // Règle de la tâche : ne retirer que si TOUS les mots cités n'ont qu'une faute d'accent. « yamo » est une vraie faute.
+            var g = GardeDit("Me yamo Adam y hablo espanol.");
+            const string texte = "Bonne phrase, Adam ! Mais attention à l'écrit : j'ai vu \"yamo\" et \"espanol\" dans ton message.";
+            Assert.Equal(texte, Filtrer(g, texte, taille));
+            Assert.Equal(0, g.Retraits);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void V3_corpus_balise_39_encore_esta_misma_palabra_et_reecrire_tout_ca_partent(int taille)
+        {
+            var g = GardeDit("Mi madre esta cansada.");
+            const string texte = "Encore \"esta\", Adam !\n\n[ARDOISE]\nMi madre esta cansada.\n✗ « esta » : il manque un accent écrit\n[/ARDOISE]\n\n[ES]Es la misma palabra que \"estáis\", la del verbo estar.[/ES] Et tu as encore trois mots qui attendent : \"yamo\", \"espanol\", \"frances\". Tu peux me réécrire tout ça corrigé ?";
+            var o = Filtrer(g, texte, taille);
+            Assert.DoesNotContain("Encore \"esta\"", o);
+            Assert.DoesNotContain("✗", o);
+            Assert.DoesNotContain("misma palabra", o);
+            Assert.DoesNotContain("[ES]", o);
+            Assert.DoesNotContain("réécrire tout ça", o);
+            Assert.Contains("Mi madre esta cansada.", o);
+            // Les mots en attente (fautes TAPÉES d'avant, pas dites) ne sont pas touchés.
+            Assert.Contains("trois mots qui attendent", o);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void V3_sonde_omar_encore_esta_misma_palabra_que_antes(int taille)
+        {
+            var g = GardeDit("Mi madre esta cansada.");
+            var o = Filtrer(g, "Encore \"esta\", Adam ! [ES]Es la misma palabra que antes.[/ES] ¿Y tu padre?", taille);
+            Assert.DoesNotContain("esta\"", o);
+            Assert.DoesNotContain("misma", o);
+            Assert.Contains("¿Y tu padre?", o);
+        }
+
+        [Theory]
+        // Mot cité NON dit par l'élève (faute tapée d'avant) : la règle v3 ne s'applique pas.
+        [InlineData("Mais \"frances\" a encore le même souci que tout à l'heure.")]
+        // Validation, demande de redire à l'oral, prononciation.
+        [InlineData("Encore bravo pour \"espanol\" bien dit !")]
+        [InlineData("Redis-moi encore \"espanol\", plus lentement.")]
+        [InlineData("Encore un effort sur la prononciation de \"espanol\".")]
+        // Mot cité avec son accent (pas la forme fautive) : pas de reproche implicite.
+        [InlineData("Tu utilises encore \"español\" dans ta phrase, ¿y en casa?")]
+        public void V3_negatifs_la_phrase_reste(string texte)
+        {
+            foreach (var t in new[] { 1, 7, 5000 })
+            {
+                var g = GardeDit(DitExamen);
+                Assert.Equal(texte, Filtrer(g, texte, t));
+                Assert.Equal(0, g.Retraits);
+            }
+        }
+
         [Fact]
         public void Tous_les_reperes_du_micro_sont_reconnus_et_eteignent_FormeJusteGarde()
         {
