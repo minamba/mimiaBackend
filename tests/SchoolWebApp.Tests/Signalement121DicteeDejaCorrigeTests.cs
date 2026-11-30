@@ -147,6 +147,74 @@ namespace SchoolWebApp.Tests
             Assert.Contains("TOUJOURS MAL ÉCRIT (« ni »)", faits);
         }
 
+        // ===== #121 v2 (🟠 d'Ismail, sondes revues/bug-121-dictee/ismail/P.cs) : dictée-phrase, réécriture dans une phrase =====
+        private const string Dicte3 = "Le chat dort dans son panier.";
+        private const string Copie3 = "Le cha dort dans son panié.";
+
+        private static List<(string? Role, string? Contenu)> Fil3() => new()
+        {
+            ("assistant", "[DICTEE]\nLe chat dort dans son panier.\n[/DICTEE]"),
+            ("user", "Le cha dort dans son panié.\n[DICTÉE AU CLAVIER : c]"),
+            ("assistant", "[ARDOISE]\nLa dictée\nLe chat dort dans son panier.\n\nTa copie\nLe cha dort dans son panié.\n[/ARDOISE]\n"
+                + "Erreur n°1 : tu as écrit « cha » pour « chat ». Tu me réécris « chat » ?"),
+            ("user", "le chat"),
+            ("assistant", "Bravo, « chat » est corrigé ! Erreur n°2 : tu as écrit « panié » pour « panier ». Tu me réécris « panier » ?"),
+        };
+
+        // G1 : « il dort dans son panier » (réécriture partielle dans une phrase) → n°2 corrigé, lettres sur la copie à jour.
+        // G3 : la phrase entière réécrite juste → n°2 corrigé, plus de « Reprends au n°2 » contre Reecriture.
+        [Theory]
+        [InlineData("il dort dans son panier")]
+        [InlineData("le chat dort dans son panier")]
+        public void Phrase_reecrite_juste_compte_comme_Reecriture(string message)
+        {
+            var faits = ChatViewModelBuilder.FaitsDeCorrectionDansLaSeance(Dicte3, Copie3, true, message, Fil3());
+
+            Assert.NotNull(faits);
+            Assert.Contains("n°1 (« chat »), n°2 (« panier »)", faits);
+            Assert.Contains("Il n'en reste aucun", faits);
+            Assert.DoesNotContain("Reprends au n°", faits);
+            Assert.DoesNotContain("« panier » : il a écrit", faits);
+            Assert.DoesNotContain("« panier » : on ne trouve pas", faits);
+            Assert.DoesNotContain("« chat » : il a écrit", faits);
+        }
+
+        // B3 : un message de l'élève entre la dictée et sa copie au clavier ; au tour « dos », « dos » est juste.
+        // B1 : même fil, tour « nid » après « dos » corrigé → toute la dictée est corrigée.
+        [Fact]
+        public void Message_entre_dictee_et_copie_ne_coupe_pas_le_fil()
+        {
+            var debut = new List<(string? Role, string? Contenu)>
+            {
+                ("assistant", "C'est parti !\n\n[DICTEE]\ndos.\npot.\nnid.\n[/DICTEE]"),
+                ("user", "au clavier"),
+                ("assistant", "Très bien, écris au clavier."),
+                ("user", Copie1700),
+                ("assistant", Tableau1700),
+            };
+
+            var tourDos = ChatViewModelBuilder.FaitsDeCorrectionDansLaSeance(Dicte, Copie, true, "dos", debut);
+            Assert.NotNull(tourDos);
+            Assert.Contains("n°1 (« dos »)", tourDos);
+            Assert.Contains("Reprends au n°2", tourDos);
+            Assert.DoesNotContain("« dos » : on ne trouve pas", tourDos);
+            Assert.DoesNotContain("« dos » : il a écrit", tourDos);
+
+            var fil = debut.Concat(new (string?, string?)[] { ("user", "dos"), ("assistant", Prof1703) }).ToList();
+            var tourNid = ChatViewModelBuilder.FaitsDeCorrectionDansLaSeance(Dicte, Copie, true, "nid", fil);
+            Assert.Contains("n°1 (« dos »), n°2 (« nid »)", tourNid!);
+            Assert.Contains("Il n'en reste aucun", tourNid);
+        }
+
+        // Garde-fou : une réécriture fausse ou une question ne comptent pas par Reecriture.
+        [Theory]
+        [InlineData("il dort dans son panié")]
+        [InlineData("c'est quoi un panier ?")]
+        public void Reecriture_fausse_ou_question_ne_corrige_pas(string message)
+        {
+            Assert.DoesNotContain(EcartsDictee.CorrigesParReecriture(Dicte3, Copie3, message), e => e.Numero == 2);
+        }
+
         [Theory]
         [InlineData("do pot ni", "dos. pot ni")]
         [InlineData("le peti chat", "le petit chat")]

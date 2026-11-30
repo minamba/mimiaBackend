@@ -2411,11 +2411,15 @@ namespace SchoolWebApp.Api.Builders.impl
                     if (fil.Count > 0 && fil[^1].Role != "assistant" && fil[^1].Contenu == message) fil.RemoveAt(fil.Count - 1);
 
                     // #121 : les lettres d'une réécriture partielle se jugent sur la copie à jour (ce tour compris).
-                    var corrigesAvecCeTour = EcartsDictee.DejaCorrigesDansLeFil(dictee.TexteDicte, dictee.Copie,
-                        fil.Append(("user", message)));
+                    // #121 v2 : ce tour compte aussi par Reecriture (une phrase réécrite juste), comme le fait ci-dessous.
+                    var corrigesAvecCeTour = EcartsDictee.CorrigesAuTour(dictee.TexteDicte, dictee.Copie,
+                        fil.Append(("user", message)), message);
                     var faits = FaitsDeCorrectionAuTour(dictee.TexteDicte, dictee.Copie, francais, message, corrigesAvecCeTour);
 
-                    var dejaCorriges = EcartsDictee.FaitDejaCorrigesDansLeFil(dictee.TexteDicte, dictee.Copie, fil);
+                    // Le fil SANS le message du tour (#107), plus ce que Reecriture donne bien écrit à ce tour (#121 v2) :
+                    // jamais « Reprends au n°k » pour un écart que l'élève vient de réécrire juste.
+                    var dejaCorriges = EcartsDictee.FaitDesCorrigesAuTour(dictee.TexteDicte, dictee.Copie,
+                        EcartsDictee.CorrigesAuTour(dictee.TexteDicte, dictee.Copie, fil, message));
                     return dejaCorriges is null ? faits : (faits is null ? dejaCorriges : faits + "\n\n" + dejaCorriges);
                 }
 
@@ -2448,17 +2452,32 @@ namespace SchoolWebApp.Api.Builders.impl
                 {
                     var (role, contenu) = filDeLaSeance[i];
                     if (role != "assistant" || contenu is null || !FermeOuDicte().IsMatch(contenu)) continue;
-                    debut = contenu.Contains("[DICTEE]", StringComparison.OrdinalIgnoreCase)
-                        || !LecteurDictee.EtatCorrection(new[] { contenu }).Ouverte ? i + 1 : i;
+                    var dicteIci = contenu.Contains("[DICTEE]", StringComparison.OrdinalIgnoreCase);
+                    debut = dicteIci || !LecteurDictee.EtatCorrection(new[] { contenu }).Ouverte ? i + 1 : i;
+                    // #121 v2 (B3 d'Ismail) : un message de l'élève entre la dictée et sa copie au clavier (« au clavier »,
+                    // « tu peux répéter ? ») ; le fil part de la copie, sinon EcartsDictee la prend pour une autre dictée.
+                    if (dicteIci)
+                    {
+                        for (var j = debut; j < filDeLaSeance.Count; j++)
+                        {
+                            if (filDeLaSeance[j].Role == "assistant") continue;
+                            if (filDeLaSeance[j].Contenu?.Contains("[DICTÉE AU CLAVIER", StringComparison.OrdinalIgnoreCase) == true)
+                            {
+                                debut = j;
+                                break;
+                            }
+                        }
+                    }
                     break;
                 }
                 fil.AddRange(filDeLaSeance.Skip(debut));
             }
             fil.Add(("user", message));
 
-            var corriges = EcartsDictee.DejaCorrigesDansLeFil(dicte, copie, fil);
+            // #121 v2 (🟠 d'Ismail) : le fil ET ce que Reecriture donne bien écrit à ce tour (phrase réécrite juste).
+            var corriges = EcartsDictee.CorrigesAuTour(dicte, copie, fil, message);
             var faits = FaitsDeCorrectionAuTour(dicte, copie, francais, message, corriges);
-            var dejaCorriges = EcartsDictee.FaitDejaCorrigesDansLeFil(dicte, copie, fil);
+            var dejaCorriges = EcartsDictee.FaitDesCorrigesAuTour(dicte, copie, corriges);
             return dejaCorriges is null ? faits : (faits is null ? dejaCorriges : faits + "\n\n" + dejaCorriges);
         }
 

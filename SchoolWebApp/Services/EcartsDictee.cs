@@ -549,6 +549,50 @@ namespace SchoolWebApp.Api.Services
             FaitDesCorriges(dicte, copie, DejaCorrigesDansLeFil(dicte, copie, fil));
 
         /// <summary>
+        /// LES ÉCARTS QUE SON MESSAGE RÉÉCRIT JUSTES, SELON <see cref="Reecriture"/> — #121 v2 (🟠 d'Ismail) : la lecture
+        /// tolérante du fil (#112) ne compte un mot que dans un message court ; « il dort dans son panier » ou la phrase
+        /// entière réécrite juste n'y comptaient pas, et le fait « déjà corrigés » disait « Reprends au n°2 » alors que
+        /// <see cref="Reecriture"/> disait « panier » bien écrit. Un écart compte quand TOUS ses mots dictés sont « bien
+        /// écrits » dans l'alignement du message. Vide si le message n'est pas une réécriture (question, copie elle-même…).
+        /// </summary>
+        public static IReadOnlyList<EcartDictee> CorrigesParReecriture(string? dicte, string? copie, string? message)
+        {
+            if (Reecriture(dicte, copie, message) is null) return [];
+
+            var motsDicte = Mots(dicte);
+            var motsCopie = Mots(copie);
+            if (motsCopie.Count == 0) return [];
+
+            var cles = motsDicte.Select(m => m.Cle).ToList();
+            var parCopie = Aligner(cles, motsCopie.Select(m => m.Cle).ToList());
+            if (parCopie.Count(op => op.Type == TypeOp.Egal) < Math.Max(1, motsDicte.Count * 0.3)) return [];
+            Numeroter(parCopie);
+
+            var justes = Aligner(cles, Mots(message).Select(m => m.Cle).ToList())
+                .Where(op => op.Type == TypeOp.Egal).Select(op => op.A).ToHashSet();
+
+            var numeros = parCopie.Where(op => op.Erreur > 0).GroupBy(op => op.Erreur)
+                .Where(g => g.Any(op => op.A >= 0) && g.Where(op => op.A >= 0).All(op => justes.Contains(op.A)))
+                .Select(g => g.Key).ToHashSet();
+
+            return (Calculer(dicte, copie) ?? []).Where(e => numeros.Contains(e.Numero)).ToList();
+        }
+
+        /// <summary>#121 v2 : les écarts corrigés au tour = ceux du fil, plus ceux que son message réécrit justes.</summary>
+        public static IReadOnlyList<EcartDictee> CorrigesAuTour(string? dicte, string? copie,
+            IEnumerable<(string? Role, string? Contenu)>? fil, string? message)
+        {
+            return DejaCorrigesDansLeFil(dicte, copie, fil)
+                .Concat(CorrigesParReecriture(dicte, copie, message))
+                .GroupBy(e => e.Numero).Select(g => g.First())
+                .OrderBy(e => e.Numero).ToList();
+        }
+
+        /// <summary>Le fait « déjà corrigés » pour une liste donnée (<see cref="CorrigesAuTour"/>), ou null si elle est vide.</summary>
+        public static string? FaitDesCorrigesAuTour(string? dicte, string? copie, IReadOnlyList<EcartDictee> corriges) =>
+            FaitDesCorriges(dicte, copie, corriges);
+
+        /// <summary>
         /// LA COPIE TELLE QU'ELLE EST MAINTENANT — signalement #121 (Adam, CE1, 30/11/2026) : dictée « dos. pot. nid. »,
         /// copie « do pot ni ». « dos » réécrit juste (n°1), puis « nid » (n°2) : les faits de lettres muettes, calculés
         /// sur le seul message « nid », disaient « « dos » : on ne trouve pas ce mot écrit juste ; ce mot n'est PAS
