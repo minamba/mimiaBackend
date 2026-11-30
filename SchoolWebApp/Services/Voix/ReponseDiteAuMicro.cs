@@ -20,8 +20,9 @@ namespace SchoolWebApp.Api.Services.Voix
         /// </summary>
         public const string Texte =
             "[DIT AU MICRO, puis transcrit : un mot court de la langue étudiée peut arriver écrit à la française "
-            + "(« se » → « C », « se llama » → « seyama »). Pour CE message, juge le SON, pas l'orthographe : même son "
-            + "= juste (valide, puis montre l'écriture) ; son différent = faux. Exercice d'écriture ou doute : "
+            + "(« se » → « C », « se llama » → « seyama »). Pour CE message, juge le SON, pas l'orthographe : un accent, "
+            + "un ñ ou un ¿ absent vient de la transcription, ce n'est jamais une faute (n'en parle pas). "
+            + "Même son = juste (valide, puis montre l'écriture) ; son différent = faux. Exercice d'écriture ou doute : "
             + "fais-le TAPER, une réponse tapée se juge sur l'orthographe.]";
 
         /// <summary>

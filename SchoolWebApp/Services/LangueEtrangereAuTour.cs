@@ -49,6 +49,18 @@ namespace SchoolWebApp.Api.Services
             ["yamo"] = "llamo", ["yama"] = "llama", ["yamas"] = "llamas",
         };
 
+        /// <summary>
+        /// « esta / estas » SANS accent là où c'est le verbe estar (signalement #111 : « el examen esta cerca », « mi madre
+        /// esta cansada » validés au clavier). Le démonstratif « esta » est suivi d'un NOM ; le verbe, d'un lieu, d'un
+        /// adverbe, d'une préposition, d'un participe, d'un gérondif ou d'un adjectif d'état (liste fermée : pas de nom
+        /// en -ada comme « ensalada »). Après « dónde / cómo / qué tal », en fin de question ou devant le sujet.
+        /// </summary>
+        [GeneratedRegex(@"(?<!\p{L})(?<v>estas?)\s+(?:cerca|lejos|aqu[ií]|all[ií]|ah[ií]|bien|mal|muy|en|con|delante|detr[aá]s|encima|debajo|enfrente|al|\p{L}+ados?|\p{L}{2,}(?:ando|iendo|yendo)|(?:cansad|enfadad|preocupad|ocupad|sentad|cerrad|abiert|content|enferm|list|llen|vac[ií]|suci|limpi|rot|nervios|aburrid|dormid|casad|enamorad|despiert|mojad|segur|tranquil|preparad|perdid|hart|emocionad|sorprendid|lent)[oa]s?|triste|tristes|feliz|felices)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex EstarSansAccent();
+
+        [GeneratedRegex(@"(?<!\p{L})(?:d[oó]nde|c[oó]mo|qu[eé]\s+tal)\s+(?<v>estas?)(?=\s*(?:[?.!,]|$)|\s+(?:t[uú]|usted|ustedes|el|la|los|las|mi|mis|su|sus)(?!\p{L}))", RegexOptions.IgnoreCase)]
+        private static partial Regex EstarSansAccentQuestion();
+
         /// <summary>Marqueur du passé (« ayer yo hable » → « hablé »).</summary>
         [GeneratedRegex(@"(?<!\p{L})(?:ayer|anoche|anteayer|el (?:año|mes|fin de semana|verano|lunes|martes|domingo) pasado|la semana pasada|hace \p{L}+ (?:días|dias|años|anos))(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex MarqueurDuPasse();
@@ -98,6 +110,14 @@ namespace SchoolWebApp.Api.Services
                     : juste.Contains('ñ') && !mot.Contains('ñ') ? "il manque le ñ" : "il manque l'accent écrit";
                 if (juste.Length > 0 && char.IsUpper(juste[0]) && !char.IsUpper(mot[0])) pourquoi += " (et la majuscule)";
                 fautes.Add((mot, juste, pourquoi));
+            }
+
+            foreach (Match m in EstarSansAccent().Matches(dit).Concat(EstarSansAccentQuestion().Matches(dit)))
+            {
+                var v = m.Groups["v"].Value;
+                if (!vus.Add(v)) continue;
+                var juste = (char.IsUpper(v[0]) ? "Est" : "est") + (v.Length == 4 ? "á" : "ás");
+                fautes.Add((v, juste, "il manque l'accent écrit (verbe estar)"));
             }
 
             if (MarqueurDuPasse().IsMatch(dit))
@@ -320,6 +340,20 @@ namespace SchoolWebApp.Api.Services
                         + "sans écrire la forme juste (ni dans ton texte, ni à l'ardoise, ni dans la voix) : il la cherche, "
                         + "tu valides ensuite. Pour une question de vocabulaire (« c'est bien la coche ? »), commence par "
                         + "« presque » et corrige l'article. C'est un message écrit : ne parle pas de sa prononciation.]");
+                }
+            }
+
+            // 1 bis. Réponse VENUE DU MICRO (signalement #111) : la transcription perd les accents et le ñ ; le professeur
+            // relevait « esta » (= está) comme une faute d'écriture. Le code lui dit quels mots sont la transcription.
+            else if (langue == "es")
+            {
+                var perdus = FautesEspagnol(message).Where(f => !f.Pourquoi.StartsWith("genre")).ToList();
+                if (perdus.Count > 0)
+                {
+                    sb.Append("[DIT AU MICRO, PAS TAPÉ — la transcription a écrit ");
+                    sb.Append(string.Join(", ", perdus.Select(f => $"« {f.Tape} » pour « {f.Juste} »")));
+                    sb.Append(" : ce n'est PAS une faute de l'élève. Ne relève aucun accent, ñ ni ¿, ne lui demande pas de "
+                        + "réécrire ces mots : juge le SON.]");
                 }
             }
 
