@@ -20,6 +20,22 @@ namespace SchoolWebApp.Api.Services
             + "Option + n, PUIS n. Le copier-coller est bien : s'il l'a fait, dis-le-lui. "
             + "JAMAIS « n », « ni », « nn » ou une autre lettre à la place du ñ : « ano » et « año » ne sont pas le même mot.]";
 
+        /// <summary>
+        /// #100 KO (retest du lot 5, 30/11/2026) : « Hablo un poco español. Je n'ai pas le ñ sur mon clavier, je l'ai
+        /// copié. Comment je fais ? » — « Tu peux me la retaper […] avec le ñ cette fois ? ». Le ñ était là. Quand son
+        /// message le contient déjà, on le dit au professeur.
+        /// </summary>
+        public const string DejaLa =
+            "[LE ñ EST DÉJÀ DANS SON MESSAGE (tapé ou copié) : c'est réussi. Ne lui redemande PAS le ñ et ne lui fais pas "
+            + "retaper sa phrase pour ça.]";
+
+        /// <summary>Le fait du tour : <see cref="Fait"/>, plus <see cref="DejaLa"/> si son message contient déjà un ñ.</summary>
+        public static string FaitPour(string? messageEleve)
+        {
+            var dit = Regex.Replace(messageEleve ?? "", @"\[[^\]]*\]", " ");
+            return dit.Contains('ñ') || dit.Contains('Ñ') ? Fait + "\n" + DejaLa : Fait;
+        }
+
         /// <summary>Une lettre espagnole : ñ, les mots « tilde », « eñe », ou les accents/signes nommés.</summary>
         [GeneratedRegex(@"ñ|(?<!\p{L})(?:tilde|e[nñ]e|accents?)(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex Lettre();

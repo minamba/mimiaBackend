@@ -89,8 +89,40 @@ namespace SchoolWebApp.Api.Services
             if (mots is 0 or > MotsMax) return null;
             if (NonReponse().IsMatch(reponse) || DebutDeQuestion().IsMatch(reponse)) return null;
 
-            return Tableau().Replace(dernierDuProfesseur, " ").Contains('?') ? reponse : null;
+            var dernierHorsTableau = Tableau().Replace(dernierDuProfesseur, " ");
+            if (!dernierHorsTableau.Contains('?')) return null;
+
+            // #100 KO (retest du lot 5, 30/11/2026) : « Tu peux me les réécrire correctement ? » — « Me llamo Adam. Hablo
+            // un poco español. Je n'ai pas le ñ […]. Comment je fais ? ». Le rappel ne citait que « Me llamo Adam » : le
+            // professeur, sans « español » sous les yeux, a redemandé le ñ qui y était. Quand il a demandé de RÉÉCRIRE,
+            // la réponse peut tenir en plusieurs phrases : on y joint les suivantes tant que le tout reste court.
+            if (DemandeDeReecrire().IsMatch(dernierHorsTableau))
+                reponse = Prolonger(dit, fin, reponse, mots);
+            return reponse;
         }
+
+        /// <summary>#100 KO : joint à la réponse les phrases suivantes (ni question, ni non-réponse), <see cref="MotsMax"/> mots en tout.</summary>
+        private static string Prolonger(string dit, Match fin, string reponse, int mots)
+        {
+            var debut = fin.Index + fin.Length;
+            while (fin.Value[0] is '.' or '!' or '\n')
+            {
+                var suivante = PremiereFin().Match(dit, debut);
+                if (!suivante.Success || suivante.Value[0] is '?' or '¿') break;
+                var phrase = dit[debut..suivante.Index].Trim();
+                var n = Mot().Matches(phrase).Count;
+                if (n == 0 || mots + n > MotsMax || NonReponse().IsMatch(phrase) || DebutDeQuestion().IsMatch(phrase)) break;
+                reponse = dit[..suivante.Index].Trim();
+                mots += n;
+                fin = suivante;
+                debut = suivante.Index + suivante.Length;
+            }
+            return reponse;
+        }
+
+        /// <summary>#100 KO : le professeur demande de réécrire, retaper, recopier ou corriger (« Tu peux me les réécrire ? »).</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:r[ée]+cri\w*|[ée]cri(?:s|re|vez|t)\b|retap\w*|recopi\w*|corrig\w*|escrib\w*)", RegexOptions.IgnoreCase)]
+        private static partial Regex DemandeDeReecrire();
 
         private const int MotsMaxMessage = 60;
 
@@ -123,7 +155,8 @@ namespace SchoolWebApp.Api.Services
             "[UNE PHRASE COURTE, PUIS UNE QUESTION OU AUTRE CHOSE : « " + reponse + " ». SI cette phrase répond à la "
             + "question de TON DERNIER message, donne D'ABORD ton verdict, jugé à neuf sur elle (pas sur un tour précédent) : "
             + "si elle est juste, COMMENCE par « Oui » — jamais « pas tout à fait », « presque » ou « non » devant une "
-            + "réponse juste. Si ce n'est pas une réponse (salut, il n'a pas compris, il demande de l'aide), ne juge rien. "
+            + "réponse juste. Juge-la TELLE QU'ELLE EST ÉCRITE ICI (lettres, accents, ñ compris) : si elle est juste, ne la "
+            + "redemande pas. Si ce n'est pas une réponse (salut, il n'a pas compris, il demande de l'aide), ne juge rien. "
             + "Puis réponds au reste.]";
 
         /// <summary>Le professeur commence par « Pas tout à fait » puis dit « tu as raison » : à relever dans les logs.</summary>

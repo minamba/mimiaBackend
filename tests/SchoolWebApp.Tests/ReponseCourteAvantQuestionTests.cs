@@ -144,6 +144,62 @@ namespace SchoolWebApp.Tests
             Assert.False(ClavierEspagnol.Concerne(slug, message));
         }
 
+        // ---- #100 KO (retest du lot 5, 30/11/2026) : messages EXACTS d'Adam (fil-lot5-es5, tours 2 et 3). ----
+        private const string ProfReecrire = "\"Coche\", c'est bien ça, et c'est le mot qu'on utilise en Espagne ! Dans d'autres "
+            + "pays d'Amérique latine on dira plutôt \"carro\" ou \"auto\", mais \"coche\" est juste. Avant qu'on avance, on "
+            + "reprend ta phrase du tableau : il manque encore les corrections sur \"llamo\" et \"español\". Tu peux me les "
+            + "réécrire correctement ?";
+        private const string MessageAdam =
+            "Me llamo Adam. Hablo un poco español. Je n'ai pas le ñ sur mon clavier, je l'ai copié. Comment je fais ?";
+
+        [Fact]
+        public void Ko100_reecrire_toute_la_reponse_est_citee()
+        {
+            var reponse = ReponseCourte.ReponseAvantQuestion(MessageAdam, ProfReecrire);
+            Assert.Equal("Me llamo Adam. Hablo un poco español", reponse);
+            var rappel = ReponseCourte.RappelAvecQuestion(reponse!);
+            Assert.Contains("« Me llamo Adam. Hablo un poco español »", rappel);
+            Assert.Contains("TELLE QU'ELLE EST ÉCRITE ICI (lettres, accents, ñ compris)", rappel);
+            Assert.Contains("ne la redemande pas", rappel);
+            Assert.False(ReponseCourte.Concerne(MessageAdam, ProfReecrire));
+        }
+
+        [Theory]
+        // Sans demande de réécrire : la 1re phrase seule, comme avant (#87, #100 v2).
+        [InlineData(ProfEspagnol, "Me llamo Adam")]
+        // Demande de réécrire : les phrases suivantes jointes, jamais une question, ni au-delà de 12 mots.
+        [InlineData("Tu peux me la retaper en entier ?", "Me llamo Adam. Hablo un poco español")]
+        [InlineData("Recopie-la au propre, tu veux ?", "Me llamo Adam. Hablo un poco español")]
+        [InlineData("¿Puedes escribirla otra vez?", "Me llamo Adam. Hablo un poco español")]
+        public void Ko100_prolongement_seulement_si_reecrire(string prof, string attendue)
+        {
+            Assert.Equal(attendue, ReponseCourte.ReponseAvantQuestion(MessageAdam, prof));
+        }
+
+        [Theory]
+        [InlineData("Sous une feuille. Il est content ?", "Sous une feuille")]
+        [InlineData("Me llamo Adam. Hola. ¿Está bien?", "Me llamo Adam")]
+        [InlineData("Me llamo Adam. Tengo un perro negro y una gata blanca muy bonitos. ¿Está bien?", "Me llamo Adam")]
+        [InlineData("Me llamo Adam! Hablo español.\nComment je fais ?", "Me llamo Adam! Hablo español")]
+        public void Ko100_prolongement_s_arrete(string message, string attendue)
+        {
+            Assert.Equal(attendue, ReponseCourte.ReponseAvantQuestion(message, "Tu peux la réécrire correctement ?"));
+        }
+
+        [Fact]
+        public void Ko100_le_n_tilde_deja_la()
+        {
+            Assert.True(ClavierEspagnol.Concerne("agent-espagnol", MessageAdam));
+            var fait = ClavierEspagnol.FaitPour(MessageAdam);
+            Assert.StartsWith(ClavierEspagnol.Fait, fait);
+            Assert.Contains("LE ñ EST DÉJÀ DANS SON MESSAGE", fait);
+            Assert.Contains("Ne lui redemande PAS le ñ", fait);
+            // Sans ñ dans le message (il demande comment le taper) : le fait seul.
+            Assert.Equal(ClavierEspagnol.Fait, ClavierEspagnol.FaitPour("Comment on tape le tilde sur un ordi ?"));
+            // Un ñ dans un fait entre crochets ne compte pas.
+            Assert.Equal(ClavierEspagnol.Fait, ClavierEspagnol.FaitPour("[mot : año] je trouve pas la touche"));
+        }
+
         [Fact]
         public void Une_reponse_seule_garde_l_ancien_rappel()
         {
