@@ -224,8 +224,14 @@ namespace SchoolWebApp.Api.Services.Voix
             var fin = parole[Math.Max(0, parole.Length - ParoleMax)..];
 
             var dansLaBalise = false;
-            var demande = OrdrePuisBalise().Matches(fin).LastOrDefault() ?? BalisePuisOrdre().Matches(fin).LastOrDefault()
-                ?? BalisePuisOrdreSepare().Matches(fin).LastOrDefault();
+            // #114 3e v3 : quand le mot seul AVANT l'ordre (forme séparée) et la balise APRÈS l'ordre partagent le même
+            // ordre, le mot d'avant prime (« [ES]perro[/ES] [ES]Repítela tú.[/ES] [ES]Te escucho.[/ES] » → perro) ;
+            // sinon la demande la plus tardive l'emporte.
+            var avantOrdre = BalisePuisOrdreSepare().Matches(fin).LastOrDefault();
+            var apresOrdre = OrdrePuisBalise().Matches(fin).LastOrDefault();
+            var demande = avantOrdre is not null && (apresOrdre is null || avantOrdre.Index + avantOrdre.Length > apresOrdre.Index)
+                ? avantOrdre
+                : apresOrdre ?? BalisePuisOrdre().Matches(fin).LastOrDefault() ?? avantOrdre;
             if (demande is null)
             {
                 demande = OrdreDansLaBalise().Matches(fin).LastOrDefault();
