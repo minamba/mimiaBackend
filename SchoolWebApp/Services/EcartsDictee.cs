@@ -363,7 +363,8 @@ namespace SchoolWebApp.Api.Services
 
             var messages = messagesEleve
                 .Select(MessageCandidat)
-                .OfType<(string Texte, List<string> Cles)>()
+                .Where(m => m is not null)
+                .Select(m => m!.Value)
                 .ToList();
 
             return ecarts
@@ -392,6 +393,7 @@ namespace SchoolWebApp.Api.Services
 
             var corriges = new HashSet<int>();
             string? dernierProf = null;
+            var profEnCours = false; // plusieurs bulles du prof de suite = un seul tour (#112 v2)
             var premier = true;
 
             foreach (var (role, contenu) in fil)
@@ -403,9 +405,12 @@ namespace SchoolWebApp.Api.Services
                 if (string.Equals(role, "assistant", StringComparison.OrdinalIgnoreCase))
                 {
                     if (texte.Contains("[DICTEE]", StringComparison.OrdinalIgnoreCase)) break; // une nouvelle dictée commence
-                    dernierProf = texte;
+                    dernierProf = profEnCours ? dernierProf + "\n" + texte : texte;
+                    profEnCours = true;
                     continue;
                 }
+
+                profEnCours = false;
 
                 if (texte.Contains("[DICTÉE AU CLAVIER", StringComparison.OrdinalIgnoreCase))
                 {
@@ -416,16 +421,43 @@ namespace SchoolWebApp.Api.Services
                 if (dernierProf is null || MessageCandidat(texte) is not { } m) continue;
 
                 var prof = Mots(dernierProf).Select(x => x.Cle).ToList();
+                var parleDeLaDictee = ParleDeCetteDictee(dernierProf, ecarts);
                 foreach (var e in ecarts.Where(e => e.Dicte.Length > 0 && !corriges.Contains(e.Numero)))
                 {
                     var fautif = Mots(e.Copie).Select(x => x.Cle).ToList();
-                    var parleDeLEcart = Contient(prof, fautif)
-                        || Regex.IsMatch(dernierProf, $@"(n°|n\s*°|numéro|numero|erreur)\s*{e.Numero}(?!\d)", RegexOptions.IgnoreCase);
+                    var parleDeLEcart = parleDeLaDictee || Contient(prof, fautif) || CiteLeNumero(dernierProf, e.Numero);
                     if (parleDeLEcart && Reecrit(e, m)) corriges.Add(e.Numero);
                 }
             }
 
             return ecarts.Where(e => corriges.Contains(e.Numero)).ToList();
+        }
+
+        private static bool CiteLeNumero(string prof, int numero) =>
+            Regex.IsMatch(prof, $@"(n°|n\s*°|numéro|numero|erreur)\s*{numero}(?!\d)", RegexOptions.IgnoreCase);
+
+        [GeneratedRegex(@"«\s*([^«»]{1,40}?)\s*»")]
+        private static partial Regex EntreGuillemets();
+
+        /// <summary>
+        /// LE PROF EST EN TRAIN DE CORRIGER CETTE DICTÉE — contrôle d'Ismail sur #112 (régression #107, fil réel f88) : « Parfait,
+        /// « rue » est corrigé ! » puis l'élève tape « nez » : ce « nez » DOIT compter pour le n°2, même si le prof n'a pas encore
+        /// nommé l'écart suivant. Vrai quand le prof cite entre guillemets un mot (juste ou fautif) d'un écart, nomme un n°k qui
+        /// existe, ou constate une correction (« corrigé »). « Quel animal miaule ? », « Le contraire de « chien » ? » : faux.
+        /// Les guillemets évitent qu'un mot court et courant de la copie (« ne ») suffise.
+        /// </summary>
+        private static bool ParleDeCetteDictee(string prof, IReadOnlyList<EcartDictee> ecarts)
+        {
+            if (ParleDeCorrection().IsMatch(prof)) return true;
+            if (ecarts.Any(e => CiteLeNumero(prof, e.Numero))) return true;
+
+            var mots = ecarts
+                .SelectMany(e => new[] { e.Dicte, e.Copie })
+                .Select(CleMot)
+                .Where(c => c.Length > 0)
+                .ToHashSet();
+
+            return EntreGuillemets().Matches(prof).Any(g => mots.Contains(CleMot(g.Groups[1].Value)));
         }
 
         /// <summary>Le message, découpé, s'il peut être une réécriture : ni copie, ni ligne de dictée, ni question, ni négation.</summary>

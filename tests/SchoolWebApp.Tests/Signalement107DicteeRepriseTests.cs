@@ -51,9 +51,10 @@ namespace SchoolWebApp.Tests
         [
             ("assistant", "[DICTEE]sac. pot. rue. nez. chat.[/DICTEE]", A(1, 5)),
             ("user", "sac pot ru\nne cha\n[DICTÉE AU CLAVIER : copie rendue]", A(1, 8, 56)), // marqueur à la FIN (copie réelle)
-            ("assistant", "Erreur n°1 : tu as écrit « ru »…", A(1, 9, 30)),
+            // #112 v2 (Ismail) : messages EXACTS du professeur, fil f88 (pièce 337 du #107 ; heures du journal − 1 h = UTC).
+            ("assistant", "On corrige d'abord ta dictée d'aujourd'hui, plus tôt dans la journée. Erreur n°1 : il manque la lettre « e » dans « ru », pour écrire « rue ».", A(1, 12, 49)),
             ("user", "rue", A(1, 13, 4)),
-            ("assistant", "Bravo ! Erreur n°2 : « ne »…", A(1, 13, 40)),
+            ("assistant", "Parfait, « rue » est corrigé !", A(1, 14, 35)),
             ("user", "nez", A(1, 14, 43)),
         ];
         private static readonly DateTime ArchivageAuDepart = A(1, 15, 0); // DateCreation de la dictée en attente
@@ -71,6 +72,20 @@ namespace SchoolWebApp.Tests
             Assert.Equal(A(1, 8, 56), depuis);
 
             var fait = EcartsDictee.FaitDejaCorriges(Dicte, Copie, MessagesEleveDepuis(depuis))!;
+            Assert.Contains("n°1 (« rue »), n°2 (« nez »)", fait);
+            Assert.Contains("Reprends au n°3", fait);
+        }
+
+        /// <summary>Ce que renvoie <c>FilDepuisAsync</c> (la lecture de PRODUCTION depuis #112) : tout le fil, dans l'ordre.</summary>
+        private static (string? Role, string? Contenu)[] FilDepuis(DateTime depuis) =>
+            FilAdam.Where(m => m.Date >= depuis && m.Date <= AccueilF88b).Select(m => (m.Role, m.Contenu)).ToArray();
+
+        [Fact]
+        public void Chronologie_d_Adam_sur_la_fonction_de_production_reprend_au_n3()
+        {
+            // #112 v2 : c'est FaitDejaCorrigesDansLeFil qui sert en production (ChatViewModelBuilder, 2 appels).
+            var depuis = DicteeRepository.DateDeLaCopie(FilAdam, ArchivageAuDepart);
+            var fait = EcartsDictee.FaitDejaCorrigesDansLeFil(Dicte, Copie, FilDepuis(depuis))!;
             Assert.Contains("n°1 (« rue »), n°2 (« nez »)", fait);
             Assert.Contains("Reprends au n°3", fait);
         }
