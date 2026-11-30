@@ -66,7 +66,7 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"(?<!\p{L})(?<p>[Pp])r[ée]t[ée]rito(?!\p{L})")]
         private static partial Regex PreteritoFrancise();
 
-        [GeneratedRegex(@"(?<=(?<!\p{L})[Pp]ret[ée]rito\s+)ind[ée]f[ií]nido(?!\p{L})")]
+        [GeneratedRegex(@"(?<=(?<!\p{L})[Pp]ret[ée]rito\s+)(?<i>[Ii])nd[ée]f[ií]nido(?!\p{L})")]
         private static partial Regex IndefinidoFrancise();
 
         public static string Corriger(string? texte)
@@ -76,7 +76,7 @@ namespace SchoolWebApp.Api.Services
             if (texte.Contains("rito", StringComparison.Ordinal))
             {
                 texte = PreteritoFrancise().Replace(texte, "${p}retérito");
-                texte = IndefinidoFrancise().Replace(texte, "indefinido");
+                texte = IndefinidoFrancise().Replace(texte, "${i}ndefinido");
             }
 
             if (texte.Contains("ça vient", StringComparison.Ordinal)) texte = CaVient().Replace(texte, "qu'est-ce qui vient");

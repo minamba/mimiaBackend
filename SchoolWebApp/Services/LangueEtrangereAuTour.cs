@@ -184,6 +184,9 @@ namespace SchoolWebApp.Api.Services
             var dit = Dit(message).ToLowerInvariant();
             // « comment on dit "plus" en espagnol ? » : une question de vocabulaire, pas une demande.
             if (Regex.IsMatch(dit, @"comment|dit-on|se dit|veut dire|tradui|cómo se dice")) return false;
+            // LA DEMANDE INVERSE (contrôle d'Omar, espagnol v2) : « ne me parle pas en espagnol », « arrête… », « je comprends
+            // rien quand tu parles en espagnol », « I don't speak English » ne demandent pas PLUS de langue.
+            if (Refus().IsMatch(dit)) return false;
             if (Regex.IsMatch(dit, $@"(?<!\p{{L}})(?:plus|davantage|que|qu'|seulement|uniquement|tout)\s+(?:en\s+)?{nom}(?!\p{{L}})")
                 || Regex.IsMatch(dit, $@"(?:parle|parler|parles|réponds|repond|répondre|écris)(?:-moi)?\s+(?:\p{{L}}+\s+){{0,2}}en\s+{nom}"))
                 return true;
@@ -194,6 +197,39 @@ namespace SchoolWebApp.Api.Services
                 _ => false,
             };
         }
+
+        /// <summary>Une négation ou une plainte : « ne … pas / plus », « n'ai plus », « arrête », « comprends rien », « can't »…</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:ne|n['’])\s*(?:\p{L}+['’]?\s*){0,3}?(?:pas|plus|jamais)(?!\p{L})|(?<!\p{L})arr[êe]te|comprends?\s+(?:rien|pas|que\s+dalle)|(?<!\p{L})(?:can['’]?t|cannot|can\s+not|don['’]?t|do\s+not|won['’]?t|no\s+entiendo|no\s+(?:me\s+)?hables|deja\s+de)(?!\p{L})")]
+        private static partial Regex Refus();
+
+        /// <summary>Le message REFUSE la langue (négation ou plainte qui la nomme) : il annule une demande plus ancienne.</summary>
+        public static bool RefusDeLaLangue(string? langue, string? message)
+        {
+            if (langue is null || string.IsNullOrWhiteSpace(message) || !NomDeLaLangue.TryGetValue(langue, out var nom)) return false;
+            var dit = Dit(message).ToLowerInvariant();
+            var nomme = Regex.IsMatch(dit, $@"(?<!\p{{L}})(?:{nom}|english|español|espanol)(?!\p{{L}})");
+            return nomme && Refus().IsMatch(dit);
+        }
+
+        /// <summary>
+        /// La demande de plus de langue qui tient pour la séance : le plus récent des messages (le tour, puis l'historique en
+        /// remontant) qui en demande plus ou qui la refuse décide.
+        /// </summary>
+        public static bool DemandeEnCours(string? langue, string? message, IEnumerable<string?>? historiqueEleve)
+        {
+            foreach (var m in new[] { message }.Concat((historiqueEleve ?? []).Reverse()))
+            {
+                if (RefusDeLaLangue(langue, m)) return false;
+                if (DemandePlusDeLangue(langue, m)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// LE TOUR VIENT DU MICRO (contrôle d'Omar, espagnol v2) : l'écran le dit (<paramref name="ditAuMicro"/>), ou un verdict
+        /// de voix REÇU de l'écran l'accompagne (exercice de prononciation : l'écran n'envoyait pas « dit au micro »).
+        /// </summary>
+        public static bool VenuDuMicro(bool ditAuMicro, bool? sonJusteRecu) => ditAuMicro || sonJusteRecu is not null;
 
         // ------------------------------------------------------------------ trous et « apprendre à dire »
 
@@ -231,13 +267,19 @@ namespace SchoolWebApp.Api.Services
             "[Cours de langue, réponse TAPÉE : « juste » veut dire aussi bien ÉCRITE (accents, ñ, ¿ ¡, article et genre). "
             + "Une seule faute d'écriture, et ce n'est pas un « Oui ».]";
 
+        /// <summary>La même précision hors espagnol (Marine, anglais…) : sans « ñ, ¿ ¡ ».</summary>
+        public const string JusteVeutDireBienEcriteAutres =
+            "[Cours de langue, réponse TAPÉE : « juste » veut dire aussi bien ÉCRITE (orthographe exacte de chaque mot). "
+            + "Une seule faute d'écriture, et ce n'est pas un « Oui ».]";
+
         /// <summary>Le professeur enseigne une langue étrangère, la réponse est tapée, et le code y voit des fautes sûres.</summary>
         public static bool FautesTapees(string? agentSlug, string? message, bool ditAuMicro) =>
             !ditAuMicro && PromptsPedagogiques.LangueDe(agentSlug) == "es" && FautesEspagnol(message).Count > 0;
 
         /// <summary>La précision à joindre au rappel « commence par Oui » d'un cours de langue étrangère (null sinon).</summary>
         public static string? PrecisionDuVerdict(string? agentSlug, bool ditAuMicro) =>
-            !ditAuMicro && PromptsPedagogiques.LangueDe(agentSlug) is { } l && l != "fr" ? JusteVeutDireBienEcrite : null;
+            !ditAuMicro && PromptsPedagogiques.LangueDe(agentSlug) is { } l && l != "fr"
+                ? (l == "es" ? JusteVeutDireBienEcrite : JusteVeutDireBienEcriteAutres) : null;
 
         // ------------------------------------------------------------------ le fait
 
@@ -271,8 +313,7 @@ namespace SchoolWebApp.Api.Services
 
             // 2. Part de langue : la classe, ce qu'il écrit, ce qu'il demande (et qui tient toute la séance).
             var rang = RangDeClasse(niveau);
-            var demande = DemandePlusDeLangue(langue, message)
-                || (historiqueEleve ?? []).Any(h => DemandePlusDeLangue(langue, h));
+            var demande = DemandeEnCours(langue, message, historiqueEleve);
             var ecritDansLaLangue = PartDeLaLangue(langue, message) >= 0.25;
             if (demande || rang >= 9 || ecritDansLaLangue)
             {

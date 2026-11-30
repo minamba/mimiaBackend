@@ -3146,6 +3146,13 @@ namespace SchoolWebApp.Api.Builders.impl
                 ?? throw new UnauthorizedAccessException(
                     "Conversation inexistante ou n'appartenant pas au compte authentifié.");
 
+            // VENU DU MICRO (contrôle d'Omar, espagnol v2) : l'écran n'envoyait pas « dit au micro » pour un son déjà jugé
+            // ou un message parti avec un document. Un verdict de voix REÇU de l'écran (avant les jugements du serveur
+            // plus bas, qui posent aussi sonJuste sur un texte TAPÉ) prouve le micro. Sert aux faits d'écrit des langues
+            // étrangères : un mot juste mal transcrit n'est jamais compté faux (Min's).
+            var sonJusteRecu = sonJuste;
+            var venuDuMicro = LangueEtrangereAuTour.VenuDuMicro(ditAuMicro, sonJusteRecu);
+
             // LE MODE DE LA SÉANCE, POSÉ À L'ARRIVÉE ET RELU ICI — voir
             // ModesSeance. Sans sa cible, un mode retombe sur le cours normal.
             var mode = ModesSeance.Normaliser(contexte.Conversation.ModeSeance);
@@ -4458,8 +4465,8 @@ namespace SchoolWebApp.Api.Builders.impl
                 // LANGUE ÉTRANGÈRE (retest KO lot 5, #94/#98) : le « commence par Oui » se jugeait au SENS. Une réponse tapée
                 // avec des fautes sûres (LangueEtrangereAuTour) ne reçoit pas ce rappel mais « pas de Oui » ; sinon le rappel
                 // dit que « juste » veut dire aussi bien écrite. Au micro : rien ne change (elle se juge au son).
-                var fautesTapees = LangueEtrangereAuTour.FautesTapees(contexte.Conversation.AgentSlug, contenu, ditAuMicro);
-                var precisionLangue = LangueEtrangereAuTour.PrecisionDuVerdict(contexte.Conversation.AgentSlug, ditAuMicro);
+                var fautesTapees = LangueEtrangereAuTour.FautesTapees(contexte.Conversation.AgentSlug, contenu, venuDuMicro);
+                var precisionLangue = LangueEtrangereAuTour.PrecisionDuVerdict(contexte.Conversation.AgentSlug, venuDuMicro);
                 var suffixeLangue = precisionLangue is null ? string.Empty : " " + precisionLangue;
                 if (ReponseCourte.Concerne(contenu, dernierDuProfesseur))
                     declencheur += "\n\n" + (fautesTapees ? LangueEtrangereAuTour.PasDeOuiSurUneFaute : ReponseCourte.Rappel + suffixeLangue);
@@ -4788,7 +4795,9 @@ namespace SchoolWebApp.Api.Builders.impl
             // DIT AU MICRO, EN COURS DE LANGUE (Min's, 29/11/2026) : « juge le SON » posé AU TOUR, seulement pour une
             // réponse dite au micro et seulement en langue étrangère. Une réponse tapée n'en reçoit rien : son
             // orthographe compte. Voir ReponseDiteAuMicro.
-            var faitDitAuMicro = Services.Voix.ReponseDiteAuMicro.Fait(ditAuMicro && !accueil, contexte.Conversation.MatiereCode);
+            var faitDitAuMicro = Services.Voix.ReponseDiteAuMicro.Fait(
+                ditAuMicro && sonJusteRecu is null && (pieceJointeIds is null || pieceJointeIds.Count == 0) && !accueil,
+                contexte.Conversation.MatiereCode);
             if (faitDitAuMicro is not null) declencheur += "\n\n" + faitDitAuMicro;
 
             // LANGUE ÉTRANGÈRE, FAITS DU TOUR (retest KO lot 5, #94 #95 #97 #98) — voir LangueEtrangereAuTour : écrit tapé
@@ -4800,7 +4809,7 @@ namespace SchoolWebApp.Api.Builders.impl
                     accueil ? null : contenu,
                     historique.LastOrDefault(m => m.Role == "assistant" && !string.IsNullOrWhiteSpace(m.Contenu))?.Contenu,
                     historique.Where(m => m.Role == "user").TakeLast(12).Select(m => m.Contenu),
-                    ditAuMicro);
+                    venuDuMicro);
                 if (faitLangue is not null) declencheur += "\n\n" + faitLangue;
             }
 
