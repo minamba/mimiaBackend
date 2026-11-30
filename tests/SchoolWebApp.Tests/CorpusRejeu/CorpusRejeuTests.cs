@@ -85,6 +85,43 @@ namespace SchoolWebApp.Tests.CorpusRejeu
         private static Regex RegexPrivee(Type type, string nom) =>
             (Regex)type.GetMethod(nom, BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, null)!;
 
+        // ------------------------------------------------------------------ FormeJusteGarde (pire cas sur le corpus prof)
+
+        /// <summary>
+        /// Audit espagnol 2 (D12/D10) : chaque message prof du corpus passé dans la garde, avec des mots courants en attente
+        /// (accueil) ou un ✗ de pronom réfléchi au tableau. « = » si rien ne change. Pour(fil, reponse[, accueil]) par réflexion
+        /// (le paramètre accueil n'existe pas avant D12).
+        /// </summary>
+        [Fact]
+        public void FormeJusteGarde_instantane()
+        {
+            var pour = typeof(FormeJusteGarde).GetMethod("Pour", BindingFlags.NonPublic | BindingFlags.Static)!;
+            object? Garde(List<(string Role, string? Contenu)> fil, string? reponse, bool accueil) =>
+                pour.Invoke(null, pour.GetParameters().Length == 3 ? [fil, reponse, accueil] : [fil, reponse]);
+            string Filtre(object? g, string texte)
+            {
+                if (g is not FormeJusteGarde garde) return "pas de garde";
+                return Reecrit(texte, garde.Passer(texte) + garde.Terminer());
+            }
+            var accueil = new List<(string Role, string? Contenu)>
+            {
+                ("user", "Ayer mi padre comio en casa. Mi madre esta cansada. Me yamo Adam, hablo espanol y frances."),
+                ("assistant", "[ARDOISE]\nAyer mi padre comio en casa. Mi madre esta cansada. Me yamo Adam, hablo espanol y frances.\n"
+                    + "✗ « comio » : il manque un accent écrit\n✗ « esta » : il manque un accent écrit\n✗ « yamo » : graphie\n"
+                    + "✗ « espanol » : il manque un signe sur une lettre\n✗ « frances » : il manque un accent écrit\n[/ARDOISE]\n¿Lo corriges?"),
+            };
+            Ecrire("FormeJusteGarde.accueil-mots-en-attente.prof", Profs.Value, m => Filtre(Garde(accueil, null, true), m.Texte));
+            foreach (var (nom, eleve, ardoise) in new[]
+            {
+                ("yo-se", "Yo se ducho por la mañana.", "Yo se ducho por la mañana.\n✗ « se » : ce pronom ne va pas avec « yo »"),
+                ("tu-se", "Tú se levantas temprano.", "Tú se levantas temprano.\n✗ « se » : ce pronom ne va pas avec « tú »"),
+            })
+            {
+                var fil = new List<(string Role, string? Contenu)> { ("user", eleve), ("assistant", "[ARDOISE]\n" + ardoise + "\n[/ARDOISE]\n¿Qué pronombre va?") };
+                Ecrire($"FormeJusteGarde.pronom-{nom}.prof", Profs.Value, m => Filtre(Garde(fil, "Je sais pas.", false), m.Texte));
+            }
+        }
+
         // ------------------------------------------------------------------ ReponseCourte
 
         [Fact]
