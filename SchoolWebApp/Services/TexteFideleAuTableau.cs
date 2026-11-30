@@ -294,10 +294,18 @@ namespace SchoolWebApp.Api.Services
         {
             var modeles = new List<string>();
             var deLEleve = new List<string>();
+            string? dernierDeLEleve = null;
             foreach (var (duProf, contenu) in messages)
             {
                 if (string.IsNullOrWhiteSpace(contenu)) continue;
-                if (!duProf) { deLEleve.AddRange(Unites([contenu])); continue; }
+                if (!duProf) { deLEleve.AddRange(Unites([contenu])); dernierDeLEleve = contenu; continue; }
+                // #89 KO lot 11 : un modèle est ANNONCÉ (« je te l'écris pour que tu la recopies », « voici une phrase à
+                // recopier ») ou DEMANDÉ juste avant (« écris-moi une phrase au tableau, je vais la recopier »). Sinon ce
+                // n'est jamais un modèle : la fenêtre d'historique est coupée (elle glisse par paliers), donc « écrit avant
+                // tout texte de l'élève » ne se vérifie pas — la version propre d'une séance d'avant, dont le texte de
+                // l'enfant est sorti de la fenêtre, ou celle écrite au 1er tour avant qu'il écrive, passait pour un modèle
+                // et protégeait la pollution pour toute la séance.
+                if (!ModeleAnnonce().IsMatch(contenu) && !DemandeUnModele(dernierDeLEleve)) continue;
                 var ecrits = Tableaux().Matches(contenu).SelectMany(m => m.Groups["c"].Value.Split('\n'))
                     .Concat(Citations().Matches(contenu).Select(m => m.Groups["c"].Value));
                 foreach (var e in ecrits)
@@ -352,6 +360,11 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"\brecopi\w*|[ée]cris[- ]moi\b[^.!?\n]{0,40}\btableau|\bun\s+mod[èe]le\b",
             RegexOptions.IgnoreCase)]
         private static partial Regex DemandeModele();
+
+        // #89 KO lot 11 : le professeur ANNONCE un modèle à recopier (« pour que tu la recopies », « recopie-la », « voici
+        // une phrase à copier », « le modèle »).
+        [GeneratedRegex(@"\b(?:re)?copi(?:e|es|er|ez|e-la|e-le)\b|\bmod[èe]le\b", RegexOptions.IgnoreCase)]
+        private static partial Regex ModeleAnnonce();
 
         [GeneratedRegex(@"\b(?:la|ta)\s+(?:bonne|vraie)\s+(?:version|phrase|r[ée]ponse|orthographe)|\bversion\s+(?:juste|corrig[ée]e)"
             + @"|\bje\s+n['’]?\s*y\s+arrive\s+pas|\bj['’]y\s+arrive\s+pas|\b(?:donne[- ]moi|me\s+donnes?|me\s+donner)\s+la\s+(?:r[ée]ponse|correction)"

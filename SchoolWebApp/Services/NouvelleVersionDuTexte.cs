@@ -228,6 +228,47 @@ namespace SchoolWebApp.Api.Services
             return -1;
         }
 
+        /// <summary>
+        /// #89 KO lot 11 (Adam, 30/11/2026) — CAUSE PROFONDE du 5e retour : la séance s'ouvrait sur une correction de dictée
+        /// reprise (« erreur n°3, chat »). L'élève dit « On laisse la dictée… je l'écris et tu m'aides à corriger », le
+        /// professeur répond « on garde l'erreur n°3 pour tout à l'heure » SANS fermer la correction ([TABLEAU_EFFACE],
+        /// [DICTEE_ABANDONNEE]…). Pour le code, la correction de dictée restait donc OUVERTE toute la séance : tout le
+        /// dispositif #89 (rappels, TexteFideleAuTableau) est éteint pendant une correction de dictée, et le rappel de
+        /// dictée ramenait « Erreur n°3 » à chaque tour (copie demandée ignorée deux fois). Le fil du lot 7, base de tous
+        /// les bancs, avait un [TABLEAU_EFFACE] : la correction y était fermée, le défaut ne pouvait pas s'y voir.
+        /// Ici : l'élève a mis la dictée de côté si, dans ce message ou ses <see cref="MessagesDeLaDemandePourUnMot"/>
+        /// messages d'avant, le DERNIER qui parle de la dictée la laisse (« on laisse / arrête la dictée », « on verra la
+        /// dictée après », « pas de dictée ») — « on reprend la dictée » la rouvre. <paramref name="messagesDeLEleve"/> : du
+        /// plus ancien au plus récent, le message du tour en DERNIER.
+        /// </summary>
+        public static bool DicteeMiseDeCote(IReadOnlyList<string?> messagesDeLEleve)
+        {
+            for (var i = messagesDeLEleve.Count - 1; i >= 0 && i >= messagesDeLEleve.Count - 1 - MessagesDeLaDemandePourUnMot; i--)
+            {
+                var m = messagesDeLEleve[i];
+                if (string.IsNullOrWhiteSpace(m) || !ParleDeLaDictee().IsMatch(m)) continue;
+                // Le dernier qui parle de la dictée décide : la laisser (sans « ne … pas » devant), ou y revenir.
+                return DicteeLaissee().IsMatch(m) && !DicteeReprise().IsMatch(m);
+            }
+
+            return false;
+        }
+
+        [GeneratedRegex(@"\bdict[ée]e", RegexOptions.IgnoreCase)]
+        private static partial Regex ParleDeLaDictee();
+
+        [GeneratedRegex(@"(?<!\bne\s)(?<!\bn['’])\b(?:laiss\w*|arr[êe]t\w*|stopp?\w*|abandonn\w*|saut\w*|oubli\w*|met\w*\s+de\s+c[ôo]t[ée]|garde\w*\s+pour\s+(?:apr[èe]s|plus\s+tard|tout\s+[àa]\s+l['’]heure))\s+(?:la|ma|ta|cette|notre)\s+dict[ée]e"
+            + @"|\b(?:on|je|tu)\s+(?:verra|fera|reprendra|finira|continuera|terminera)s?\s+(?:la|ma|ta|cette)\s+dict[ée]e"
+            + @"|\b(?:la|ma|cette)\s+dict[ée]e\s*,?\s+(?:on\s+(?:verra|la\s+fera|la\s+reprendra|la\s+finira)|plus\s+tard|apr[èe]s|tout\s+[àa]\s+l['’]heure|demain)"
+            + @"|\b(?:pas|plus)\s+de\s+dict[ée]e|\bsans\s+(?:la\s+)?dict[ée]e|\bdict[ée]e\s+de\s+c[ôo]t[ée]",
+            RegexOptions.IgnoreCase)]
+        private static partial Regex DicteeLaissee();
+
+        // « on reprend la dictée », « revenons à la dictée », « on finit la dictée maintenant ».
+        [GeneratedRegex(@"\b(?:reprend(?:s|re|ons)?|revien(?:s|t|drait)?|revenons|retourn(?:e|es|er|ons)|finis(?:sons)?|finir|finit|termin(?:e|es|er|ons)|continu(?:e|es|er|ons)|refai(?:s|t|re))\s+(?:[àa]\s+)?(?:la|ma|cette|notre)\s+dict[ée]e(?!\s*,?\s+(?:plus\s+tard|apr[èe]s|tout\s+[àa]\s+l['’]heure|demain))",
+            RegexOptions.IgnoreCase)]
+        private static partial Regex DicteeReprise();
+
         /// <summary>Même cession que <see cref="Concerne(string?, string?, bool, bool)"/> (#90, #88).</summary>
         public static bool MotRecorrige(string? messageEleve, IReadOnlyList<string?> precedentsDeLEleve,
             bool exercicesTypeEnJeu, bool copieDejaJugee)
