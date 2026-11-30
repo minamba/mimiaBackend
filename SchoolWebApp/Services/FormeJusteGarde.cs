@@ -22,7 +22,7 @@ namespace SchoolWebApp.Api.Services
     /// </summary>
     public sealed partial class FormeJusteGarde
     {
-        private readonly IReadOnlyList<(string Tape, string Juste, string Indice)> _gardes;
+        private readonly List<(string Tape, string Juste, string Indice)> _gardes;
         private readonly StringBuilder _attente = new();
         private readonly HashSet<string> _indicesDonnes = new(StringComparer.OrdinalIgnoreCase);
         private readonly IReadOnlyList<string> _textesEleve;
@@ -38,7 +38,7 @@ namespace SchoolWebApp.Api.Services
 
         internal FormeJusteGarde(IReadOnlyList<(string Tape, string Juste, string Indice)> gardes, IReadOnlyList<string>? textesEleve = null)
         {
-            _gardes = gardes;
+            _gardes = gardes.ToList();
             _textesEleve = textesEleve ?? [];
         }
 
@@ -67,12 +67,38 @@ namespace SchoolWebApp.Api.Services
             foreach (var (tape, justes, indice) in attente)
                 foreach (var j in justes) Ajouter(gardes, tape, j, indice);
             foreach (var f in LangueEtrangereAuTour.FautesEspagnol(reponse))
-                if (!f.Pourquoi.StartsWith("il manque le ¿") && !liberes.Contains(f.Tape))
+                if (!f.Pourquoi.StartsWith("il manque le ¿") && !f.Pourquoi.StartsWith("pronom") && !liberes.Contains(f.Tape))
                     Ajouter(gardes, f.Tape, f.Juste, LangueEtrangereAuTour.IndiceSansReponse(f));
             // Ce qu'il a écrit (pour reconnaître SA phrase corrigée dans une citation de plusieurs mots).
             var textes = fil.Where(m => m.Role == "user" && !string.IsNullOrWhiteSpace(m.Contenu)).Select(m => m.Contenu!)
                 .Append(reponse ?? string.Empty).Where(t => t.Length > 0).ToList();
-            return gardes.Count > 0 ? new FormeJusteGarde(gardes, textes) : null;
+            // Audit 1105 (B1) : même sans mot gardé au départ, la garde suit le flux : un ✗ posé par le professeur DANS ce
+            // message (« ✗ « es » ») garde la forme juste pour la suite du message (« ¿Tu madre está cansada…? »).
+            return new FormeJusteGarde(gardes, textes);
+        }
+
+        /// <summary>
+        /// Audit 1105 (B1) : ser à la place d'estar, la faute la plus courante que le code ne voit pas seul (« Mi madre es
+        /// cansada »). Seulement dans ce sens : « es » est un mot de tous les jours, il n'est jamais gardé.
+        /// </summary>
+        private static readonly Dictionary<string, string> SerVersEstar = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["es"] = "está", ["eres"] = "estás", ["soy"] = "estoy", ["son"] = "están", ["somos"] = "estamos", ["sois"] = "estáis",
+        };
+
+        /// <summary>
+        /// Les mots ✗ que le professeur vient de poser au tableau de CE message : leur forme juste (connue du code, ou ser →
+        /// estar) est gardée pour la suite du message.
+        /// </summary>
+        private void GarderLesCroixDe(string bloc)
+        {
+            var contenu = LangueEtrangereAuTour.DernierTableau(bloc) ?? bloc;
+            foreach (var (tape, justes, indice) in LangueEtrangereAuTour.CroixDuTableau(contenu))
+            {
+                var formes = justes.Count > 0 ? justes
+                    : SerVersEstar.TryGetValue(tape, out var estar) ? [estar] : (IReadOnlyList<string>)[];
+                foreach (var j in formes) Ajouter(_gardes, tape, j, indice);
+            }
         }
 
         private static void Ajouter(List<(string, string, string)> gardes, string tape, string juste, string indice)
@@ -159,6 +185,7 @@ namespace SchoolWebApp.Api.Services
                 var fin = c < 0 ? morceau.Length : c + nom!.Length + 3;
                 var bloc = morceau[o..fin];
                 sortie.Append(nom == "ARDOISE" ? Substituer(bloc) : bloc);
+                if (nom == "ARDOISE") GarderLesCroixDe(bloc);
                 i = fin;
             }
             return sortie.ToString();
@@ -254,6 +281,16 @@ namespace SchoolWebApp.Api.Services
                 if (saForme.Length > 0 && textesEleve.Any(t => Normal(t).Contains(saForme, StringComparison.Ordinal))) return true;
             }
             if (!string.Equals(tape, juste, StringComparison.OrdinalIgnoreCase) && MotEntier(tape).IsMatch(texte)) return true;
+            // Audit 1105 (B1) : SA phrase reprise corrigée HORS citation (« ¿Tu madre está cansada siempre…? » après « Mi madre
+            // es cansada hoy. ») : le mot d'avant + sa forme tapée + le mot d'après se lisent dans ce qu'il a écrit.
+            foreach (Match m in MotEntier(juste).Matches(texte))
+            {
+                var avant = Regex.Match(texte[..m.Index], @"(\p{L}+)[^\p{L}]*$");
+                var apres = Regex.Match(texte[(m.Index + m.Length)..], @"^[^\p{L}]*(\p{L}+)");
+                if (!avant.Success || !apres.Success) continue;
+                var saForme = " " + Normal($"{avant.Groups[1].Value} {tape} {apres.Groups[1].Value}") + " ";
+                if (textesEleve.Any(t => (" " + Normal(t) + " ").Contains(saForme, StringComparison.Ordinal))) return true;
+            }
             // « como » sans accent seulement (IgnoreCase ne confond pas o et ó) : « ¿Cómo está tu hermano? » passe.
             if (Regex.IsMatch(texte, $@"(?<!\p{{L}})(?:{AvantLaCorrection})\s*{mot}(?!\p{{L}})", o)) return true;
             return Regex.IsMatch(texte, $@"(?<!\p{{L}}){mot}(?!\p{{L}}){ApresLaCorrection}", o);

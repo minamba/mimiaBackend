@@ -56,6 +56,21 @@ namespace SchoolWebApp.Api.Services
         };
 
         /// <summary>
+        /// Audit 1105 (C3, « ayer comi paella » au micro, KO) : le passé des verbes en -er/-ir SANS accent n'est jamais un mot
+        /// (comi, comio, vivi, salio…) : la 1re personne (-í) et la 3e (-ió). Liste fermée de radicaux courants au collège ;
+        /// « vi » / « vio » (sans accent en espagnol) n'y sont pas.
+        /// </summary>
+        private static readonly string[] RadicauxPasseErIr =
+        [
+            "com", "beb", "viv", "sal", "escrib", "abr", "aprend", "corr", "sub", "decid", "recib", "vend", "perd",
+            "conoc", "volv", "part", "ocurr", "sent", "promet", "respond", "romp", "mov", "cog", "barr", "cos", "tem",
+        ];
+
+        private static readonly Dictionary<string, string> PasseErIrSansAccent =
+            RadicauxPasseErIr.SelectMany(r => new[] { (r + "i", r + "í"), (r + "io", r + "ió") })
+                .ToDictionary(p => p.Item1, p => p.Item2, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
         /// « esta / estas » SANS accent là où c'est le verbe estar (signalement #111 : « el examen esta cerca », « mi madre
         /// esta cansada » validés au clavier). Le démonstratif « esta » est suivi d'un NOM ; le verbe, d'un lieu, d'un
         /// adverbe, d'une préposition, d'un participe, d'un gérondif ou d'un adjectif d'état (liste fermée : pas de nom
@@ -75,6 +90,21 @@ namespace SchoolWebApp.Api.Services
         /// <summary>« yo » + verbe en -ar à la 1re personne du passé sans accent (hable, cante, trabaje…).</summary>
         [GeneratedRegex(@"(?<!\p{L})yo\s+(?<v>(?:habl|cant|trabaj|estudi|jug|mir|escuch|tom|compr|viaj|visit|llam|lleg|pas|cocin|bail|nad|camin|ayud|termin|gan|bes|dibuj|cen|desayun|lav|limpi|prepar|habit|mand|necesit|olvid|pens|regres|sac|us|vot|entr|esper|ech)e)(?!\p{L})", RegexOptions.IgnoreCase)]
         private static partial Regex YoPasseSansAccent();
+
+        /// <summary>
+        /// Audit 1105 (C3) : après un marqueur du passé, le même verbe en -ar SANS « yo » devant (« ayer hable con… ») et la
+        /// 3e personne après él (accentué : « el » est l'article de « el trabajo ») / ella / usted (« ayer ella hablo » → habló). Jamais après « yo » (« yo hablo » est juste).
+        /// </summary>
+        [GeneratedRegex(@"(?<!(?<!\p{L})yo\s+)(?<!\p{L})(?<v>(?:habl|cant|trabaj|estudi|jug|mir|escuch|tom|compr|viaj|visit|llam|lleg|pas|cocin|bail|nad|camin|ayud|termin|gan|bes|dibuj|cen|desayun|lav|limpi|prepar|habit|mand|necesit|olvid|pens|regres|sac|us|vot|entr|esper|ech)e)(?!\p{L})|(?<!\p{L})(?:él|ella|usted)\s+(?<v>(?:habl|cant|trabaj|estudi|jug|mir|escuch|tom|compr|viaj|visit|llam|lleg|cocin|bail|nad|camin|ayud|termin|gan|dibuj|cen|desayun|lav|limpi|prepar|mand|necesit|olvid|pens|regres|sac|vot|entr|esper|ech)o)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex PasseArSansAccent();
+
+        /// <summary>
+        /// Audit 1105 (B3) : « yo se levanto », « yo te llamo » (verbe à la 1re personne en -o) ; « tú se/me levantas » (-as/-es).
+        /// « yo sé nadar » (sé tapé sans accent) est suivi d'un infinitif, jamais d'un -o ; les mots en -o qui ne sont pas des
+        /// verbes (como, cuando, todo…) sont exclus.
+        /// </summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:(?<yo>yo)\s+(?<p>se|te)\s+(?!(?:como|cuando|donde|todo|algo|mucho|poco|eso|esto|nada|muy|lo|no)(?!\p{L}))\p{L}{2,}o|t[uú]\s+(?<p>se|me)\s+(?!(?:mas|es|tres|antes|después|despues)(?!\p{L}))\p{L}{2,}[ae]s)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex PronomReflechi();
 
         /// <summary>Noms dont le genre piège un francophone : nom → article défini juste.</summary>
         private static readonly Dictionary<string, string> GenrePiege = new(StringComparer.OrdinalIgnoreCase)
@@ -146,6 +176,31 @@ namespace SchoolWebApp.Api.Services
                     if (!vus.Add(v)) continue;
                     fautes.Add((v, v[..^1] + "é", "passé (pretérito indefinido) : accent écrit sur le é final"));
                 }
+                foreach (Match m in PasseArSansAccent().Matches(dit))
+                {
+                    var v = m.Groups["v"].Value;
+                    if (!vus.Add(v)) continue;
+                    fautes.Add((v, v[..^1] + (v.EndsWith('e') || v.EndsWith('E') ? "é" : "ó"),
+                        "passé (pretérito indefinido) : accent écrit sur la dernière voyelle"));
+                }
+            }
+
+            // Audit 1105 (C3) : comi, comio, salio… ne sont jamais des mots, avec ou sans marqueur du passé.
+            foreach (Match m in Regex.Matches(dit, @"\p{L}+"))
+            {
+                if (!PasseErIrSansAccent.TryGetValue(m.Value, out var juste) || !vus.Add(m.Value)) continue;
+                fautes.Add((m.Value, (char.IsUpper(m.Value[0]) ? char.ToUpper(juste[0]) + juste[1..] : juste),
+                    "passé (pretérito indefinido) : accent écrit sur la dernière voyelle"));
+            }
+
+            // Audit 1105 (B3, « Yo se levanto a las siete. ») : le pronom d'un verbe pronominal qui ne va pas avec « yo » / « tú ».
+            foreach (Match m in PronomReflechi().Matches(dit))
+            {
+                var p = m.Groups["p"].Value;
+                if (!vus.Add(p)) continue;
+                var juste = m.Groups["yo"].Success ? "me" : "te";
+                fautes.Add((p, char.IsUpper(p[0]) ? char.ToUpper(juste[0]) + juste[1..] : juste,
+                    $"pronom : le pronom réfléchi ne va pas avec « {(m.Groups["yo"].Success ? "yo" : "tú")} »"));
             }
 
             foreach (Match m in ArticleNom().Matches(dit))
@@ -198,7 +253,10 @@ namespace SchoolWebApp.Api.Services
             var majuscule = p.Contains("majuscule") ? " (et la majuscule)" : string.Empty;
             if (p.StartsWith("graphie")) return "ce son ne s'écrit pas avec un « y » ici" + majuscule;
             if (p.StartsWith("il manque le ñ")) return "il manque un signe sur une lettre" + majuscule;
-            if (p.StartsWith("passé")) return "au passé avec « yo », il manque quelque chose sur ce verbe";
+            if (p.StartsWith("passé")) return p.Contains("é final") ? "au passé avec « yo », il manque quelque chose sur ce verbe"
+                : "au passé, il manque quelque chose sur ce verbe";
+            // Audit 1105 (B3) : « Pense à : yo me, tú te, él se… » donnait la réponse. L'indice ne nomme que la personne.
+            if (p.StartsWith("pronom")) return "ce pronom ne va pas avec cette personne";
             if (p.StartsWith("genre")) return "revois l'article : ce nom n'a pas ce genre en espagnol";
             if (p.StartsWith("accord")) return "revois l'accord : de qui parles-tu, masculin ou féminin ?";
             if (p.StartsWith("il manque le ¿")) return "il manque un signe au début de la question";
@@ -386,7 +444,8 @@ namespace SchoolWebApp.Api.Services
                 if (tape.Length == 0 || croix.Any(c => c.Item1 == tape)) continue;
                 var justes = FautesEspagnol(tape)
                     .Concat(phrases.SelectMany(l => FautesEspagnol(l)).Where(f => string.Equals(f.Tape, tape, StringComparison.OrdinalIgnoreCase)))
-                    .Where(f => !f.Pourquoi.StartsWith("il manque le ¿"))
+                    // Audit 1105 : le pronom (« se » → « me ») n'est pas suivi d'un tour à l'autre : « me » est un mot de tous les jours.
+                    .Where(f => !f.Pourquoi.StartsWith("il manque le ¿") && !f.Pourquoi.StartsWith("pronom"))
                     .Select(f => f.Juste).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 if (justes.Count == 0 && tape.ToLowerInvariant() is "esta" or "estas")
                     justes.Add((char.IsUpper(tape[0]) ? "Est" : "est") + (tape.Length == 4 ? "á" : "ás"));
@@ -457,6 +516,28 @@ namespace SchoolWebApp.Api.Services
                     n++;
             }
             return n;
+        }
+
+        /// <summary>
+        /// Audit 1105 (A7) : une réponse DITE AU MICRO, avec les accents perdus par la transcription remis sur les mots ✗ qui
+        /// ne diffèrent de leur forme juste QUE par les accents ou le ñ (« esta » → « está »). Renvoie aussi les mots ✗ ainsi
+        /// redits (tels qu'il les avait écrits). « yamo » (graphie) ou « la coche » (genre) ne sont jamais remis.
+        /// </summary>
+        internal static (string Message, List<string> Redits) AuSon(string message,
+            IEnumerable<(string Tape, IReadOnlyList<string> Justes, string Indice)> croix)
+        {
+            var redits = new List<string>();
+            foreach (var (tape, justes, _) in croix)
+            {
+                var juste = justes.Select(j => j.Trim('¿', '?', ' ')).FirstOrDefault(j => !j.Contains(' ')
+                    && SansAccents(j) == SansAccents(tape) && !string.Equals(j, tape, StringComparison.OrdinalIgnoreCase));
+                if (juste is null) continue;
+                var mot = new Regex($@"(?<!\p{{L}}){Regex.Escape(tape)}(?!\p{{L}})", RegexOptions.IgnoreCase);
+                if (!mot.IsMatch(Dit(message))) continue;
+                message = mot.Replace(message, m => char.IsUpper(m.Value[0]) ? char.ToUpper(juste[0]) + juste[1..] : juste);
+                if (!redits.Contains(tape, StringComparer.OrdinalIgnoreCase)) redits.Add(tape);
+            }
+            return (message, redits);
         }
 
         private static bool EncoreACorriger(string tape, IReadOnlyList<string> justes, IEnumerable<string?> reponses)
@@ -542,7 +623,10 @@ namespace SchoolWebApp.Api.Services
         public const string RegleApresBonneReponse =
             "[SI TU VALIDES SA RÉPONSE : ton [ARDOISE] de ce message montre la forme juste ET, juste dessous, la règle en "
             + "une ligne (« Mi madre está cansada hoy. » puis « estar : un état passager ») ; jamais la phrase seule. Si "
-            + "elle est fausse : sa phrase telle qu'il l'a écrite + une ligne ✗ par faute que tu cites.]";
+            + "elle est fausse : sa phrase telle qu'il l'a écrite + une ligne ✗ par faute que tu cites ; ensuite, ni ta "
+            // Audit 1105 (B1) : ✗ « es » au tableau, puis « [ES]¿Tu madre está cansada siempre, o solo hoy?[/ES] ».
+            + "question, ni ton indice, ni la voix ne contiennent la forme juste d'un mot que tu viens de marquer ✗ (pas "
+            + "« ¿Tu madre está…? » après ✗ « es ») : il doit la trouver.]";
 
         /// <summary>#104 KO lot 10 : tous les mots ✗ du tableau sont réécrits justes, aucune faute vue par le code.</summary>
         public const string ToutCorrige =
@@ -682,6 +766,11 @@ namespace SchoolWebApp.Api.Services
             var nom = NomDeLaLangue.GetValueOrDefault(langue, "la langue");
             var sb = new StringBuilder();
 
+            // Audit 1105 (A7) : au micro, les mots ✗ du tableau redits avec le bon son (accents perdus par la transcription).
+            var (messageAuSon, redits) = ditAuMicro && !accueil && !string.IsNullOrWhiteSpace(message)
+                ? AuSon(message, CroixDuTableau(DernierTableau(tableauProf)).Concat(fil is null ? [] : MotsEnAttente(fil, null)))
+                : (message, new List<string>());
+
             // 1. Orthographe d'une réponse TAPÉE (pas au micro : elle se juge au son).
             if (langue == "es" && !ditAuMicro)
             {
@@ -705,16 +794,21 @@ namespace SchoolWebApp.Api.Services
                     {
                         sb.Append(". Ne valide PAS ce qu'il a écrit tant qu'elles y sont, même si le sens est bon. Dis ce qui "
                             + "est juste, puis NOMME chaque mot fautif sans jamais écrire sa forme juste : ni dans ton texte, "
-                            + "ni à l'ardoise, ni dans la voix, ni glissée dans ta question, même si ce mot a déjà été "
+                            + "ni à l'ardoise, ni dans la voix, ni glissée dans ta question, ni dans un indice (jamais la liste "
+                            + "des pronoms ou des terminaisons de toutes les personnes : elle contient la réponse), même si ce mot a déjà été "
                             + "corrigé plus tôt (dis seulement que c'est le même mot que tout à l'heure, sans le réécrire juste : jamais "
                             + "« c'est le même mot que « … » » avec un mot accentué ou corrigé). Ton bloc "
-                            + "[ARDOISE] de ce message contient EXACTEMENT ces lignes (aucune phrase corrigée, aucune "
-                            + "phrase qu'il n'a pas encore écrite) :\n---\n");
+                            + "[ARDOISE] de ce message contient EXACTEMENT ces lignes du code (aucune phrase corrigée, aucune "
+                            + "phrase qu'il n'a pas encore écrite), plus les lignes ✗ des autres fautes que tu vois :\n---\n");
                         sb.Append(TableauDesFautes(message, fautes));
                         // #104 KO lot 8 : « EXACTEMENT ces lignes, et rien d'autre » interdisait la ligne ✗ d'une faute
-                        // que le code ne voit pas (« cansado » : accord) alors que le professeur la citait.
-                        sb.Append("\n---\nSi tu lui signales une AUTRE faute (accord, verbe, pronom…), ajoute sa ligne "
-                            + "« ✗ « mot » : indice » sous celles-ci, sans la forme juste : chaque faute citée a sa ligne ✗. "
+                        // que le code ne voit pas (« cansado » : accord) alors que le professeur la citait. Audit 1105 (C2,
+                        // « comimos en el restorante » jamais signalé, « juste un mot à revoir ») : le code ne voit qu'une
+                        // partie des fautes ; le professeur relit TOUTE la phrase.
+                        sb.Append("\n---\nLe code ne voit que les accents, le ñ, le ¿ et quelques fautes connues : RELIS le "
+                            + "reste de sa phrase mot par mot (orthographe de chaque mot, verbe, accord, pronom). Pour chaque "
+                            + "AUTRE faute, ajoute sa ligne « ✗ « mot » : indice » sous celles-ci, sans la forme juste : chaque "
+                            + "faute a sa ligne ✗, et ne dis jamais « juste un mot à revoir » sans avoir tout relu. "
                             + "Ne lui demande jamais de recopier une correction : il cherche, tu valides ENSUITE, "
                             + "et c'est seulement là que la forme juste remplace la sienne au tableau. C'est un message "
                             + "écrit : ne parle pas de sa prononciation.]");
@@ -726,7 +820,9 @@ namespace SchoolWebApp.Api.Services
             // relevait « esta » (= está) comme une faute d'écriture. Le code lui dit quels mots sont la transcription.
             else if (langue == "es")
             {
-                var perdus = FautesEspagnol(message).Where(f => !f.Pourquoi.StartsWith("genre") && !f.Pourquoi.StartsWith("accord")).ToList();
+                var perdus = FautesEspagnol(message).Where(f => !f.Pourquoi.StartsWith("genre") && !f.Pourquoi.StartsWith("accord") && !f.Pourquoi.StartsWith("pronom"))
+                    // Audit 1105 (A7) : un mot ✗ du tableau redit au micro est traité par la correction en cours (fait 5).
+                    .Where(f => !redits.Contains(f.Tape, StringComparer.OrdinalIgnoreCase)).ToList();
                 if (perdus.Count > 0)
                 {
                     sb.Append("[DIT AU MICRO, PAS TAPÉ — la transcription a écrit ");
@@ -735,7 +831,9 @@ namespace SchoolWebApp.Api.Services
                     sb.Append(string.Join(", ", perdus.Select(f => $"« {f.Tape} »")));
                     sb.Append(" sans ses accents, son ñ ou son ¿ : ce n'est PAS une faute de l'élève. N'en parle pas, ne "
                         + "réécris pas ces mots avec leurs accents, ne lui demande pas de les réécrire (ni maintenant ni "
-                        + "plus tard) : juge le SON.]");
+                        // Audit 1105 (A7) : « fais-le TAPER » (fait du micro) l'emportait : « tape-moi la phrase avec l'accent ».
+                        + "plus tard) : juge le SON. Même si tu lui avais demandé de réécrire sa phrase, ne lui demande pas "
+                        + "de la taper pour ces mots : le son suffit.]");
                 }
             }
 
@@ -748,7 +846,9 @@ namespace SchoolWebApp.Api.Services
                 if (sb.Length > 0) sb.Append("\n\n");
                 var part = demande || rang >= 11
                     ? $"PRESQUE TOUT TON MESSAGE EN {nom.ToUpperInvariant()}"
-                    : rang >= 9
+                    // Audit 1105 (🟡 A3, 5e) : « tes félicitations… en espagnol » + « réponds-lui en espagnol » donnait un
+                    // message surtout en français à un élève qui venait d'écrire en espagnol.
+                    : rang >= 9 || ecritDansLaLangue
                         ? $"AU MOINS LA MOITIÉ DE TON MESSAGE EN {nom.ToUpperInvariant()}"
                         : $"tes félicitations, consignes courtes et relances en {nom}";
                 sb.Append($"[LANGUE DE CE MESSAGE — {part} : félicitations, consignes, questions et relances dans la "
@@ -795,6 +895,11 @@ namespace SchoolWebApp.Api.Services
                 && DernierTableau(tableauProf) is { } tableau && tableau.Contains('✗');
             if (correctionEnCours)
             {
+                // Audit 1105 (A7, KO) : au MICRO, « Mi madre esta cansada » redit après ✗ « esta » : la transcription n'écrit
+                // pas les accents, donc le son est juste, mais le fait disait « Encore à corriger : esta… redemande-les » et le
+                // professeur demandait de TAPER la phrase avec l'accent. Le code remet les accents perdus (mot ✗ qui ne
+                // diffère de sa forme juste QUE par les accents / le ñ) avant de juger ce qui reste.
+                message = messageAuSon;
                 if (sb.Length > 0) sb.Append("\n\n");
                 sb.Append("[CORRECTION EN COURS AU TABLEAU (lignes ✗) : remplace seulement ce qu'il vient de corriger "
                     + "lui-même (forme juste + règle en une ligne). Chaque mot ✗ qu'il n'a pas encore réécrit juste reste au "
@@ -819,6 +924,11 @@ namespace SchoolWebApp.Api.Services
                         sb.Append($" Des tableaux d'avant, encore à corriger : {string.Join(", ", autres.Select(t => $"« {t} »"))}.");
                     sb.Append(DejaCorriges(liste, reste.Concat(autres).ToList()));
                 }
+                if (redits.Count > 0)
+                    sb.Append($" Au micro, il a redit {string.Join(", ", redits.Select(t => $"« {t} »"))} avec le bon SON (la "
+                        + "transcription n'écrit pas les accents) : c'est CORRIGÉ. Valide-le sans parler d'accent et sans lui "
+                        + "demander de le taper (même si tu lui avais demandé de réécrire sa phrase) ; au tableau, la forme "
+                        + "juste remplace la sienne.");
                 sb.Append(']');
 
                 // #104 KO lot 10 : il a corrigé le DERNIER mot ✗ (« Mi madre está cansada hoy. ») et le professeur a dit
@@ -826,7 +936,8 @@ namespace SchoolWebApp.Api.Services
                 // « remplace seulement ce qu'il vient de corriger » ne suffisait pas : le code le dit, au tour même.
                 if (reste.Count == 0 && (langue != "es" || ditAuMicro || FautesEspagnol(message).Count == 0)
                     && EssaiSurLeTableau(message!, DernierTableau(tableauProf)!) is not false)
-                    sb.Append("\n\n").Append(ToutCorrige);
+                    sb.Append("\n\n").Append(ToutCorrige)
+                        .Append(redits.Count > 0 ? " [Dit au micro : écris sa phrase AVEC ses accents, sans parler d'accent.]" : "");
                 // #100 KO lot 10 : on attend la phrase du tableau et il écrit UNE AUTRE phrase dans la langue (« Me llamo
                 // Adam. Hablo un poco español. » + une question sur le ñ) : « redemande-les » l'emportait, sa phrase n'était
                 // jamais jugée. Le code la cite et fixe l'ordre : verdict, réponse à sa question, retour au tableau.
