@@ -87,7 +87,7 @@ namespace SchoolWebApp.Tests
         public void Au_micro_l_accord_n_est_pas_une_erreur_de_transcription()
         {
             var fait = LangueEtrangereAuTour.Fait(Agent, "3E", "Mi madre esta cansado hoy.", ProfApresEsCansada, null, ditAuMicro: true)!;
-            Assert.Contains("« esta » pour « está »", fait);
+            Assert.Contains("« esta » sans ses accents", fait); // #95 KO lot 9 : sans sa forme accentuée
             Assert.DoesNotContain("cansado", fait);
         }
 
