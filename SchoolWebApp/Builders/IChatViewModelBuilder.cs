@@ -110,6 +110,12 @@ namespace SchoolWebApp.Api.Builders
         /// <summary>La langue du son à vérifier dans ce cours ; null s'il n'est pas concerné.</summary>
         Task<string?> LangueDuSonAsync(int conversationId);
 
+        /// <summary>
+        /// La langue étrangère dont la prononciation se juge au son (30/11/2026, voir PrononciationEnLangue) : « es », « en »,
+        /// « de », « it » ; null pour les autres cours, et pour ceux qui ont déjà leurs sons (français et anglais du primaire).
+        /// </summary>
+        Task<string?> LangueDePrononciationAsync(int conversationId);
+
         /// <summary>Le cours est-il en plein exercice de sons ou de syllabes ? Voir RegleVerificationSon.EnExerciceDeSons.</summary>
         Task<bool> EnExerciceDeSonsAsync(int conversationId);
 

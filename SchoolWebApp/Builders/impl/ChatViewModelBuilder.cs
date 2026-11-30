@@ -218,6 +218,15 @@ namespace SchoolWebApp.Api.Builders.impl
                 contexte.Eleve.NiveauCycle, contexte.Conversation.MatiereCode);
         }
 
+        public async Task<string?> LangueDePrononciationAsync(int conversationId)
+        {
+            var contexte = await _resolver.ResoudreConversationAsync(conversationId);
+            if (contexte is null) return null;
+            if (Services.Voix.RegleVerificationSon.LangueDe(contexte.Eleve.NiveauCycle, contexte.Conversation.MatiereCode) is not null) return null;
+
+            return Services.Voix.PrononciationEnLangue.LangueDuCours(PromptsPedagogiques.LangueDe(contexte.Conversation.AgentSlug));
+        }
+
         public async Task<bool> EnExerciceDeSonsAsync(int conversationId)
         {
             var messages = await FilDeLExerciceAsync(conversationId);
@@ -4745,6 +4754,14 @@ namespace SchoolWebApp.Api.Builders.impl
                             $"{conversationId}|{historique.Count}");
                     }
                 }
+            }
+
+            // LA PRONONCIATION EN LANGUE ÉTRANGÈRE, JUGÉE AU SON (30/11/2026) : le relais a gardé le fait pour ce tour (voir
+            // PrononciationEnLangue). Hors primaire FR/EN, personne d'autre ne le prend : sans ceci, le professeur ne saurait
+            // pas ce que l'écran de l'élève affiche.
+            else if (_verificationSon.PrendreFait(contexte.Conversation.Id) is { } faitPrononciation)
+            {
+                declencheur += "\n\n" + faitPrononciation;
             }
 
             // LA LECTURE À VOIX HAUTE, À CHAQUE TOUR DE L'EXERCICE — Camara, le 06/11/2026 : « il faut un exercice

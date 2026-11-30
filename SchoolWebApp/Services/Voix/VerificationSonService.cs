@@ -594,6 +594,9 @@ namespace SchoolWebApp.Api.Services.Voix
         /// au hasard, est confondu : voyelles longues et brèves (ship/sheep), æ/ʌ/ə/a, britannique
         /// et américain, « r ». Restent distincts : les consonnes, « th », « h », les diphtongues.
         /// </summary>
+        /// <summary>La même normalisation, pour la prononciation en langue hors primaire (<see cref="PrononciationEnLangue"/>).</summary>
+        public static string NormaliserIpaAnglaise(string ipa) => NormaliserIpaAnglais(ipa);
+
         private static string NormaliserIpaAnglais(string ipa)
         {
             var texte = ipa.Normalize(NormalizationForm.FormC).ToLowerInvariant();
@@ -1881,6 +1884,12 @@ namespace SchoolWebApp.Api.Services.Voix
         /// </summary>
         Task<VerdictSon?> VerifierLectureAsync(int conversationId, LectureDImage.Element aLire, string? texte, CancellationToken ct, string langue = LanguesDesSons.Francais, bool auClavier = false);
 
+        /// <summary>
+        /// LA PRONONCIATION EN LANGUE ÉTRANGÈRE (30/11/2026) : la courte phrase demandée par le professeur, jugée au son
+        /// (voir <see cref="PrononciationEnLangue"/>), et le fait gardé pour son prochain tour. Null : panne, le micro reprend.
+        /// </summary>
+        Task<VerdictSon?> VerifierPrononciationAsync(int conversationId, string cible, string langue, byte[] pcm, CancellationToken ct);
+
         /// <summary>Le fait à joindre à ce tour, une seule fois ; null s'il n'y en a pas.</summary>
         string? PrendreFait(int conversationId);
 
@@ -2019,6 +2028,82 @@ namespace SchoolWebApp.Api.Services.Voix
                 _logger.LogWarning("Verification de son impossible : {Cause}.", ex.GetType().Name);
                 return null;
             }
+        }
+
+        public async Task<VerdictSon?> VerifierPrononciationAsync(int conversationId, string cible, string langue, byte[] pcm, CancellationToken ct)
+        {
+            _cache.Remove(CleFait(conversationId));
+            if (string.IsNullOrWhiteSpace(_options.ApiKey)) return null;
+
+            using var delai = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            delai.CancelAfter(Delai);
+            var debut = System.Diagnostics.Stopwatch.StartNew();
+
+            try
+            {
+                // Les références partent en même temps que l'audio (et restent un jour en cache) : l'enfant attend.
+                var references = ReferencesPrononciationAsync(cible, langue, delai.Token);
+
+                var reponse = await AppelerAsync(
+                    _options.ModeleVerificationSon,
+                    PrononciationEnLangue.ConsigneEcoute(langue),
+                    new object[]
+                    {
+                        new
+                        {
+                            type = "input_audio",
+                            input_audio = new { data = Convert.ToBase64String(RegleVerificationSon.EnWav(pcm)), format = "wav" },
+                        },
+                    },
+                    delai.Token);
+
+                if (reponse is null) return null;
+
+                var attendues = await references;
+                if (attendues.Count == 0) return null;
+
+                var verdict = PrononciationEnLangue.Juger(reponse, cible, attendues, langue);
+
+                // AUCUN CONTENU DANS LE JOURNAL : ni la phrase attendue, ni ce que l'enfant a dit.
+                _logger.LogInformation(
+                    "Prononciation en langue (conversation {ConversationId}, {Langue}) : juste={Juste}, {Ms} ms.",
+                    conversationId, langue, verdict.Juste, debut.ElapsedMilliseconds);
+
+                GarderPriseDeTest(conversationId, verdict, pcm, debut.ElapsedMilliseconds);
+
+                _cache.Set(CleFait(conversationId), PrononciationEnLangue.FaitPourLeProfesseur(verdict, langue), DureeDuFait);
+                return verdict;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogWarning("Prononciation en langue : pas de reponse sous {Delai} s.", Delai.TotalSeconds);
+                return null;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException
+                or InvalidOperationException or IndexOutOfRangeException)
+            {
+                _logger.LogWarning("Prononciation en langue impossible : {Cause}.", ex.GetType().Name);
+                return null;
+            }
+        }
+
+        /// <summary>Les prononciations de référence d'une courte phrase : deux modèles texte, l'union, un jour en cache.</summary>
+        private async Task<IReadOnlySet<string>> ReferencesPrononciationAsync(string cible, string langue, CancellationToken ct)
+        {
+            var cle = $"prononciation-langue:ipa:{langue}:{cible.ToLowerInvariant()}";
+            if (_cache.TryGetValue(cle, out IReadOnlySet<string>? connues) && connues is { Count: > 0 }) return connues;
+
+            var consigne = PrononciationEnLangue.ConsigneReference(langue);
+            var contenu = new object[] { new { type = "text", text = cible } };
+            var reponses = await Task.WhenAll(
+                AppelerAsync(_options.ModeleLectureDemande, consigne, contenu, ct),
+                AppelerAsync(_options.ModeleIpaReference, consigne, contenu, ct));
+
+            var union = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var reponse in reponses) union.UnionWith(PrononciationEnLangue.LireReferences(reponse, langue));
+
+            if (union.Count > 0) _cache.Set(cle, (IReadOnlySet<string>)union, DureeDeLIpa);
+            return union;
         }
 
         public async Task<VerdictSon?> JugerAsync(string cible, byte[] pcm, CancellationToken ct, string langue = LanguesDesSons.Francais)

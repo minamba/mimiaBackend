@@ -139,6 +139,9 @@ namespace SchoolWebApp.Api.Controllers
             try
             {
                 if (await _chatBuilder.LangueDuSonAsync(conversationId) is { } langueDuSon) sonDuTour = new SonDuTour(langueDuSon);
+
+                // LA PRONONCIATION EN LANGUE ÉTRANGÈRE (30/11/2026) : le même son gardé, jugé par PrononciationEnLangue.
+                else if (await _chatBuilder.LangueDePrononciationAsync(conversationId) is { } langueEtrangere) sonDuTour = new SonDuTour(langueEtrangere, enLangueEtrangere: true);
             }
             catch (Exception ex)
             {
@@ -240,6 +243,7 @@ namespace SchoolWebApp.Api.Controllers
             int conversationId, SonDuTour sonDuTour, FragmentTranscription fragment, CancellationToken ct)
         {
             if (fragment.Erreur is not null || fragment.Attente) return fragment;
+            if (sonDuTour.EnLangueEtrangere) return await AvecLaPrononciationAsync(conversationId, sonDuTour, fragment, ct);
 
             // RIEN NE S'ÉCRIT PENDANT QU'IL DIT UN SON — Camara, le 04/11/2026 : « pendant
             // un exercice de syllabes, rien n'est écrit quand l'enfant parle ». Le provisoire
@@ -343,6 +347,64 @@ namespace SchoolWebApp.Api.Controllers
                 _logger.LogWarning(ex, "Verification de son impossible (conversation {ConversationId}).", conversationId);
                 return fragment;
             }
+        }
+
+        /// <summary>
+        /// LA PRONONCIATION EN LANGUE ÉTRANGÈRE, JUGÉE AU SON — Min's, le 30/11/2026 : « ne pas le retranscrire à l'écrit, mais
+        /// afficher Bonne prononciation ou Mauvaise prononciation avec le bruit du jeu ». Quand le professeur vient de demander
+        /// de DIRE un mot ou une courte phrase (<see cref="PrononciationEnLangue.CibleADire"/>, sans aucun appel), rien ne
+        /// s'écrit pendant que l'élève parle, et le texte final devient « J'ai prononcé « … ». » ou « J'ai essayé de prononcer
+        /// « … ». » avec le verdict : la transcription brute n'est ni montrée ni jugée. Hors de ces moments, ou à la moindre
+        /// panne, le fragment passe tel quel (micro habituel, jugé par le professeur : tâche 0310b).
+        /// </summary>
+        private async Task<FragmentTranscription?> AvecLaPrononciationAsync(
+            int conversationId, SonDuTour sonDuTour, FragmentTranscription fragment, CancellationToken ct)
+        {
+            if (!fragment.Final)
+            {
+                try
+                {
+                    var retenu = await sonDuTour.EstUnTourDeSonAsync(async () => await CibleAPrononcerAsync(conversationId, sonDuTour.Langue, ct) is not null);
+                    return retenu ? null : fragment;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Lecture de la demande de prononciation impossible (conversation {ConversationId}).", conversationId);
+                    return fragment;
+                }
+            }
+
+            var pcm = sonDuTour.Prendre();
+
+            // « Un autre exercice » n'est pas une prononciation ratée (14/11/2026, voir ChangementDExercice).
+            if (Services.ChangementDExercice.Demande(fragment.Texte)) return fragment;
+            if (pcm is null || !PrononciationEnLangue.TourCourt(pcm.Length, fragment.Texte)) return fragment;
+
+            try
+            {
+                var cible = await CibleAPrononcerAsync(conversationId, sonDuTour.Langue, ct);
+                if (cible is null) return fragment;
+
+                var verdict = await HttpContext.RequestServices.GetRequiredService<IVerificationSonService>()
+                    .VerifierPrononciationAsync(conversationId, cible, sonDuTour.Langue, pcm, ct);
+                if (verdict is null) return fragment;
+
+                return fragment with { Texte = PrononciationEnLangue.TexteDeLEleve(verdict), Son = true, Juste = verdict.Juste };
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Prononciation en langue non jugee (conversation {ConversationId}).", conversationId);
+                return fragment;
+            }
+        }
+
+        /// <summary>La phrase à dire, si le réglage est allumé et que le professeur vient de la demander ; null sinon.</summary>
+        private async Task<string?> CibleAPrononcerAsync(int conversationId, string langue, CancellationToken ct)
+        {
+            var reglages = HttpContext.RequestServices.GetRequiredService<SchoolWebApp.Domain.Repositories.IReglageRepository>();
+            if (!await reglages.EstActifAsync(PrononciationEnLangue.Reglage, PrononciationEnLangue.ActifParDefaut, ct)) return null;
+
+            return PrononciationEnLangue.CibleADire(await _chatBuilder.DerniereParoleDuProfesseurAsync(conversationId), langue);
         }
 
         /// <summary>
@@ -637,9 +699,12 @@ namespace SchoolWebApp.Api.Controllers
         /// au-delà, le tour n'est pas une syllabe, et son son est oublié. La lecture et
         /// la réponse du fournisseur vivent sur deux fils, d'où le verrou.
         /// </summary>
-        private sealed class SonDuTour(string langue)
+        private sealed class SonDuTour(string langue, bool enLangueEtrangere = false)
         {
             public string Langue { get; } = langue;
+
+            /// <summary>Un cours de langue étrangère : le son se juge par <see cref="PrononciationEnLangue"/> (30/11/2026).</summary>
+            public bool EnLangueEtrangere { get; } = enLangueEtrangere;
 
             private readonly object _verrou = new();
             private MemoryStream _son = new();
