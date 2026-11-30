@@ -191,6 +191,42 @@ namespace SchoolWebApp.Api.Services
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex ParleDeSaPhrase();
 
+        /// <summary>
+        /// D12 v3 : annonce d'un passage à écouter ou d'un texte modèle (« Escucha », « Voy a leerte », « Te leo », « je te
+        /// lis », « écoute bien », « réécoute », « comprensión oral », « texte modèle », [A_ECOUTER], [COMPREHENSION_ORALE]).
+        /// « je t'écoute » n'en est pas une.
+        /// </summary>
+        [GeneratedRegex(@"(?<!\p{L})(?<!t['’])(?:escuch(?:a|ad|ar)|voy\s+a\s+leer(?:te|os)?|(?:te|os)\s+(?:leo|vuelvo\s+a\s+leer)|vuelvo\s+a\s+leer|"
+            + @"comprensi[óo]n\s+(?:oral|auditiva)|r?[ée]?[ée]coute(?:z)?|je\s+(?:te\s+)?(?:re)?lis|texte\s+mod[èe]le|texto\s+modelo|"
+            + @"lis\s+ce\s+(?:petit\s+)?texte|lee\s+(?:este|el)\s+texto)(?!\p{L})|\[A_ECOUTER\]|\[COMPREHENSION_ORALE\]",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex AnnonceEcoute();
+
+        /// <summary>D12 v3 : balise de voix / d'écoute qui ouvre ou ferme le passage (« [ES] », « [/ES] », « [VOIX] »…).</summary>
+        [GeneratedRegex(@"\[(?<f>/)?(?:ES|VOIX|A_ECOUTER|COMPREHENSION_ORALE)\b[^\]]*\]", RegexOptions.IgnoreCase)]
+        private static partial Regex BaliseEcoute();
+
+        // D12 v3 : 0 = pas d'écoute, 1 = écoute annoncée (passage en texte), 2 = passage dans une balise ouverte.
+        private int _ecoute;
+
+        /// <summary>
+        /// D12 v3 : cette phrase fait-elle partie d'un passage à écouter annoncé ? Le passage court de l'annonce jusqu'à la
+        /// balise fermante ([/ES]…), ou, sans balise, jusqu'à la fin du paragraphe / la 1re question. Une phrase qui parle de
+        /// SA phrase (« la última vez… por corregir ») n'est jamais exemptée et clôt l'écoute.
+        /// </summary>
+        private bool PassageAEcouter(string phrase)
+        {
+            var annonce = AnnonceEcoute().IsMatch(phrase);
+            if (annonce && _ecoute == 0) _ecoute = 1;
+            if (_ecoute == 0) return false;
+            if (ParleDeSaPhrase().IsMatch(phrase)) { if (_ecoute == 1) _ecoute = 0; return false; }
+            var balises = BaliseEcoute().Matches(phrase);
+            if (balises.Count > 0) _ecoute = balises[^1].Groups["f"].Success ? 0 : 2;
+            else if (_ecoute == 1 && !annonce && phrase.Any(char.IsLetter)
+                && (phrase.Contains('?') || phrase.Contains('¿') || phrase.TrimEnd(' ', '\t').EndsWith("\n\n"))) _ecoute = 0;
+            return true;
+        }
+
         /// <summary>Une [DICTEE] reste-t-elle ouverte à la fin de cette phrase ?</summary>
         private static bool DicteeOuverteApres(string phrase, bool ouverte)
         {
@@ -346,12 +382,16 @@ namespace SchoolWebApp.Api.Services
             var dictee = _dansDictee || phrase.Contains("[DICTEE]", StringComparison.OrdinalIgnoreCase);
             _dansDictee = DicteeOuverteApres(phrase, _dansDictee);
             if (_accueil && dictee) return phrase;
-            var saPhrase = _accueil && ParleDeSaPhrase().IsMatch(phrase);
+            // D12 v3 (🟠 d'Ismail) : règle INVERSÉE. À l'accueil, la règle v1 vaut partout (« Era sobre tu padre, que comió »,
+            // « Volvemos a la frase… », « Una pista… », « Ayer comió bien tu padre » sont gardés, même dans un [ES]) ; seul un
+            // PASSAGE À ÉCOUTER annoncé (« écoute bien : [ES]Hola, me llamo Marta…[/ES] ») ou un texte modèle est exempté,
+            // sauf la phrase qui parle de SA phrase.
+            var ecoute = _accueil && PassageAEcouter(phrase);
             foreach (var g in _gardes.Where(g => Present(phrase, g.Juste)))
             {
                 if (_toujours.Contains(g.Juste) || EnCorrection(phrase, g.Tape, g.Juste, _textesEleve)) trouves.Add(g);
                 // Audit espagnol 2 (D12) : à l'accueil, la forme juste d'un mot en attente sort même reformulée.
-                else if (saPhrase && !MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
+                else if (_accueil && !ecoute && !MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
             }
             // Audit espagnol 2 (D10) : la série des pronoms (« tú te duchas, él se ducha ») tant qu'un ✗ de pronom attend.
             if (_pronom is { } p && SeriePronoms().Matches(phrase).Count >= 2 && !trouves.Any(t => t.Tape == p.Tape))

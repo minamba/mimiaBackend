@@ -110,7 +110,9 @@ namespace SchoolWebApp.Tests
         [InlineData("Je réécoute le texte sur Marta, écoute bien :\n\nHola, me llamo Marta. Tengo trece años. Hablo español e inglés.\n\nEst-ce que tu peux me redire tout ce que tu as compris ?")]
         [InlineData("[ES]Escucha: Hola, me llamo Marta y ayer mi hermano comió paella.[/ES] ¿Qué has entendido?")]
         [InlineData("Lis ce petit texte modèle : Me llamo Lucas. Ayer comió mi abuela con nosotros.")]
-        [InlineData("Por ejemplo: «Ana comió una manzana». ¿Y tú?")]
+        [InlineData("Écoute bien :\n\n[ES]Ayer mi abuela comió paella.[/ES]\n\nRépète.")]
+        [InlineData("Voy a leerte un texto. Mi abuela comió paella y me llamo Ana. ¿Qué has entendido?")]
+        [InlineData("[A_ECOUTER]Me llamo Pablo y mi abuela comió paella.[/A_ECOUTER]")]
         [InlineData("Je te dicte : [DICTEE]Me llamo Pablo. La última vez mi padre comió en casa.[/DICTEE] Écris-la.")]
         [InlineData("[DICTEE]Me llamo Pablo. Te quedó una palabrita por corregir: comió.[/DICTEE]")]
         public void D12v2_accueil_texte_a_ecouter_modele_ou_dictee_intact(string s)
@@ -132,6 +134,45 @@ namespace SchoolWebApp.Tests
             Assert.DoesNotContain("comió", sortie);
             Assert.DoesNotContain("llamo", sortie);
             Assert.Contains(tape, sortie);
+        }
+
+        // ------------------------------------------------ D12 v3 (🟠 d'Ismail) : règle v1 à l'accueil, seule l'ÉCOUTE annoncée est exemptée
+
+        [Theory]
+        [InlineData("¡Hola Hugo! La última vez te quedó una palabrita por corregir. Era sobre tu padre, que comió en casa.")]
+        [InlineData("¡Hola Hugo! Volvemos a la frase de tu padre que comió en casa.")]
+        [InlineData("¡Hola Hugo! Una pista sobre tu padre que comió en casa: el acento.")]
+        [InlineData("¡Hola Hugo! Ayer comió bien tu padre, ¿verdad?")]
+        // Les mêmes dans un [ES] (Lucía parle souvent en [ES] en Seconde) : un [ES] seul n'est pas une écoute.
+        [InlineData("[ES]¡Hola Hugo! La última vez te quedó una palabrita por corregir. Era sobre tu padre, que comió en casa.[/ES]")]
+        [InlineData("[ES]¡Hola Hugo! Volvemos a la frase de tu padre que comió en casa.[/ES]")]
+        [InlineData("[ES]Una pista sobre tu padre que comió en casa: el acento.[/ES]")]
+        [InlineData("[ES]Ayer comió bien tu padre, ¿verdad?[/ES]")]
+        // Écoute annoncée PUIS retour à sa phrase : l'écoute s'arrête.
+        [InlineData("Escucha bien. La última vez te quedó una palabrita por corregir. Era sobre tu padre, que comió en casa.")]
+        // « je t'écoute » n'annonce pas d'écoute.
+        [InlineData("Je t'écoute ! Era sobre tu padre, que comió en casa.")]
+        // Par ejemplo : pas une écoute (exempté en v2, gardé en v3).
+        [InlineData("Por ejemplo: «Ana comió una manzana». ¿Y tú?")]
+        public void D12v3_accueil_reformulations_gardees_meme_dans_un_ES(string s)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 })
+            {
+                var sortie = Filtrer(FormeJusteGarde.Pour(FilD12, null, accueil: true)!, s, taille);
+                Assert.DoesNotContain("comió", sortie);
+                Assert.Contains("comio", sortie);
+            }
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void D12v3_D12_exact_dans_un_ES_et_Marta_intact(int taille)
+        {
+            var sortie = Filtrer(FormeJusteGarde.Pour(FilD12, null, accueil: true)!, "[ES]" + SortieD12.Replace("\n\n[ARDOISE]", "[/ES]\n\n[ARDOISE]"), taille);
+            Assert.DoesNotContain("comió", sortie);
+            Assert.Equal(EcouteMarta, Filtrer(FormeJusteGarde.Pour(FilYamo, null, accueil: true)!, EcouteMarta, taille));
         }
 
         // ------------------------------------------------ D10 : ✗ « se » (pronom réfléchi) au tableau, « c'est quoi ? »
