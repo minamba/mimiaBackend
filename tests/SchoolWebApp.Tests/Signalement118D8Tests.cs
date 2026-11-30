@@ -67,8 +67,52 @@ namespace SchoolWebApp.Tests
         [InlineData("Bravo Adam ! Il reste deux accents.", "Bravo Adam ! Il reste deux accents.")] // prénom sans virgule : hors forme, gardé (défaut connu 🟡)
         [InlineData("Parfait ! Il reste deux accents.", "Il reste deux accents.")]
         [InlineData("[ES]Perfecto.[/ES] [ES]Ahora mira.[/ES]", "[ES]Ahora mira.[/ES]")]
-        public void Ouvertures_de_compliment_retirees(string sortie, string attendu) =>
-            Assert.Equal(attendu.Trim(), Garder(sortie).Trim());
+        public void Ouvertures_de_compliment_retirees(string sortie, string attendu)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 }) // #118 v3 : même retrait quel que soit le découpage du flux
+                Assert.Equal(attendu.Trim(), Garder(sortie, taille: taille).Trim());
+        }
+
+        // #118 v3 (🟠 d'Ismail) : réplique modèle SANS « gracias » : une balise de langue ouverte au milieu d'une phrase
+        // n'est pas un début de phrase, et « après ? » se juge pareil en flux (1, 7) et d'un coup (5000).
+        public static TheoryData<string, int> V3RepliqueModele()
+        {
+            var cas = new[]
+            {
+                "Pour répondre à [ES]¿Qué tal?[/ES], on dit [ES]Bien.[/ES]",
+                "[ES]¿Qué tal? Muy bien.[/ES] À toi de répondre.",
+                "[ES]¿Cómo estás? ¡Muy bien![/ES]",
+                "[ES]Si te pregunto «¿Qué tal?», puedes decir: «Bien». ¿Qué tal? Bien. Ahora tú.[/ES]",
+                "Pour dire « très bien », on dit [ES]¡Muy bien![/ES]",
+                "[ES]—¿Qué tal estás? —Muy bien. —¡Genial![/ES]",
+                "[ES]¿Lo ves? ¡Muy bien! Pero mira…[/ES]", // compliment après « ? » : gardé, de façon stable (🟡 accepté)
+                "On dit [ES]Bien[/ES]. [ES]¿Qué tal?[/ES] [ES]Muy bien.[/ES]",
+            };
+            var data = new TheoryData<string, int>();
+            foreach (var c in cas) foreach (var t in new[] { 1, 7, 5000 }) data.Add(c, t);
+            return data;
+        }
+
+        [Theory]
+        [MemberData(nameof(V3RepliqueModele))]
+        public void V3_replique_modele_sans_gracias_intacte(string sortie, int taille)
+        {
+            var garde = OuvertureSansComplimentGarde.Depuis(Agent, "Hola Lucia, como estas?", accueil: false)!;
+            var (rendu, retraits) = Passer(garde, sortie, taille);
+            Assert.Equal(sortie, rendu);
+            Assert.Equal(0, retraits);
+        }
+
+        [Theory]
+        [InlineData("Très bien, regarde ta phrase. [ES]¡Muy bien! Mira tu frase.[/ES]", "Regarde ta phrase. [ES]Mira tu frase.[/ES]")]
+        [InlineData("[ES]¡Perfecto![/ES] Regarde le tableau.", "Regarde le tableau.")]
+        [InlineData("[ARDOISE]x ✗ « sabado »[/ARDOISE] [ES]¡Bravo! Mira.[/ES]", "[ARDOISE]x ✗ « sabado »[/ARDOISE] [ES]Mira.[/ES]")]
+        [InlineData("[ES]Mira tu frase.[/ES] [ES]¡Muy bien! Pero falta un acento.[/ES]", "[ES]Mira tu frase.[/ES] [ES]Pero falta un acento.[/ES]")]
+        public void V3_ouvertures_toujours_retirees_quel_que_soit_le_decoupage(string sortie, string attendu)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 })
+                Assert.Equal(attendu.Trim(), Garder(sortie, taille: taille).Trim());
+        }
 
         [Theory]
         // Compliment au milieu, question, « bien » suivi d'autre chose qu'une ponctuation : intacts.

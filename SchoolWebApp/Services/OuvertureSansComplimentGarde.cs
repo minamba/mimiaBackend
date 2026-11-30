@@ -86,7 +86,8 @@ namespace SchoolWebApp.Api.Services
                     var c = morceau.IndexOf($"[/{_blocOuvert}]", i, StringComparison.OrdinalIgnoreCase);
                     var fin = c < 0 ? morceau.Length : c + _blocOuvert.Length + 3;
                     sortie.Append(morceau, i, fin - i);
-                    if (c >= 0) _blocOuvert = null;
+                    // #118 v3 : la fermeture d'un bloc technique vaut début de phrase pour la suite.
+                    if (c >= 0) { _blocOuvert = null; _debutDePhrase = true; }
                     i = fin;
                     continue;
                 }
@@ -129,11 +130,15 @@ namespace SchoolWebApp.Api.Services
         internal string Neutraliser(string texte)
         {
             if (texte.Length == 0) return texte;
+            // #118 v3 : état de fin jugé sur le texte REÇU (avant retrait), pour le morceau suivant du flux.
+            var debutApres = DebutDePhrase(texte, texte.Length);
             for (var passe = 0; passe < 3; passe++)
             {
                 var avant = texte;
+                var courant = texte;
                 texte = Ouverture().Replace(texte, m =>
                 {
+                    if (!DebutDePhrase(courant, m.Index)) return m.Value;
                     Retraits++;
                     var finDePhrase = m.Groups["fin"].Value.Trim() is var f && (f.StartsWith('!') || f == ".");
                     // Exclamation qui n'est qu'un compliment : elle part entière (marque \u0002, espaces réglés par Espaces).
@@ -143,8 +148,36 @@ namespace SchoolWebApp.Api.Services
                 texte = Majuscule(texte);
                 if (texte == avant) break;
             }
+            _debutDePhrase = debutApres;
             return Espaces(texte);
         }
+
+        // #118 v3 (🟠 d'Ismail) : la position juste avant une ouverture est-elle un début de phrase ? On remonte en sautant
+        // les espaces et les balises de LANGUE ([ES], [/ES], [VOIX]…), qui ne sont pas des débuts de phrase par elles-mêmes
+        // (« on dit [ES]Bien.[/ES] » n'est pas une ouverture). Début de phrase : . ! … fin de ligne, une autre balise
+        // (balise seule, fermeture de bloc technique), une exclamation déjà retirée, ou — au début du morceau — l'état laissé
+        // par le morceau précédent (_debutDePhrase) : « après ? » se juge ainsi à l'identique en flux et d'un coup.
+        private bool _debutDePhrase = true;
+
+        private bool DebutDePhrase(string texte, int position)
+        {
+            var k = position - 1;
+            while (k >= 0)
+            {
+                var c = texte[k];
+                if (c is ' ' or '\t') { k--; continue; }
+                if (c == ']')
+                {
+                    var o = texte.LastIndexOf('[', k);
+                    if (o >= 0 && BaliseDeLangue().IsMatch(texte.AsSpan(o, k - o + 1))) { k = o - 1; continue; }
+                }
+                return c is '.' or '!' or '…' or '\n' or '\r' or ']' or '\u0002';
+            }
+            return _debutDePhrase;
+        }
+
+        [GeneratedRegex(@"^\[/?(?:[A-Za-z]{2}|VOIX|voix)\]$")]
+        private static partial Regex BaliseDeLangue();
 
         // Espaces autour d'une exclamation retirée, d'un morceau du flux à l'autre : rien après une balise, une fin de ligne
         // ou le début ; une seule espace entre deux phrases gardées.
@@ -199,7 +232,8 @@ namespace SchoolWebApp.Api.Services
         // « gracias » ou de « ¿y tú? / ¿y usted? » (« ¡Hola! Bien, gracias, ¿y tú? »). Les adjectifs (genial, super,
         // fantástico, estupendo, fenomenal, excelente) ne partent que suivis de « ! » ou de « , » + prénom : « Genial, la
         // película. » parle du film.
-        [GeneratedRegex(@"(?<=(?:^|[.!…\n\]])[ \t]*)(?<ex>¡[ \t]*)?(?:(?:muy\s+bien|bien\s+hecho|qu[eé]\s+bien|buen\s+trabajo|tr[eè]s\s+bien|bien\s+jou[eé]|bon\s+travail|bravo|bien|perfect[oa]|parfait)" + Participe + "(?:" + Prenom + ")?" + Fin
+        // #118 v3 : le début de phrase n'est plus jugé ici (lookbehind) mais par DebutDePhrase, qui voit le morceau précédent.
+        [GeneratedRegex(@"(?<!\p{L})(?<ex>¡[ \t]*)?(?:(?:muy\s+bien|bien\s+hecho|qu[eé]\s+bien|buen\s+trabajo|tr[eè]s\s+bien|bien\s+jou[eé]|bon\s+travail|bravo|bien|perfect[oa]|parfait)" + Participe + "(?:" + Prenom + ")?" + Fin
             + @"|(?:excelente|excellent|genial|g[eé]nial|estupend[oa]|fenomenal|fant[aá]stic[oa]|fantastique|super)" + Participe + "(?:" + Prenom + Fin + @"|(?<fin>[ \t]*!+[ \t]*)))"
             + @"(?![ \t]*(?:muchas\s+)?gracias(?!\p{L})|[ \t]*¿?[ \t]*y\s+(?:t[uú]|usted|ustedes|vos)(?!\p{L}))", RegexOptions.IgnoreCase)]
         private static partial Regex Ouverture();
