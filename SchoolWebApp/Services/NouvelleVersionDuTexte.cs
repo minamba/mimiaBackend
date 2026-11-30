@@ -125,7 +125,7 @@ namespace SchoolWebApp.Api.Services
             RegexOptions.IgnoreCase)]
         private static partial Regex AutreCorrection();
 
-        private static bool DemandeLaCorrection(string? message)
+        internal static bool DemandeLaCorrection(string? message)
         {
             if (string.IsNullOrWhiteSpace(message)) return false;
             var dit = FaitEntreCrochets().Replace(message, " ");
@@ -212,12 +212,28 @@ namespace SchoolWebApp.Api.Services
             });
         }
 
+        /// <summary>
+        /// #89 lot 9 : où commence le travail de correction en cours, pour <see cref="TexteFideleAuTableau"/>. Dans
+        /// <paramref name="messagesDeLEleve"/> (du plus ancien au plus récent, le message du tour en DERNIER), l'indice de sa
+        /// dernière demande « tu m'aides à corriger » parmi les <see cref="MessagesDeLaDemandePourUnMot"/> + 1 derniers, ou
+        /// -1. Ses textes à partir de cet indice sont « récents » ; les autres (séances d'avant) sont « anciens ».
+        /// </summary>
+        public static int DebutDeLaCorrection(IReadOnlyList<string?> messagesDeLEleve)
+        {
+            for (var i = messagesDeLEleve.Count - 1; i >= 0 && i >= messagesDeLEleve.Count - 1 - MessagesDeLaDemandePourUnMot; i--)
+            {
+                if (DemandeLaCorrection(messagesDeLEleve[i])) return i;
+            }
+
+            return -1;
+        }
+
         /// <summary>Même cession que <see cref="Concerne(string?, string?, bool, bool)"/> (#90, #88).</summary>
         public static bool MotRecorrige(string? messageEleve, IReadOnlyList<string?> precedentsDeLEleve,
             bool exercicesTypeEnJeu, bool copieDejaJugee)
             => !exercicesTypeEnJeu && !copieDejaJugee && MotRecorrige(messageEleve, precedentsDeLEleve);
 
-        private static int Ecart(string a, string b)
+        internal static int Ecart(string a, string b)
         {
             if (Math.Abs(a.Length - b.Length) > 2) return 3;
             var d = new int[b.Length + 1];
@@ -246,7 +262,7 @@ namespace SchoolWebApp.Api.Services
             return mots.Count >= MotsMin ? mots : null;
         }
 
-        private static string SansAccent(string mot)
+        internal static string SansAccent(string mot)
         {
             var sb = new StringBuilder(mot.Length);
             foreach (var c in mot.Normalize(NormalizationForm.FormD))

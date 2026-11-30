@@ -4481,9 +4481,29 @@ namespace SchoolWebApp.Api.Builders.impl
                 && !change && !correctionDictee.Ouverte
                 && NouvelleVersionDuTexte.Concerne(contenu, historique.LastOrDefault(m => m.Role == "user")?.Contenu,
                     exercicesTypeEnJeu, copieDejaJugee: longueurApresCopie is not null);
+            // #89 lot 9 (Adam, 30/11/2026) : LE TABLEAU ET SES CITATIONS MONTRENT CE QUE L'ENFANT A ÉCRIT — voir
+            // TexteFideleAuTableau. Pendant tout le travail de correction de son texte (dès sa demande, même avant qu'il écrive),
+            // mêmes exclusions que les rappels ci-dessous, sans « change » (« On laisse la dictée. Je l'écris et tu m'aides à
+            // corriger » est justement le début). Le verdict « bien corrigé » n'est gardé que sur le texte qu'il vient d'envoyer.
+            TexteFideleAuTableau? filtreTexteFidele = null;
+            List<string?>? textesRecents = null, textesAnciens = null;
+            var fautesSuresDuTexte = new List<string>();
+            if (!controleOuvert && !enExerciceDeSons && !enLectureDeNombres && !dicteeDeNombres && !correctionDictee.Ouverte
+                && !exercicesTypeEnJeu && longueurApresCopie is null)
+            {
+                var messagesDeLEleve = historique.Where(m => m.Role == "user").Select(m => (string?)m.Contenu).Append(contenu).ToList();
+                var debutCorrection = NouvelleVersionDuTexte.DebutDeLaCorrection(messagesDeLEleve);
+                if (debutCorrection >= 0)
+                {
+                    textesRecents = messagesDeLEleve.Skip(debutCorrection).ToList();
+                    textesAnciens = messagesDeLEleve.Take(debutCorrection).ToList();
+                }
+            }
             if (nouvelleVersionDuTexte)
             {
                 declencheur += "\n\n" + NouvelleVersionDuTexte.Rappel;
+                fautesSuresDuTexte = TexteFideleAuTableau.FautesSures(contenu);
+                if (fautesSuresDuTexte.Count > 0) declencheur += "\n\n" + TexteFideleAuTableau.FaitFautesSures(fautesSuresDuTexte);
             }
             // #89 KO lot 4 (Adam, 30/11/2026) : le PREMIER envoi de son texte, ou la phrase suivante, après « tu m'aides à
             // corriger » — voir NouvelleVersionDuTexte.TexteACorriger. Mêmes exclusions et même cession (#90, #88). Court-circuite
@@ -4496,6 +4516,8 @@ namespace SchoolWebApp.Api.Builders.impl
                     exercicesTypeEnJeu, copieDejaJugee: longueurApresCopie is not null))
             {
                 declencheur += "\n\n" + NouvelleVersionDuTexte.RappelTexteACorriger;
+                fautesSuresDuTexte = TexteFideleAuTableau.FautesSures(contenu);
+                if (fautesSuresDuTexte.Count > 0) declencheur += "\n\n" + TexteFideleAuTableau.FaitFautesSures(fautesSuresDuTexte);
             }
             // #89 KO lot 7 : il RÉÉCRIT UN MOT de son texte à corriger (« dormir » pour « dormire ») — voir
             // NouvelleVersionDuTexte.MotRecorrige. Mêmes exclusions et même cession ; court-circuite ReponseCourte.
@@ -5135,6 +5157,9 @@ namespace SchoolWebApp.Api.Builders.impl
             // LA RÉPONSE ATTENDUE NE PART PAS — voir ReponseNonDonnee (tâche 1941). Le filtre n'existe que si une question est
             // ouverte et que l'élève n'a pas trouvé : ailleurs, pas le moindre retard sur la voix. Dernier filtre du texte.
             var filtreReponse = reponseCherchee is { } cherchee ? new ReponseNonDonnee(cherchee.Valeur) : null;
+            // #89 lot 9 : le tableau et les citations restent fidèles à son texte — voir TexteFideleAuTableau.
+            if (textesRecents is not null && textesAnciens is not null)
+                filtreTexteFidele = new TexteFideleAuTableau(textesRecents, textesAnciens, gardeVerdict: fautesSuresDuTexte.Count > 0);
 
             // DES CONSIGNES PLUTÔT QUE DES FILTRES — tâche 0000o (22/11/2026), décision du coordinateur selon la règle de Min's :
             // 4e tour de contrôle d'Omar où les filtres de PHRASES cassaient des phrases (« Ce que tu as dit, mais c'est le mot
@@ -5217,6 +5242,7 @@ namespace SchoolWebApp.Api.Builders.impl
                 if (filtreNombres is not null) accorde = filtreNombres.Passer(accorde);
                 if (filtreBaliseNombre is not null) accorde = filtreBaliseNombre.Passer(accorde);
                 if (filtreReponse is not null) accorde = filtreReponse.Passer(accorde);
+                if (filtreTexteFidele is not null) accorde = filtreTexteFidele.Passer(accorde);
                 if (accorde.Length == 0) continue;
 
                 if (filtreEcoute is null)
@@ -5300,6 +5326,12 @@ namespace SchoolWebApp.Api.Builders.impl
             if (filtreReponse is not null)
             {
                 finAccordee = filtreReponse.Passer(finAccordee) + filtreReponse.Terminer();
+            }
+
+            // #89 lot 9 : voir TexteFideleAuTableau.
+            if (filtreTexteFidele is not null)
+            {
+                finAccordee = filtreTexteFidele.Passer(finAccordee) + filtreTexteFidele.Terminer();
             }
 
             if (finAccordee.Length > 0)
@@ -5612,6 +5644,16 @@ namespace SchoolWebApp.Api.Builders.impl
 
                 // La réponse qu'il cherche encore ne reste pas non plus : l'historique dit ce que l'élève a vu et entendu, et
                 // un « 7 + 5 = 12 » relu au tour suivant se recopierait. Un repère au journal, sans contenu (tâche 1941).
+                // #89 lot 9 : le texte enregistré (historique relu, écran rechargé) reste fidèle à son texte, comme le flux.
+                if (filtreTexteFidele is not null)
+                {
+                    var avantFidele = filtreTexteFidele.Remplacements;
+                    contenuPersiste = filtreTexteFidele.Corriger(contenuPersiste);
+                    if (filtreTexteFidele.Remplacements > 0)
+                        _logger.LogInformation("Texte de l eleve garde tel quel au tableau ou verdict retire ({Nombre}) (conversation {ConversationId}).",
+                            filtreTexteFidele.Remplacements - avantFidele, conversationId);
+                }
+
                 if (filtreReponse is not null && reponseCherchee is { } protegee)
                 {
                     contenuPersiste = ReponseNonDonnee.Retirer(contenuPersiste, protegee.Valeur, out var reponsesRetirees);
