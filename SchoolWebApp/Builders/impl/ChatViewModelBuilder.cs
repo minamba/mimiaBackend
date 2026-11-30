@@ -2361,37 +2361,45 @@ namespace SchoolWebApp.Api.Builders.impl
         }
 
         /// <summary>Les faits d'un tour de correction ouverte, selon le message de l'élève : voir <see cref="EcartsDictee.Reecriture"/>.</summary>
-        internal static string? FaitsDeCorrectionAuTour(string? dicte, string? copie, bool francais, string? message)
+        internal static string? FaitsDeCorrectionAuTour(string? dicte, string? copie, bool francais, string? message,
+            IReadOnlyCollection<EcartDictee>? corriges = null)
         {
             // Contrôle d'Omar (#83 sur lot 4) : au tour de réécriture, la MÊME composition que la 1re correction
             // (sans-numéros, lettres muettes, fins muettes, liaisons, puis la consigne #58 v5 en dernier),
             // les faits de lettres étant calculés sur le message réécrit.
-            return EcartsDictee.Reecriture(dicte, copie, message) is { } reecriture
-                ? ComposerFaitsDeCorrection(dicte, copie, francais, reecriture, message)
-                : FaitsDeCorrection(dicte, copie, francais);
+            if (EcartsDictee.Reecriture(dicte, copie, message) is not { } reecriture)
+                return FaitsDeCorrection(dicte, copie, francais);
+
+            // #121 : une réécriture PARTIELLE (moins de mots que la dictée, « nid » seul) ne dit rien des autres mots.
+            // Les lettres se jugent alors sur la copie à jour (écarts déjà corrigés, y compris ce tour, remplacés),
+            // sinon « dos », corrigé au tour d'avant, repartait comme « PAS juste » et le professeur le redemandait.
+            var ecrit = corriges is not null && NombreDeMots(message) < NombreDeMots(dicte)
+                ? EcartsDictee.CopieApresCorrections(copie, corriges)
+                : message;
+            return ComposerFaitsDeCorrection(dicte, copie, francais, reecriture, ecrit);
         }
+
+        private static int NombreDeMots(string? texte) =>
+            string.IsNullOrEmpty(texte) ? 0 : Regex.Matches(texte, @"[\p{L}\p{N}]+").Count;
 
         /// <summary>
         /// Les écarts numérotés de la dictée en correction, tels que le tableau
         /// les montre — voir <see cref="EcartsDictee"/>. Null si rien ne permet
         /// de les recalculer : le rappel de correction part alors seul.
         /// </summary>
-        private async Task<string?> EcartsAuTableauAsync(CorrectionDictee correction, int eleveId, bool francais, string? message)
+        private async Task<string?> EcartsAuTableauAsync(CorrectionDictee correction, int eleveId, bool francais, string? message,
+            IReadOnlyList<(string? Role, string? Contenu)> filDeLaSeance)
         {
             // SA RÉÉCRITURE SE JUGE SUR SON MESSAGE, PAS SUR LA PREMIÈRE COPIE — retest KO #83 (Adam, 29/11/2026) :
             // « loup feuille jarden » réécrit, le professeur ne recevait que les faits de « lou jarden » et a dit
             // « jardin corrigé, il manque encore le p de loup ». Les numéros du tableau restent (ils décrivent l'écran),
             // les faits de la première copie (bilan, lettres muettes) cèdent la place à ceux de la réécriture.
-            string? FaitsDuTour(string? dicte, string? copie) => FaitsDeCorrectionAuTour(dicte, copie, francais, message);
-
             try
             {
                 if (correction.DicteeId is int id)
                 {
                     var dictee = await _dictees.GetDetailAsync(id, eleveId);
                     if (dictee is null) return null;
-
-                    var faits = FaitsDuTour(dictee.TexteDicte, dictee.Copie);
 
                     // CE QU'IL A DÉJÀ CORRIGÉ, MÊME À UNE SÉANCE PRÉCÉDENTE — signalement #107 (« On reprend ta dictée.
                     // Erreur n°1 … « ru » » une 3e fois). Le message de ce tour se juge à part (Reecriture) : retiré ici.
@@ -2402,11 +2410,16 @@ namespace SchoolWebApp.Api.Builders.impl
                     var fil = (await _dictees.FilDepuisAsync(eleveId, dictee.MatiereId, depuis)).ToList();
                     if (fil.Count > 0 && fil[^1].Role != "assistant" && fil[^1].Contenu == message) fil.RemoveAt(fil.Count - 1);
 
+                    // #121 : les lettres d'une réécriture partielle se jugent sur la copie à jour (ce tour compris).
+                    var corrigesAvecCeTour = EcartsDictee.DejaCorrigesDansLeFil(dictee.TexteDicte, dictee.Copie,
+                        fil.Append(("user", message)));
+                    var faits = FaitsDeCorrectionAuTour(dictee.TexteDicte, dictee.Copie, francais, message, corrigesAvecCeTour);
+
                     var dejaCorriges = EcartsDictee.FaitDejaCorrigesDansLeFil(dictee.TexteDicte, dictee.Copie, fil);
                     return dejaCorriges is null ? faits : (faits is null ? dejaCorriges : faits + "\n\n" + dejaCorriges);
                 }
 
-                return FaitsDuTour(correction.Dicte, correction.Copie);
+                return FaitsDeCorrectionDansLaSeance(correction.Dicte, correction.Copie, francais, message, filDeLaSeance);
             }
             catch (Exception ex)
             {
@@ -2415,6 +2428,42 @@ namespace SchoolWebApp.Api.Builders.impl
                 return null;
             }
         }
+
+        /// <summary>
+        /// UNE DICTÉE CORRIGÉE DANS LA SÉANCE MÊME (tableau « La dictée / Ta copie », sans numéro en base) — signalement
+        /// #121 (Adam, CE1, 30/11/2026) : « do pot ni », « dos » réécrit juste, puis « nid » → « Il reste l'erreur n°1 …
+        /// Tu me réécris « dos » ? ». Ce chemin n'avait ni le fait « déjà corrigés » (#107/#112, réservé à la dictée
+        /// reprise par son numéro) ni de lettres justes : elles se calculaient sur le seul message « nid ».
+        /// Le fil part après le dernier message du professeur qui ferme ou dicte ([DICTEE], [DICTEE_CORRIGEE],
+        /// [TABLEAU_EFFACE], [FIN_SEANCE]) — gardé s'il ouvre lui-même la correction — et inclut le message de ce tour.
+        /// </summary>
+        internal static string? FaitsDeCorrectionDansLaSeance(string? dicte, string? copie, bool francais, string? message,
+            IReadOnlyList<(string? Role, string? Contenu)>? filDeLaSeance)
+        {
+            var fil = new List<(string? Role, string? Contenu)>();
+            if (filDeLaSeance is not null)
+            {
+                var debut = 0;
+                for (var i = filDeLaSeance.Count - 1; i >= 0; i--)
+                {
+                    var (role, contenu) = filDeLaSeance[i];
+                    if (role != "assistant" || contenu is null || !FermeOuDicte().IsMatch(contenu)) continue;
+                    debut = contenu.Contains("[DICTEE]", StringComparison.OrdinalIgnoreCase)
+                        || !LecteurDictee.EtatCorrection(new[] { contenu }).Ouverte ? i + 1 : i;
+                    break;
+                }
+                fil.AddRange(filDeLaSeance.Skip(debut));
+            }
+            fil.Add(("user", message));
+
+            var corriges = EcartsDictee.DejaCorrigesDansLeFil(dicte, copie, fil);
+            var faits = FaitsDeCorrectionAuTour(dicte, copie, francais, message, corriges);
+            var dejaCorriges = EcartsDictee.FaitDejaCorrigesDansLeFil(dicte, copie, fil);
+            return dejaCorriges is null ? faits : (faits is null ? dejaCorriges : faits + "\n\n" + dejaCorriges);
+        }
+
+        [GeneratedRegex(@"\[(DICTEE|DICTEE_CORRIGEE|TABLEAU_EFFACE|FIN_SEANCE)\]", RegexOptions.IgnoreCase)]
+        private static partial Regex FermeOuDicte();
 
         /// <summary>
         /// Les faits d'une correction de dictée : les écarts numérotés du tableau, et en français les lettres
@@ -4256,7 +4305,8 @@ namespace SchoolWebApp.Api.Builders.impl
                 // La même dictée que celle reprise à l'accueil : ses faits sont déjà dans le rappel d'attente.
                 var dejaRappelee = dicteeEnAttenteId is int idRappele && correctionDictee.DicteeId == idRappele;
                 var ecarts = dejaRappelee ? null : await EcartsAuTableauAsync(
-                    correctionDictee, contexte.Eleve.Id, contexte.Conversation.AgentSlug == AgentFrancais, contenu);
+                    correctionDictee, contexte.Eleve.Id, contexte.Conversation.AgentSlug == AgentFrancais, contenu,
+                    historique.Select(m => ((string?)m.Role, (string?)m.Contenu)).ToList());
                 if (ecarts is not null) declencheur += "\n\n" + ecarts;
 
                 // Les mots sont au tableau : ils se citent en clair (signalement #61, voir VoixEnClair).

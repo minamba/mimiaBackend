@@ -548,6 +548,30 @@ namespace SchoolWebApp.Api.Services
             string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil) =>
             FaitDesCorriges(dicte, copie, DejaCorrigesDansLeFil(dicte, copie, fil));
 
+        /// <summary>
+        /// LA COPIE TELLE QU'ELLE EST MAINTENANT — signalement #121 (Adam, CE1, 30/11/2026) : dictée « dos. pot. nid. »,
+        /// copie « do pot ni ». « dos » réécrit juste (n°1), puis « nid » (n°2) : les faits de lettres muettes, calculés
+        /// sur le seul message « nid », disaient « « dos » : on ne trouve pas ce mot écrit juste ; ce mot n'est PAS
+        /// juste », et le professeur a redemandé « dos ». Ici, la copie où chaque écart déjà corrigé porte le mot dicté
+        /// (la forme fautive remplacée à sa 1re place ; un mot oublié, ajouté à la fin) : les autres mots restent ceux
+        /// de la copie.
+        /// </summary>
+        public static string? CopieApresCorrections(string? copie, IEnumerable<EcartDictee>? corriges)
+        {
+            if (copie is null || corriges is null) return copie;
+            var texte = copie;
+            foreach (var e in corriges.Where(e => e.Dicte.Length > 0))
+            {
+                if (e.Copie.Trim().Length == 0) { texte += " " + e.Dicte; continue; }
+                var forme = new Regex(@"(?<![\p{L}\p{N}'’])" + Regex.Escape(e.Copie.Trim()) + @"(?![\p{L}\p{N}])");
+                var trouve = forme.Match(texte);
+                texte = trouve.Success
+                    ? texte[..trouve.Index] + e.Dicte + texte[(trouve.Index + trouve.Length)..]
+                    : texte + " " + e.Dicte;
+            }
+            return texte;
+        }
+
         private static string? FaitDesCorriges(string? dicte, string? copie, IReadOnlyList<EcartDictee> corriges)
         {
             if (corriges.Count == 0) return null;
