@@ -81,12 +81,14 @@ namespace SchoolWebApp.Api.Services.Voix
         private const string Ordre =
             @"(?<!(?<!-)\b(?:tu|je|te|il|elle)\s+)"
             + @"(?:r[ée]p[èée]te(?:s|z|r)?|repete|redis|redire|prononce(?:s|z|r)?|dis(?=\s*(?::|\[ES\]))|(?<reessai>r[ée]essa(?:ie|ye)r?)"
-            + @"|rep[ií]te(?:lo|la)?|repetid|pronuncia(?:lo|la)?|repeat|pronounce)";
+            + @"|rep[ií]te(?:lo|la)?|repetid|pron[uú]ncia(?:lo|la)?|repeat|pronounce)";
 
         /// <summary>Ce qui peut séparer l'ordre de la balise : « -le », « après moi », « bien », « ce mot », « : »…</summary>
         private const string Liaison =
             @"(?:\s*-?\s*(?:le|la|les|lo|bien|apr[èe]s\s+moi|conmigo|after\s+me|ce\s+mot|cette\s+phrase|le\s+mot|la\s+phrase|encore|une\s+fois|maintenant"
-            + @"|en\s+m['’]\s*[ée]coutant|en\s+[ée]coutant))*[\s:!.,]*";
+            + @"|en\s+m['’]\s*[ée]coutant|en\s+[ée]coutant"
+            // #114 KO lot 14 (3e) : la même chose en espagnol (« [ES]Repite esta palabra:[/ES] [ES]perro[/ES] »).
+            + @"|esta\s+palabra|la\s+palabra|esta\s+frase|otra\s+vez|despacio|en\s+voz\s+alta|despu[ée]s\s+de\s+m[ií]))*[\s:!.,]*";
 
         /// <summary>« Répète : [ES]el coche[/ES] » : la balise de l'espagnol JUSTE APRÈS l'ordre (« Repite:[/ES] [ES]perro[/ES] » aussi).</summary>
         [GeneratedRegex(@"\b" + Ordre + Liaison + @"(?:\[/ES\][\s:]*)?\[ES\](?<texte>.*?)\[/ES\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
@@ -102,12 +104,25 @@ namespace SchoolWebApp.Api.Services.Voix
         private static partial Regex BalisePuisOrdre();
 
         /// <summary>
+        /// #114 KO lot 14 (Adam, 3e) : Lucía met chaque phrase dans SA balise — « [ES]…Escucha esta palabra.[/ES] ↵
+        /// [ES]perro[/ES] ↵ [ES]Ahora repítela tú, despacio.[/ES] ». Le mot seul dans sa balise, puis une phrase (dans une
+        /// autre balise ou en français) qui COMMENCE par l'ordre de redire (amorce « ahora / vale / maintenant… » permise) et
+        /// ne contient rien d'autre que des mots de liaison en liste blanche (tú, despacio, otra vez, conmigo, -le,
+        /// doucement…). « Repítela y tradúcela », « ahora úsala en una frase » ne passent pas.
+        /// </summary>
+        [GeneratedRegex(@"\[ES\](?<texte>[^\[]*?)\[/ES\][\s.,:!]*(?:\[ES\])?\s*¡?\s*(?:(?:ahora|vale|venga|vamos|bien|bueno|y|maintenant|allez|alors|et\s+maintenant)\s*[,!]?\s*¡?\s*)?\b" + Ordre
+            + @"(?:\s*,?\s*-?\s*(?:t[uú]|le|la|lo|despacio|lentamente|conmigo|otra\s+vez|una\s+vez\s+m[aá]s|en\s+voz\s+alta|bien|despu[ée]s\s+de\s+m[ií]"
+            + @"|doucement|lentement|apr[èe]s\s+moi|encore|une\s+fois|[àa]\s+voix\s+haute|[àa]\s+ton\s+tour))*\s*[!.…]*\s*(?:\[/ES\]|\n|$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+        private static partial Regex BalisePuisOrdreSepare();
+
+        /// <summary>
         /// #114 KO lot 12 (Adam, 5e) : « Écoute bien, le r est roulé fort : [ES]perro[/ES] ↵↵ À toi ! » — le mot, puis « À toi »
         /// (« à ton tour », « ¡Te toca! », « ¡Ahora tú! ») qui FINIT le message, seul ou avec une courte suite (« À toi, répète
         /// "carro" ! », « À toi, c'est ton dernier essai ! »). Ne vaut demande que si le professeur vient de faire ÉCOUTER le mot
         /// ou si la suite est un ordre de redire (voir <see cref="EcouteAvant"/>, <see cref="SuiteDeRedire"/>).
         /// </summary>
-        [GeneratedRegex(@"\[ES\](?<texte>[^\[]*?)\[/ES\][\s.,:!]*(?:(?:allez|alors|vas-y|bon|et\s+maintenant|maintenant|venga|vamos)\s*[,!]?\s*)?(?:[àa]\s+toi|[àa]\s+ton\s+tour|¡?\s*te\s+toca|¡?\s*ahora\s+t[uú])(?:\s*[,:]\s*(?<suite>[^?\n.!¿]{1,60}))?\s*[!.]*\s*$",
+        [GeneratedRegex(@"\[ES\](?<texte>[^\[]*?)\[/ES\][\s.,:!]*(?:\[ES\]\s*)?(?:(?:allez|alors|vas-y|bon|et\s+maintenant|maintenant|venga|vamos)\s*[,!]?\s*)?(?:[àa]\s+toi|[àa]\s+ton\s+tour|¡?\s*te\s+toca|¡?\s*ahora\s+t[uú])(?:\s*[,:]\s*(?<suite>[^?\n.!¿\[]{1,60}))?\s*[!.]*\s*(?:\[/ES\]\s*)?$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
         private static partial Regex BalisePuisATon();
 
@@ -201,7 +216,8 @@ namespace SchoolWebApp.Api.Services.Voix
             var fin = parole[Math.Max(0, parole.Length - ParoleMax)..];
 
             var dansLaBalise = false;
-            var demande = OrdrePuisBalise().Matches(fin).LastOrDefault() ?? BalisePuisOrdre().Matches(fin).LastOrDefault();
+            var demande = OrdrePuisBalise().Matches(fin).LastOrDefault() ?? BalisePuisOrdre().Matches(fin).LastOrDefault()
+                ?? BalisePuisOrdreSepare().Matches(fin).LastOrDefault();
             if (demande is null)
             {
                 demande = OrdreDansLaBalise().Matches(fin).LastOrDefault();
@@ -254,8 +270,7 @@ namespace SchoolWebApp.Api.Services.Voix
             // = modèle à imiter, pas une répétition. Seul un mot ou deux (« perro », « el perro ») vaut demande de redire.
             if (m.Groups["texte"].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length > 2) return null;
 
-            var debut = m.Index > 0 ? fin.LastIndexOfAny(FinsDePhrase, m.Index - 1) + 1 : 0;
-            var phrase = Balise().Replace(fin[debut..m.Index], " ");
+            var phrase = PhraseQuiIntroduit(fin, m.Index);
             return EcouteAvant().IsMatch(phrase) && !ConsigneDeProduction().IsMatch(phrase) ? m : null;
         }
 
@@ -277,6 +292,24 @@ namespace SchoolWebApp.Api.Services.Voix
             var finDemande = debut + longueur;
             var apres = finDemande < texte.Length ? texte.IndexOfAny(FinsDePhrase, finDemande) : -1;
             return texte[avant..(apres < 0 ? texte.Length : apres + 1)];
+        }
+
+        /// <summary>
+        /// La phrase qui introduit la balise commençant à <paramref name="index"/>, sans balises. #114 KO lot 14 : quand le
+        /// mot est seul dans sa balise après « [ES]Escucha esta palabra.[/ES] ↵ », le morceau juste avant ne contient
+        /// aucune lettre : on remonte alors à la phrase précédente (une seule phrase NON VIDE, jamais une fenêtre de N car.).
+        /// </summary>
+        private static string PhraseQuiIntroduit(string texte, int index)
+        {
+            var debut = index;
+            string phrase;
+            do
+            {
+                debut = debut > 0 ? texte.LastIndexOfAny(FinsDePhrase, debut - 1) : -1;
+                phrase = Balise().Replace(texte[(debut + 1)..index], " ");
+            }
+            while (!phrase.Any(char.IsLetter) && debut > 0);
+            return phrase;
         }
 
         private static readonly char[] FinsDePhrase = ['.', '!', '?', '\n'];
