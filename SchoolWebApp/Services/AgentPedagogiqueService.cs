@@ -234,6 +234,12 @@ namespace SchoolWebApp.Api.Services
                 ? FormeJusteGarde.Depuis(conversation.AgentSlug, historique, messageEleve, accueil != TypeAccueil.Aucun)
                 : null;
 
+            // #111 KO lot 14 (rouvert) : GARANTIE PAR LE CODE — un message d'espagnol dit au micro ne reçoit jamais de reproche
+            // d'accent (texte, voix, tableau), même pour un mot encore en attente. Voir MicroSansReprocheGarde.
+            var microSansReproche = tache == TypeTache.Dialogue
+                ? MicroSansReprocheGarde.Depuis(conversation.AgentSlug, messageEleve, accueil != TypeAccueil.Aucun)
+                : null;
+
             // KO retest #77 lot 10 : « plus proche de … » vérifié par le code (voir ProcheDe), en maths seulement. Contexte :
             // le message de l'élève et le dernier message du prof (bornes « entre / avant-après », nombre placé).
             var dernierDuProf = historique.LastOrDefault(m => m.Role == "assistant")?.Contenu ?? "";
@@ -270,6 +276,7 @@ namespace SchoolWebApp.Api.Services
                     var redresse = droite.Passer(bloc.Text);
                     if (phraseJuste is not null) redresse = phraseJuste.Passer(redresse);
                     if (formeJuste is not null) redresse = formeJuste.Passer(redresse);
+                    if (microSansReproche is not null) redresse = microSansReproche.Passer(redresse);
                     if (proche is not null) redresse = proche.Passer(redresse);
                     if (garde is not null) redresse = garde.Passer(redresse);
                     if (redresse.Length == 0) continue;
@@ -296,6 +303,13 @@ namespace SchoolWebApp.Api.Services
                 if (formeJuste.Remplacements > 0)
                     _logger.LogInformation("Forme juste d'un mot a corriger retiree par le code ({Nombre}, mots {Mots}) (conversation {ConversationId}).",
                         formeJuste.Remplacements, string.Join(",", formeJuste.MotsGardes), conversation.Id);
+            }
+            if (microSansReproche is not null)
+            {
+                finDuTableau = microSansReproche.Passer(finDuTableau) + microSansReproche.Terminer();
+                if (microSansReproche.Retraits > 0)
+                    _logger.LogInformation("Reproche d'accent sur un message dit au micro retire par le code ({Nombre}) (conversation {ConversationId}).",
+                        microSansReproche.Retraits, conversation.Id);
             }
             if (proche is not null) finDuTableau = proche.Passer(finDuTableau) + proche.Terminer();
             if (garde is not null) finDuTableau = garde.Passer(finDuTableau) + garde.Terminer();

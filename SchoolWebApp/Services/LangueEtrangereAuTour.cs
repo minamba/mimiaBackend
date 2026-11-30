@@ -49,6 +49,12 @@ namespace SchoolWebApp.Api.Services
             ["telefono"] = "teléfono", ["numero"] = "número", ["pagina"] = "página", ["sabado"] = "sábado",
             ["miercoles"] = "miércoles", ["platano"] = "plátano", ["rapido"] = "rápido",
             ["ultimo"] = "último", ["proximo"] = "próximo",
+            // Audit espagnol 2 (D8, « vi una pelicula ») : noms et adjectifs accentués courants au collège, jamais des mots
+            // sans leur accent (« medico » n'existe que comme verbe rare, « yo medico » : même choix que numero / ultimo).
+            ["pelicula"] = "película", ["peliculas"] = "películas", ["medico"] = "médico", ["medicos"] = "médicos",
+            ["sabados"] = "sábados", ["matematicas"] = "matemáticas", ["informatica"] = "informática",
+            // Pas « simpatico » : un mot vu ici n'est plus relu par l'accord (#104, « mi abuela es simpatico » → accord).
+            ["lampara"] = "lámpara", ["boligrafo"] = "bolígrafo", ["rapida"] = "rápida", ["examenes"] = "exámenes", ["jovenes"] = "jóvenes", ["musicas"] = "músicas",
             ["dias"] = "días", ["tio"] = "tío", ["tia"] = "tía",
             ["yamo"] = "llamo", ["yama"] = "llama", ["yamas"] = "llamas",
             // #94 : les autres personnes d'estar sans accent ne sont jamais des mots (≠ esta/estas, voir EstarSansAccent).
@@ -255,6 +261,18 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
+        /// Audit espagnol 2 (D10) : les pronoms réfléchis faux d'un texte (« Yo se ducho ») : personne (yo / tú), pronom
+        /// tapé, verbe qui suit. Même détecteur que <see cref="FautesEspagnol"/> (B3).
+        /// </summary>
+        internal static IReadOnlyList<(string Personne, string Pronom, string Verbe)> PronomsReflechisFaux(string? texte)
+        {
+            if (string.IsNullOrWhiteSpace(texte)) return [];
+            return PronomReflechi().Matches(Dit(texte))
+                .Select(m => (m.Groups["yo"].Success ? "yo" : "tú", m.Groups["p"].Value, Regex.Match(m.Value, @"\p{L}+$").Value))
+                .ToList();
+        }
+
+        /// <summary>
         /// #95 KO lot 7 : l'indice d'une faute SANS la forme juste. L'ancien fait donnait « forme juste : llamo » au
         /// professeur, qui la recopiait au tableau juste au-dessus de « il manque quelque chose à ces mots ».
         /// </summary>
@@ -392,6 +410,22 @@ namespace SchoolWebApp.Api.Services
         /// de voix REÇU de l'écran l'accompagne (exercice de prononciation : l'écran n'envoyait pas « dit au micro »).
         /// </summary>
         public static bool VenuDuMicro(bool ditAuMicro, bool? sonJusteRecu) => ditAuMicro || sonJusteRecu is not null;
+
+        /// <summary>
+        /// #111 KO lot 14 : REPÈRE DU MICRO dans le message envoyé au modèle. Tout tour d'espagnol venu du micro le porte
+        /// (fait 1 bis, <see cref="Voix.ReponseDiteAuMicro"/>, ou repère seul posé par le builder) ; les gardes de sortie
+        /// (<see cref="MicroSansReprocheGarde"/>, <see cref="FormeJusteGarde"/>) le relisent.
+        /// </summary>
+        public const string RepereMicro = "[DIT AU MICRO";
+
+        /// <summary>Le fait 5 d'un mot ✗ redit au micro (A7) commence par ces mots.</summary>
+        public const string RepereRedits = "Au micro, il a redit";
+
+        /// <summary>Le message envoyé au modèle vient-il du micro (un des repères ci-dessus) ?</summary>
+        public static bool MessageVenuDuMicro(string? messageEnvoye) =>
+            !string.IsNullOrEmpty(messageEnvoye)
+            && (messageEnvoye.Contains(RepereMicro, StringComparison.OrdinalIgnoreCase)
+                || messageEnvoye.Contains(RepereRedits, StringComparison.Ordinal));
 
         // ------------------------------------------------------------------ trous et « apprendre à dire »
 
@@ -624,7 +658,21 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         public const string PasDeOuiSurUneFaute =
             "[SA RÉPONSE CONTIENT DES FAUTES D'ÉCRITURE (voir « ÉCRIT DE L'ÉLÈVE ») : elle n'est PAS juste. Ne commence pas par "
-            + "« Oui » et ne dis pas « c'est bien ça ».]";
+            // Audit espagnol 2 (D8) : « ¡Muy bien, Léa! La frase tiene buen sentido… » sur une phrase à deux fautes.
+            + "« Oui » ni par un compliment (« ¡Muy bien! », « ¡Bien! », « Bravo », « Parfait », « Excellent »), et ne dis pas "
+            + "« c'est bien ça ».]";
+
+        /// <summary>
+        /// Audit espagnol 2 (D8) : le rappel de verdict du tour. <paramref name="rappelSansFaute"/> = le rappel #87 que le
+        /// tour recevrait sans faute (réponse courte, ou réponse suivie d'une question), null sinon. Avec des fautes tapées
+        /// sûres, c'est toujours « pas de Oui », QUELLE QUE SOIT LA LONGUEUR (une phrase longue qui répond à « Cuéntame »
+        /// n'avait que le fait d'écrit et recevait « ¡Muy bien! ») ; seule exception gardée : une copie déjà jugée (#88,
+        /// rien de plus sur une copie). Sans faute tapée : rien ne change.
+        /// </summary>
+        public static string? RappelDuVerdict(bool fautesTapees, string? rappelSansFaute, bool copieDejaJugee) =>
+            !fautesTapees ? rappelSansFaute
+            : rappelSansFaute is not null || !copieDejaJugee ? PasDeOuiSurUneFaute
+            : null;
 
         public const string JusteVeutDireBienEcrite =
             "[Cours de langue, réponse TAPÉE : « juste » veut dire aussi bien ÉCRITE (accents, ñ, ¿ ¡, article et genre). "
@@ -792,7 +840,54 @@ namespace SchoolWebApp.Api.Services
 
         /// <summary>Le professeur enseigne une langue étrangère, la réponse est tapée, et le code y voit des fautes sûres.</summary>
         public static bool FautesTapees(string? agentSlug, string? message, bool ditAuMicro) =>
-            !ditAuMicro && PromptsPedagogiques.LangueDe(agentSlug) == "es" && FautesEspagnol(message).Count > 0;
+            !ditAuMicro && PromptsPedagogiques.LangueDe(agentSlug) == "es" && FautesTapeesEspagnol(message).Count > 0;
+
+        /// <summary>
+        /// Audit espagnol 2 (D8, 🟡 3 d'Ismail) : les fautes de <see cref="FautesEspagnol"/> SAUF le mot qu'il CITE dans
+        /// une question en français sur son sens ou son écriture (« C'est quoi un medico ? », « Comment on écrit pelicula
+        /// en espagnol ? ») : ce n'est pas une réponse, il demande. Le mot reste une faute s'il revient dans une autre
+        /// phrase du message. Une faute de genre reste (« c'est bien la coche ? » propose une forme : #95 v3).
+        /// </summary>
+        public static IReadOnlyList<(string Tape, string Juste, string Pourquoi)> FautesTapeesEspagnol(string? message)
+        {
+            var fautes = FautesEspagnol(message);
+            if (fautes.Count == 0) return fautes;
+            // v2 (🟠 d'Ismail) : on ne retire QUE le mot cité, jamais toute la phrase (« Fui al cine el sabado, comment on
+            // dit film ? » : sabado reste une faute). Mot cité = 1er mot après la tournure (articles, « quoi »… sautés),
+            // ou le mot seul devant elle dans sa phrase (« pelicula ça veut dire quoi », « medico, ça s'écrit comment ? »).
+            var texte = Dit(message!);
+            var positionsCitees = new HashSet<int>();
+            var debut = 0;
+            foreach (var p in Regex.Split(texte, @"(?<=[.!?\n])"))
+            {
+                var mots = Regex.Matches(p, @"\p{L}+").ToList();
+                foreach (Match t in QuestionEnFrancaisSurUnMot().Matches(p))
+                {
+                    var apres = mots.FirstOrDefault(m => m.Index >= t.Index + t.Length && !MotsAutourDeLaQuestion.Contains(m.Value));
+                    if (apres != null) positionsCitees.Add(debut + apres.Index);
+                    var avant = mots.Where(m => m.Index + m.Length <= t.Index && !MotsAutourDeLaQuestion.Contains(m.Value)).ToList();
+                    if (avant.Count == 1) positionsCitees.Add(debut + avant[0].Index);
+                }
+                debut += p.Length;
+            }
+            if (positionsCitees.Count == 0) return fautes;
+            var cites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var ailleurs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Match m in Regex.Matches(texte, @"\p{L}+"))
+                (positionsCitees.Contains(m.Index) ? cites : ailleurs).Add(m.Value);
+            return fautes.Where(f => f.Pourquoi.StartsWith("genre") || !cites.Contains(f.Tape) || ailleurs.Contains(f.Tape)).ToList();
+        }
+
+        /// <summary>Mots sautés pour trouver le mot cité autour de la tournure (articles, liaison, restes de la tournure).</summary>
+        private static readonly HashSet<string> MotsAutourDeLaQuestion = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "un", "une", "le", "la", "les", "l", "el", "los", "las", "du", "de", "des", "d", "mot", "ce", "quoi", "koi",
+            "e", "que", "qu", "ça", "ca", "veut", "dire", "c", "est", "en", "espagnol",
+        };
+
+        /// <summary>Question en français sur le sens ou l'écriture d'un mot (avec ou sans « ? »).</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:c['’]est\s+quoi|c\s+(?:koi|quoi)|c['’]est\s+koi|comment\s+(?:on\s+)?tradui(?:t|re)|qu['’]est[\s-]ce\s+qu|(?:ça|ca|cela)\s+veut\s+dire|veut\s+dire\s+quoi|que\s+veut\s+dire|(?:ça|ca)\s+signifie|signifie\s+quoi|que\s+signifie|comment\s+(?:on\s+)?(?:dit|[ée]crit|[ée]crire|prononce)|comment\s+dit-on|comment\s+(?:ça|ca)\s+(?:se\s+dit|s['’][ée]crit|se\s+prononce)|comment\s+s['’][ée]crit|(?:ça|ca)\s+(?:se\s+dit|s['’][ée]crit)\s+comment|on\s+(?:dit|[ée]crit)\s+comment|se\s+traduit)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex QuestionEnFrancaisSurUnMot();
 
         /// <summary>La précision à joindre au rappel « commence par Oui » d'un cours de langue étrangère (null sinon).</summary>
         public static string? PrecisionDuVerdict(string? agentSlug, bool ditAuMicro) =>
@@ -834,15 +929,27 @@ namespace SchoolWebApp.Api.Services
             var nom = NomDeLaLangue.GetValueOrDefault(langue, "la langue");
             var sb = new StringBuilder();
 
+            // Fait 4 et fait 5 décidés ICI (#111 KO lot 14) : le fait 1 bis a besoin de savoir si le fait 5 parlera.
+            var apprendre = !string.IsNullOrEmpty(message) && ApprendreADire().IsMatch(Dit(message));
+            var correctionEnCours = !accueil && !apprendre && !string.IsNullOrWhiteSpace(message) && !PasseAAutreChose(message)
+                && DernierTableau(tableauProf) is { } tableauEnCours && tableauEnCours.Contains('✗');
+
             // Audit 1105 (A7) : au micro, les mots ✗ du tableau redits avec le bon son (accents perdus par la transcription).
-            var (messageAuSon, redits) = ditAuMicro && !accueil && !string.IsNullOrWhiteSpace(message)
-                ? AuSon(message, CroixDuTableau(DernierTableau(tableauProf)).Concat(fil is null ? [] : MotsEnAttente(fil, null)))
+            // #111 KO lot 14 (CAUSE) : A7 y ajoutait les mots en attente des tableaux d'AVANT (MotsEnAttente du fil) et le fait
+            // 1 bis les retirait de sa liste « transcription, pas une faute » en comptant sur le fait 5… qui ne part que si le
+            // tableau AFFICHÉ porte une ✗. « frances » (faute tapée d'une séance d'avant, laissée « pour plus tard ») redit au
+            // micro sur un tableau sans ✗ ne recevait donc plus aucun fait : le professeur le reprochait (« il manque un accent »).
+            // Désormais : « redit = corrigé » seulement pour les ✗ du tableau affiché pendant une correction en cours (fait 5) ;
+            // un mot en attente d'avant, redit au micro, reste EN ATTENTE et n'est pas reproché (fait 1 bis).
+            var (messageAuSon, redits) = ditAuMicro && correctionEnCours
+                ? AuSon(message!, CroixDuTableau(DernierTableau(tableauProf)))
                 : (message, new List<string>());
 
             // 1. Orthographe d'une réponse TAPÉE (pas au micro : elle se juge au son).
             if (langue == "es" && !ditAuMicro)
             {
-                var fautes = FautesEspagnol(message);
+                // Audit 2 (D8) : pas le mot cité dans une question en français (« C'est quoi un medico ? »).
+                var fautes = FautesTapeesEspagnol(message);
                 if (fautes.Count > 0)
                 {
                     // #95 KO lot 7 : plus de « forme juste : … » ici (le professeur la recopiait au tableau), et le
@@ -893,15 +1000,26 @@ namespace SchoolWebApp.Api.Services
                     .Where(f => !redits.Contains(f.Tape, StringComparer.OrdinalIgnoreCase)).ToList();
                 if (perdus.Count > 0)
                 {
-                    sb.Append("[DIT AU MICRO, PAS TAPÉ — la transcription a écrit ");
+                    // #111 KO lot 14 : un mot encore en attente d'une correction ÉCRITE (tableau d'avant) reste en attente ; il
+                    // n'est ni reproché ni déclaré corrigé sur ce message dit au micro.
+                    var enAttente = fil is null || accueil ? [] : MotsEnAttente(fil, null).Select(m => m.Tape)
+                        .Where(t => perdus.Any(f => string.Equals(f.Tape, t, StringComparison.OrdinalIgnoreCase))).ToList();
+                    sb.Append(RepereMicro + ", PAS TAPÉ — la transcription a écrit ");
                     // #95 KO lot 9 : « pour « está » » donnait la forme juste au professeur, qui la recopiait
                     // (« Es la misma palabra que antes, "está" », puis « réécris "Mi madre está cansada" avec l'accent »).
                     sb.Append(string.Join(", ", perdus.Select(f => $"« {f.Tape} »")));
                     sb.Append(" sans ses accents, son ñ ou son ¿ : ce n'est PAS une faute de l'élève. N'en parle pas, ne "
-                        + "réécris pas ces mots avec leurs accents, ne lui demande pas de les réécrire (ni maintenant ni "
+                        + "réécris pas ces mots avec leurs accents, ne lui demande pas de les réécrire "
+                        // #111 v2 (🟡 d'Omar) : « ni plus tard » contredisait « à reprendre plus tard à l'écrit » d'un mot en attente.
+                        + (enAttente.Count > 0 ? "maintenant" : "(ni maintenant ni plus tard)")
                         // Audit 1105 (A7) : « fais-le TAPER » (fait du micro) l'emportait : « tape-moi la phrase avec l'accent ».
-                        + "plus tard) : juge le SON. Même si tu lui avais demandé de réécrire sa phrase, ne lui demande pas "
-                        + "de la taper pour ces mots : le son suffit.]");
+                        + " : juge le SON. Même si tu lui avais demandé de réécrire sa phrase, ne lui demande pas "
+                        + "de la taper pour ces mots : le son suffit.");
+                    if (enAttente.Count > 0)
+                        sb.Append($" {string.Join(", ", enAttente.Select(t => $"« {t} »"))} attendai{(enAttente.Count > 1 ? "en" : "")}t déjà "
+                            + "une correction ÉCRITE d'avant : ce n'est pas corrigé pour autant, ça reste à reprendre plus tard À "
+                            + "L'ÉCRIT (tapé), jamais sur ce message dit au micro.");
+                    sb.Append(']');
                 }
             }
 
@@ -946,7 +1064,6 @@ namespace SchoolWebApp.Api.Services
             // 4. « Je voudrais apprendre à dire mon âge, j'ai douze ans » : pas SA phrase en modèle. #95 KO lot 7 : le
             // professeur ouvrait par « Oui, "tengo doce años" c'est exactement ça » et gardait au tableau l'ancienne
             // phrase qui la contenait déjà.
-            var apprendre = !string.IsNullOrEmpty(message) && ApprendreADire().IsMatch(Dit(message));
             if (apprendre)
             {
                 if (sb.Length > 0) sb.Append("\n\n");
@@ -959,8 +1076,7 @@ namespace SchoolWebApp.Api.Services
 
             // 5. #95 KO lot 7 : une correction EN COURS (lignes ✗ au dernier tableau) et il répond. Le professeur réécrivait
             // toute la phrase corrigée (« Hablo un poco español y francés. ») alors qu'il n'avait corrigé qu'un mot.
-            var correctionEnCours = !accueil && !apprendre && !string.IsNullOrWhiteSpace(message) && !PasseAAutreChose(message)
-                && DernierTableau(tableauProf) is { } tableau && tableau.Contains('✗');
+            // (correctionEnCours est décidé en tête, avant le fait 1 bis.)
             if (correctionEnCours)
             {
                 // Audit 1105 (A7, KO) : au MICRO, « Mi madre esta cansada » redit après ✗ « esta » : la transcription n'écrit
@@ -1011,11 +1127,13 @@ namespace SchoolWebApp.Api.Services
                     var autres = MotsEnAttente(liste, message).Select(m => m.Tape)
                         .Where(t => !reste.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList();
                     if (autres.Count > 0)
-                        sb.Append($" Des tableaux d'avant, encore à corriger : {string.Join(", ", autres.Select(t => $"« {t} »"))}.");
+                        sb.Append($" Des tableaux d'avant, encore à corriger : {string.Join(", ", autres.Select(t => $"« {t} »"))}"
+                            // #111 KO lot 14 : au micro, cette liste faisait reprocher « frances » redit à voix haute.
+                            + (ditAuMicro ? " (plus tard, à l'écrit tapé : jamais sur ce message dit au micro)." : "."));
                     sb.Append(DejaCorriges(liste, reste.Concat(autres).ToList()));
                 }
                 if (redits.Count > 0)
-                    sb.Append($" Au micro, il a redit {string.Join(", ", redits.Select(t => $"« {t} »"))} avec le bon SON (la "
+                    sb.Append($" {RepereRedits} {string.Join(", ", redits.Select(t => $"« {t} »"))} avec le bon SON (la "
                         + "transcription n'écrit pas les accents) : c'est CORRIGÉ. Valide-le sans parler d'accent et sans lui "
                         + "demander de le taper (même si tu lui avais demandé de réécrire sa phrase) ; au tableau, la forme "
                         + "juste remplace la sienne.");

@@ -4549,21 +4549,43 @@ namespace SchoolWebApp.Api.Builders.impl
                 var precisionLangue = LangueEtrangereAuTour.PrecisionDuVerdict(contexte.Conversation.AgentSlug, venuDuMicro);
                 var suffixeLangue = precisionLangue is null ? string.Empty : " " + precisionLangue;
                 var nomLangue = LangueEtrangereAuTour.NomDeLaLangueDu(contexte.Conversation.AgentSlug);
+                string? rappelSansFaute = null;
                 if (ReponseCourte.Concerne(contenu, dernierDuProfesseur))
-                    declencheur += "\n\n" + (fautesTapees ? LangueEtrangereAuTour.PasDeOuiSurUneFaute : ReponseCourte.Rappel + suffixeLangue);
+                    rappelSansFaute = ReponseCourte.Rappel + suffixeLangue;
                 // #87 v2 : cède au rappel d'exercice type (#90) et à une copie déjà jugée (#88, rien de plus sur une copie).
                 // #80 : FaitNomDuTexte reste dans la branche Concerne ci-dessus ; ce rappel reste en else if.
                 else if (!exercicesTypeEnJeu && longueurApresCopie is null
                     && ReponseCourte.ReponseAvantQuestion(contenu, dernierDuProfesseur, coursDeLangue: nomLangue is not null)
                         is { } reponseAvantQuestion)
-                    declencheur += "\n\n" + (fautesTapees
-                        ? LangueEtrangereAuTour.PasDeOuiSurUneFaute
-                        : ReponseCourte.RappelAvecQuestion(reponseAvantQuestion, venuDuMicro, nomLangue) + suffixeLangue);
+                    rappelSansFaute = ReponseCourte.RappelAvecQuestion(reponseAvantQuestion, venuDuMicro, nomLangue) + suffixeLangue;
+                // Audit espagnol 2 (D8) : avec des fautes tapées, « pas de Oui » quelle que soit la longueur de la réponse.
+                if (LangueEtrangereAuTour.RappelDuVerdict(fautesTapees, rappelSansFaute, copieDejaJugee: longueurApresCopie is not null)
+                        is { } rappelDuVerdict)
+                    declencheur += "\n\n" + rappelDuVerdict;
+            }
+
+            // SA QUESTION À LUI, PUIS TA QUESTION EN ATTENTE (audit espagnol 2, D6/D14) — voir QuestionEnAttente : pour tous
+            // les professeurs. Pas pendant un contrôle noté ni une évaluation engagée, ni s'il change d'exercice, ni dans un exercice de sons.
+            // v2 (Omar, 🔴) : ni pendant une dictée ouverte (son texte est caché).
+            if (!controleOuvert && !evaluationEngagee && !change && !enExerciceDeSons && !LecteurAuRevoir.DitAuRevoir(contenu)
+                && !QuestionEnAttente.DicteeOuverte(historique.Where(m => m.Role == "assistant").Select(m => m.Contenu))
+                && QuestionEnAttente.Concerne(contenu, historique.LastOrDefault(m => m.Role == "assistant"
+                    && !string.IsNullOrWhiteSpace(m.Contenu)
+                    && !m.Contenu!.TrimStart().StartsWith("[FICHE]", StringComparison.OrdinalIgnoreCase)
+                    && !m.Contenu.TrimStart().StartsWith("[RAPPORT]", StringComparison.OrdinalIgnoreCase))?.Contenu) is { } questionEnAttente)
+            {
+                declencheur += "\n\n" + QuestionEnAttente.Fait(questionEnAttente);
+                _logger.LogInformation("Question de l'eleve pendant une question en attente (conversation {ConversationId}).", conversationId);
             }
 
             // TAPER LE Ñ (signalement #100) — voir ClavierEspagnol : professeurs d'espagnol seulement, sur ces tours-là.
             if (ClavierEspagnol.Concerne(contexte.Conversation.AgentSlug, contenu))
                 declencheur += "\n\n" + ClavierEspagnol.FaitPour(contenu);
+
+            // IL DEMANDE UNE RÉPÉTITION ORALE (audit espagnol 2, D7) — voir DemandeDeRepetition : tous les professeurs de
+            // langue, lancée dans CE message. Pas pendant un contrôle noté, une évaluation engagée, ni un exercice de sons du code.
+            if (!controleOuvert && !evaluationEngagee && !enExerciceDeSons && DemandeDeRepetition.Concerne(contexte.Conversation.AgentSlug, contenu))
+                declencheur += "\n\n" + DemandeDeRepetition.Fait(contexte.Conversation.AgentSlug);
 
             // LE MOT DIT EN FRANÇAIS N'EST PAS UNE RÉPÉTITION (21/11/2026, signalement #57 : « Blue. Tu répètes ? » —
             // « Bleu! » — « Oui, parfait ! ») — voir RepetitionEnLangue. Commun à TOUS les professeurs de langue : le code
@@ -4913,6 +4935,12 @@ namespace SchoolWebApp.Api.Builders.impl
                     historique.Select(m => (m.Role ?? string.Empty, (string?)m.Contenu)));
                 if (faitLangue is not null) declencheur += "\n\n" + faitLangue;
             }
+
+            // #111 KO lot 14 : tout tour d'espagnol venu du micro porte le repère (≈ 5 jetons, seulement s'il manque) : la garde
+            // de sortie MicroSansReprocheGarde le relit et retire tout reproche d'accent, quel que soit le modèle.
+            if (venuDuMicro && !accueil && PromptsPedagogiques.LangueDe(contexte.Conversation.AgentSlug) == "es"
+                && !LangueEtrangereAuTour.MessageVenuDuMicro(declencheur))
+                declencheur += "\n\n" + LangueEtrangereAuTour.RepereMicro + "]";
 
             // LA VITESSE D'ÉCOUTE, MÊME CHEMIN QUE LE TEMPS : elle vit dans le
             // navigateur, elle voyage avec le tour de l'élève, et elle n'est

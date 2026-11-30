@@ -85,6 +85,43 @@ namespace SchoolWebApp.Tests.CorpusRejeu
         private static Regex RegexPrivee(Type type, string nom) =>
             (Regex)type.GetMethod(nom, BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, null)!;
 
+        // ------------------------------------------------------------------ FormeJusteGarde (pire cas sur le corpus prof)
+
+        /// <summary>
+        /// Audit espagnol 2 (D12/D10) : chaque message prof du corpus passé dans la garde, avec des mots courants en attente
+        /// (accueil) ou un ✗ de pronom réfléchi au tableau. « = » si rien ne change. Pour(fil, reponse[, accueil]) par réflexion
+        /// (le paramètre accueil n'existe pas avant D12).
+        /// </summary>
+        [Fact]
+        public void FormeJusteGarde_instantane()
+        {
+            var pour = typeof(FormeJusteGarde).GetMethod("Pour", BindingFlags.NonPublic | BindingFlags.Static)!;
+            object? Garde(List<(string Role, string? Contenu)> fil, string? reponse, bool accueil) =>
+                pour.Invoke(null, pour.GetParameters().Length == 3 ? [fil, reponse, accueil] : [fil, reponse]);
+            string Filtre(object? g, string texte)
+            {
+                if (g is not FormeJusteGarde garde) return "pas de garde";
+                return Reecrit(texte, garde.Passer(texte) + garde.Terminer());
+            }
+            var accueil = new List<(string Role, string? Contenu)>
+            {
+                ("user", "Ayer mi padre comio en casa. Mi madre esta cansada. Me yamo Adam, hablo espanol y frances."),
+                ("assistant", "[ARDOISE]\nAyer mi padre comio en casa. Mi madre esta cansada. Me yamo Adam, hablo espanol y frances.\n"
+                    + "✗ « comio » : il manque un accent écrit\n✗ « esta » : il manque un accent écrit\n✗ « yamo » : graphie\n"
+                    + "✗ « espanol » : il manque un signe sur une lettre\n✗ « frances » : il manque un accent écrit\n[/ARDOISE]\n¿Lo corriges?"),
+            };
+            Ecrire("FormeJusteGarde.accueil-mots-en-attente.prof", Profs.Value, m => Filtre(Garde(accueil, null, true), m.Texte));
+            foreach (var (nom, eleve, ardoise) in new[]
+            {
+                ("yo-se", "Yo se ducho por la mañana.", "Yo se ducho por la mañana.\n✗ « se » : ce pronom ne va pas avec « yo »"),
+                ("tu-se", "Tú se levantas temprano.", "Tú se levantas temprano.\n✗ « se » : ce pronom ne va pas avec « tú »"),
+            })
+            {
+                var fil = new List<(string Role, string? Contenu)> { ("user", eleve), ("assistant", "[ARDOISE]\n" + ardoise + "\n[/ARDOISE]\n¿Qué pronombre va?") };
+                Ecrire($"FormeJusteGarde.pronom-{nom}.prof", Profs.Value, m => Filtre(Garde(fil, "Je sais pas.", false), m.Texte));
+            }
+        }
+
         // ------------------------------------------------------------------ ReponseCourte
 
         [Fact]
@@ -209,6 +246,26 @@ namespace SchoolWebApp.Tests.CorpusRejeu
             Ecrire("EcartsDictee.ParleDeCorrection.eleve", Eleves.Value, m => regex.IsMatch(m.Texte));
         }
 
+        // ------------------------------------------------------------------ audit espagnol 2, D7 : répétition orale
+
+        /// <summary>
+        /// D7 : DemandeDeRepetition (lu par réflexion : « absent » dans les versions qui ne l'ont pas) et le chargement de
+        /// l'expression orale par DetecteurExercicesLangue, sur chaque message élève et chaque message prof seul.
+        /// </summary>
+        [Fact]
+        public void RepetitionOrale_instantane()
+        {
+            var type = typeof(ReponseCourte).Assembly.GetType("SchoolWebApp.Api.Services.DemandeDeRepetition");
+            var concerne = type?.GetMethod("Concerne", BindingFlags.Public | BindingFlags.Static);
+            Ecrire("DemandeDeRepetition.Concerne.espagnol.eleve", Eleves.Value,
+                m => concerne is null ? "absent" : concerne.Invoke(null, ["agent-espagnol", m.Texte]));
+            Ecrire("DetecteurExercicesLangue.ExpressionOrale.eleve", Eleves.Value,
+                m => DetecteurExercicesLangue.Concernes([], m.Texte).Contains(SchoolWebApp.Api.Services.Prompts.PromptsPedagogiques.ExerciceLangue.ExpressionOrale));
+            Ecrire("DetecteurExercicesLangue.ExpressionOrale.prof", Profs.Value,
+                m => DetecteurExercicesLangue.Concernes([new SchoolWebApp.Domain.Models.Message { Role = "assistant", Contenu = m.Texte }], "ok")
+                    .Contains(SchoolWebApp.Api.Services.Prompts.PromptsPedagogiques.ExerciceLangue.ExpressionOrale));
+        }
+
         // ------------------------------------------------------------------ #89 lot 11 : dictée mise de côté
 
         /// <summary>
@@ -236,6 +293,59 @@ namespace SchoolWebApp.Tests.CorpusRejeu
             Ecrire("NouvelleVersionDuTexte.DicteeMiseDeCote.eleve", Eleves.Value, m => Ferme((true, accueil), (false, m.Texte)));
             Ecrire("NouvelleVersionDuTexte.DicteeMiseDeCote.nouvelle-dictee-apres.eleve", Eleves.Value,
                 m => Ferme((true, accueil), (false, m.Texte), (true, dicte), (false, "sac pot ru"), (true, comparaison), (false, "rue")));
+        }
+
+        // ------------------------------------------------------------------ audit espagnol 2, D6/D14 : question en attente
+
+        /// <summary>
+        /// D6/D14 : QuestionEnAttente (lu par réflexion : « absent » dans les versions qui ne l'ont pas). « .eleve » : chaque
+        /// message élève face à une question d'exercice en attente (maths, langue) ; « .prof » : la question en attente lue
+        /// dans chaque message prof, face à une question de l'élève fixe.
+        /// </summary>
+        [Fact]
+        public void QuestionEnAttente_instantane()
+        {
+            var type = typeof(ReponseCourte).Assembly.GetType("SchoolWebApp.Api.Services.QuestionEnAttente");
+            var concerne = type?.GetMethod("Concerne", BindingFlags.Public | BindingFlags.Static);
+            object? Q(string eleve, string prof) => concerne is null ? "absent" : concerne.Invoke(null, [eleve, prof]);
+            Ecrire("QuestionEnAttente.Concerne.maths.eleve", Eleves.Value, m => Q(m.Texte, Question));
+            Ecrire("QuestionEnAttente.Concerne.espagnol.eleve", Eleves.Value,
+                m => Q(m.Texte, "¡Sí, muy bien! Y ahora : comment dit-on « vert » en espagnol ?"));
+            Ecrire("QuestionEnAttente.Concerne.prof", Profs.Value,
+                m => Q("Attends, pourquoi on dit « el agua » alors que agua c'est féminin ?", m.Texte));
+        }
+
+        // ------------------------------------------------------------------ #111 KO lot 14 (Mins) : micro sans reproche d'accent
+
+        /// <summary>
+        /// #111 KO lot 14 : (1) le fait de langue AU MICRO avec « frances » en attente d'un tableau d'avant (tableau affiché
+        /// sans ✗) ; (2) pire cas de la garde de sortie MicroSansReprocheGarde allumée sur TOUS les messages du prof (en
+        /// prod : espagnol dit au micro seulement). Garde lue par réflexion : « absent » sur une version qui ne l'a pas.
+        /// </summary>
+        [Fact]
+        public void MicroSansReproche111Lot14_instantane()
+        {
+            var fil = new List<(string Role, string? Contenu)>
+            {
+                ("user", "Hablo un poco español y frances."),
+                ("assistant", "Presque ! [ARDOISE]\nHablo un poco español y frances.\n✗ « frances » : il manque un accent écrit\n[/ARDOISE]\nRéécris ce mot."),
+                ("user", "on garde frances pour plus tard"),
+                ("assistant", "D'accord. [ARDOISE]\n¿Hablas otros idiomas?\n[/ARDOISE]\n¿Hablas otros idiomas?"),
+            };
+            var t = LangueEtrangereAuTour.TableauAffiche(fil);
+            Ecrire("LangueEtrangereAuTour.Fait.espagnol-micro-frances-en-attente.eleve", Eleves.Value,
+                m => LangueEtrangereAuTour.Fait("agent-espagnol", "CINQUIEME", m.Texte, fil[^1].Contenu, null, true,
+                    porteurDuTableau: t.Porteur, reponsesDepuisLeTableau: t.ReponsesDepuis, fil: fil));
+            var type = typeof(LangueEtrangereAuTour).Assembly.GetType("SchoolWebApp.Api.Services.MicroSansReprocheGarde");
+            var depuis = type?.GetMethod("Depuis", BindingFlags.Public | BindingFlags.Static);
+            Ecrire("MicroSansReprocheGarde.prof", Profs.Value, m =>
+            {
+                if (depuis is null) return "absent";
+                var g = depuis.Invoke(null, ["agent-espagnol", "x\n\n[DIT AU MICRO]", false])!;
+                var passer = (string)type!.GetMethod("Passer")!.Invoke(g, [m.Texte])!;
+                var fin = (string)type.GetMethod("Terminer")!.Invoke(g, null)!;
+                return Reecrit(m.Texte, passer + fin);
+            });
         }
     }
 }
