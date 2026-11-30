@@ -156,6 +156,11 @@ namespace SchoolWebApp.Api.Services
         public static (long N, long A, long B)? AffirmationDeLEleve(string? message, string contexte = "")
         {
             if (string.IsNullOrWhiteSpace(message)) return null;
+            // KO #77 lot 16 (CAUSE PROFONDE) : en production, `message` est le déclencheur du builder = la parole de l'élève
+            // SUIVIE des faits du tour (« \n\n[… »). Or `RegleDesReponsesFausses` (« [QUAND TU LUI DIS QUE C'EST FAUX… »)
+            // part à CHAQUE tour hors contrôle : `Rapporte()` y trouvait « c'est faux » → null, donc ni fait ni garde,
+            // jamais. On ne lit que la parole de l'élève.
+            message = ParoleDeLEleve(message);
             // CORRIGER d'Ismail (lot 13 v2, point 2) : l'élève qui CONTESTE ou RAPPORTE (« tu as dit que… », « pourquoi tu
             // dis que… », « c'est faux », « tu t'es trompée ») n'affirme rien : null (ni fait ni garde).
             if (Rapporte().IsMatch(Normaliser(message))) return null;
@@ -180,6 +185,19 @@ namespace SchoolWebApp.Api.Services
             }
             return null;
         }
+
+        /// <summary>
+        /// KO #77 lot 16 : la parole de l'élève seule, sans les faits que le builder ajoute derrière (le premier bloc
+        /// « [ » en début de ligne : « \n\n[RÈGLE…] », « \n[TABLEAU…] »). Un message sans fait est rendu tel quel.
+        /// </summary>
+        public static string ParoleDeLEleve(string message)
+        {
+            var debut = DebutDesFaits().Match(message);
+            return debut.Success ? message[..debut.Index] : message;
+        }
+
+        [GeneratedRegex(@"(?:\r?\n[ \t]*)+\[")]
+        private static partial Regex DebutDesFaits();
 
         // CORRIGER d'Ismail (lot 13 v2, point 2) : négation AVANT l'affirmation, dans la même proposition (« Ce n'est pas
         // vrai que 700… », « Je crois pas que 700… »). « Non, 700 est… » et « …, non ? » restent des affirmations.
