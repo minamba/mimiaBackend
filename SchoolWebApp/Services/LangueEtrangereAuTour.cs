@@ -418,6 +418,67 @@ namespace SchoolWebApp.Api.Services
             + "une ligne (« Mi madre está cansada hoy. » puis « estar : un état passager ») ; jamais la phrase seule. Si "
             + "elle est fausse : sa phrase telle qu'il l'a écrite + une ligne ✗ par faute que tu cites.]";
 
+        /// <summary>#104 KO lot 10 : tous les mots ✗ du tableau sont réécrits justes, aucune faute vue par le code.</summary>
+        public const string ToutCorrige =
+            "[IL A CORRIGÉ TOUS LES MOTS ✗ DU TABLEAU : valide-le, et ce message contient OBLIGATOIREMENT un [ARDOISE] qui "
+            + "remplace l'ancien : sa phrase juste telle qu'il vient de l'écrire, puis juste dessous la règle en une ligne "
+            + "(« estar : un état passager »), sans plus aucune ligne ✗. Sans [ARDOISE], le tableau garderait sa phrase "
+            + "fausse.]";
+
+        /// <summary>#100 KO lot 10 : une autre phrase dans la langue pendant une correction en cours.</summary>
+        public static string JugerLAutrePhraseDAbord(string phrase, string nomLangue) =>
+            $"[IL A ÉCRIT UNE AUTRE PHRASE EN {nomLangue.ToUpperInvariant()} : « {phrase} ». Ce n'est pas la correction "
+            + "attendue, mais c'est une phrase à JUGER, et D'ABORD : ta première phrase la cite et dit si elle est juste "
+            + "(« … : c'est juste ! ») ou nomme sa faute. Ensuite réponds à sa question s'il en pose une. Enfin seulement, "
+            + "reviens aux mots ✗ du tableau.]";
+
+        /// <summary>Mots-outils français qui ne sont pas espagnols (« la », « que », « me » écartés).</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:je|j['’]|tu|il|elle|n['’]|pas|le|les|des|du|est|c['’]est|mon|ma|mes|sur|avec|pour|ai|suis|comment|quoi|et|qui|ce|donc|mais|voudrais|veux|fais|peux)(?!\p{L})", RegexOptions.IgnoreCase)]
+        private static partial Regex MotOutilFrancais();
+
+        private static string SansAccents(string s)
+        {
+            var d = s.Normalize(NormalizationForm.FormD);
+            return new string(d.Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
+                != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray()).ToLowerInvariant();
+        }
+
+        /// <summary>
+        /// #100 KO lot 10 : les phrases de <paramref name="message"/> écrites dans la langue (pas en français, 2 mots au
+        /// moins, suite continue depuis la première), si AUCUNE n'est un essai sur la phrase du tableau (la moitié de ses
+        /// mots, accents ignorés). Null sinon : il corrige (même mal), ou il n'écrit qu'en français.
+        /// </summary>
+        internal static string? AutrePhraseDansLaLangue(string? message, string tableau)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return null;
+            var motsTableau = tableau.Split('\n').Where(l => !l.Contains('✗'))
+                .SelectMany(l => Regex.Matches(SansAccents(l), @"\p{L}+").Select(m => m.Value)).ToHashSet();
+            if (motsTableau.Count == 0) return null;
+            var phrases = Regex.Split(Dit(message), @"(?<=[.!?…])\s+|\n+").Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+            List<string> Mots(string p) => Regex.Matches(SansAccents(p), @"\p{L}+").Select(m => m.Value).ToList();
+            // Un essai sur la phrase du tableau, n'importe où dans le message : il corrige, rien à ajouter.
+            if (phrases.Any(p => Mots(p).Distinct().Count(motsTableau.Contains) * 2 >= motsTableau.Count)) return null;
+            var dansLaLangue = new List<string>();
+            foreach (var p in phrases)
+            {
+                if (p.Contains('?') || p.Contains('¿') || Mots(p).Count < 2 || EnFrancais(p)) break;
+                dansLaLangue.Add(p);
+            }
+            return dansLaLangue.Count > 0 ? string.Join(" ", dansLaLangue) : null;
+        }
+
+        /// <summary>Deux mots-outils français, ou un seul sans aucun signe de la langue (mot-outil, ñ, accent aigu sur a/i/o/u).</summary>
+        private static bool EnFrancais(string phrase)
+        {
+            var fr = MotOutilFrancais().Matches(phrase).Count;
+            if (fr >= 2) return true;
+            if (fr == 0) return false;
+            var mots = Regex.Matches(phrase.ToLowerInvariant(), @"\p{L}+").Select(m => m.Value);
+            var signe = phrase.IndexOfAny(['ñ', 'Ñ', 'á', 'í', 'ó', 'ú', '¡']) >= 0
+                || MotsOutils.Values.Any(l => mots.Any(m => l.Contains(m) && m is not ("es" or "y" or "un" or "une")));
+            return !signe;
+        }
+
         /// <summary>La même précision hors espagnol (Marine, anglais…) : sans « ñ, ¿ ¡ ».</summary>
         public const string JusteVeutDireBienEcriteAutres =
             "[Cours de langue, réponse TAPÉE : « juste » veut dire aussi bien ÉCRITE (orthographe exacte de chaque mot). "
@@ -587,6 +648,17 @@ namespace SchoolWebApp.Api.Services
                         + "pas réécrits (oubliés ou laissés de côté), redemande-les en les citant EXACTEMENT comme ci-dessus, "
                         + "jamais avec la lettre ou l'accent qui manque, ni dans « complète avec … ».");
                 sb.Append(']');
+
+                // #104 KO lot 10 : il a corrigé le DERNIER mot ✗ (« Mi madre está cansada hoy. ») et le professeur a dit
+                // « ¡Perfecto! » sans [ARDOISE] : le tableau a gardé sa phrase fausse et sa ligne ✗ jusqu'à la fin.
+                // « remplace seulement ce qu'il vient de corriger » ne suffisait pas : le code le dit, au tour même.
+                if (reste.Count == 0 && (langue != "es" || ditAuMicro || FautesEspagnol(message).Count == 0))
+                    sb.Append("\n\n").Append(ToutCorrige);
+                // #100 KO lot 10 : on attend la phrase du tableau et il écrit UNE AUTRE phrase dans la langue (« Me llamo
+                // Adam. Hablo un poco español. » + une question sur le ñ) : « redemande-les » l'emportait, sa phrase n'était
+                // jamais jugée. Le code la cite et fixe l'ordre : verdict, réponse à sa question, retour au tableau.
+                else if (reste.Count > 0 && AutrePhraseDansLaLangue(message, DernierTableau(dernierDuProfesseur)!) is { } autre)
+                    sb.Append("\n\n").Append(JugerLAutrePhraseDAbord(autre, nom));
             }
 
             // 5 bis. #104 KO lot 8 : après une bonne réponse, la forme juste s'écrivait SEULE au tableau (« Mi madre está
