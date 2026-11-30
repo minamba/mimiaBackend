@@ -341,7 +341,9 @@ namespace SchoolWebApp.Api.Services
                 x.ToString().Normalize(NormalizationForm.FormD)[0];
         }
 
-        [GeneratedRegex(@"corrig", RegexOptions.IgnoreCase)]
+        // #112 : « il A corrigé », pas « tu m'aides à corriger » (message réel d'Adam : « On laisse la dictée. Je voudrais
+        // écrire la suite d'une petite histoire sur un chat, je l'écris et tu m'aides à corriger. » → « chat » compté juste).
+        [GeneratedRegex(@"\bcorrig(é|ée|és|ées)(?!\w)|\b(ai|deja|déjà)\s+(deja\s+|déjà\s+)?corrige(?!\w)", RegexOptions.IgnoreCase)]
         private static partial Regex ParleDeCorrection();
 
         /// <summary>

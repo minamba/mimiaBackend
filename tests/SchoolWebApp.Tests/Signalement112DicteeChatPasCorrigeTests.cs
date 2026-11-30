@@ -27,10 +27,37 @@ namespace SchoolWebApp.Tests
             E("nez"),
             P("[DICTEE_ABANDONNEE]"),
             P("[DICTEE_AU_TABLEAU]7[/DICTEE_AU_TABLEAU]\nOn reprend ta dictée. Erreur n°3 : il manque la lettre « t » dans « cha »."),
-            E("On passe aux mots contraires, s'il te plaît."),
+            // Messages EXACTS de l'élève (base, élève de test 26, 30/11 03:46-03:50 UTC, ids 12416-12420).
+            E("On laisse la dictée. Je voudrais écrire la suite d'une petite histoire sur un chat, je l'écris et tu m'aides à corriger."),
+            P("D'accord, écris ta suite, je t'aide ensuite."),
+            E("le chat se reveil et il mange sa pâté. il et content"),
+            P("Regarde « se reveil » et « sa pâté »."),
+            E("Je continue l'histoire : le chat se reveil et il mange sa pâté. il est content"),
             P("On passe aux mots contraires ! Grand."),
             E("petit"),
         ];
+
+        /// <summary>LE message réel qui faisait compter « chat » : une DEMANDE de correction, juste après « Erreur n°3 … « cha » ».</summary>
+        private const string MessageReel12416 =
+            "On laisse la dictée. Je voudrais écrire la suite d'une petite histoire sur un chat, je l'écris et tu m'aides à corriger.";
+
+        [Fact]
+        public void Message_reel_tu_m_aides_a_corriger_ne_vaut_pas_chat_corrige()
+        {
+            Assert.Empty(EcartsDictee.DejaCorriges(Dicte, Copie, new[] { MessageReel12416 }));
+            var fil = new[] { E("x\n[DICTÉE AU CLAVIER]"), P("Erreur n°3 : il manque la lettre « t » dans « cha »."), E(MessageReel12416) };
+            Assert.Null(EcartsDictee.FaitDejaCorrigesDansLeFil(Dicte, Copie, fil));
+        }
+
+        [Theory]
+        [InlineData("j'ai corrigé chat")]
+        [InlineData("chat, je l'ai déjà corrigé")]
+        [InlineData("deja corrige chat")]
+        public void Il_dit_l_avoir_corrige_compte(string eleve)
+        {
+            var fil = new[] { E("x\n[DICTÉE AU CLAVIER]"), P("Erreur n°3 : « cha »."), E(eleve) };
+            Assert.Contains("n°3 (« chat »)", EcartsDictee.FaitDejaCorrigesDansLeFil(Dicte, Copie, fil)!);
+        }
 
         [Fact]
         public void Reprise_d_Adam_chat_jamais_reecrit_reste_a_corriger()
@@ -113,6 +140,8 @@ namespace SchoolWebApp.Tests
         [InlineData("c'est rue ?")]
         [InlineData("je sais pas écrire rue")]
         [InlineData("ru")]
+        [InlineData("tu peux m'aider à corriger rue et la suite de mon histoire")] // demande, pas un constat
+        [InlineData("on corrigera rue plus tard, je veux écrire une histoire")]
         public void Les_regles_du_107_tiennent_toujours(string eleve)
         {
             var fil = new[] { E("x\n[DICTÉE AU CLAVIER]"), P("Erreur n°1 : « ru »."), E(eleve) };
