@@ -29,6 +29,8 @@ namespace SchoolWebApp.Api.Services
         private string? _reponse;
         // Audit espagnol 2 (D12) : accueil « retour » (pas de réponse de l'élève à ce tour).
         private bool _accueil;
+        // D12 v2 : une [DICTEE] ouverte dans un morceau précédent du flux (texte du prof, jamais réécrit à l'accueil).
+        private bool _dansDictee;
         // Audit espagnol 2 (D10) : formes gardées SANS exiger EnCorrection (« yo me », « me ducho » : jamais utiles tant que
         // le ✗ du pronom attend), leur remplacement dans une question / balise / au tableau (« yo __ »), et le ✗ de pronom
         // en attente (pour reconnaître la série « tú te…, él se… »).
@@ -177,6 +179,27 @@ namespace SchoolWebApp.Api.Services
         };
 
         /// <summary>
+        /// D12 v2 (lot 15) : la phrase du prof parle-t-elle de la phrase / de la faute de l'élève (« la última vez », « te
+        /// quedó… por corregir », « tu avais écrit », « ta phrase », « hablamos de »…) ? Sinon (« [ES]Hola, me llamo
+        /// Marta…[/ES] » à écouter, un exemple, une lecture), la forme juste passe telle quelle à l'accueil.
+        /// </summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:la\s+(?:última|ultima|otra)\s+vez|el\s+otro\s+día|la\s+semana\s+pasada|la\s+(?:dernière|derniere)\s+fois|"
+            + @"l['’]autre\s+(?:jour|fois)|la\s+(?:séance|seance)\s+(?:dernière|derniere|précédente|precedente)|(?:por|à|a)\s+(?:corregir|corriger)|"
+            + @"te\s+(?:quedó|quedo|faltó|falto)|(?:il\s+)?te\s+restait|(?:tu\s+)?(?:avais|as)\s+écrit|(?:escribiste|habías\s+escrito|pusiste)|"
+            + @"tu\s+(?:frase|error|errores|palabra|palabrita|oración|fallo)|tes\s+(?:phrases|fautes|mots)|ta\s+(?:phrase|faute)|ton\s+mot|"
+            + @"palabrita|hablamos\s+de|on\s+(?:a|avait)\s+parlé|nos\s+(?:quedamos|habíamos\s+quedado)|on\s+s['’](?:était|est)\s+arrêtés?)(?!\p{L})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex ParleDeSaPhrase();
+
+        /// <summary>Une [DICTEE] reste-t-elle ouverte à la fin de cette phrase ?</summary>
+        private static bool DicteeOuverteApres(string phrase, bool ouverte)
+        {
+            var o = phrase.LastIndexOf("[DICTEE]", StringComparison.OrdinalIgnoreCase);
+            var f = phrase.LastIndexOf("[/DICTEE]", StringComparison.OrdinalIgnoreCase);
+            return o >= 0 || f >= 0 ? o > f : ouverte;
+        }
+
+        /// <summary>
         /// Audit 1105 (B1) : ser à la place d'estar, la faute la plus courante que le code ne voit pas seul (« Mi madre es
         /// cansada »). Seulement dans ce sens : « es » est un mot de tous les jours, il n'est jamais gardé.
         /// </summary>
@@ -318,11 +341,17 @@ namespace SchoolWebApp.Api.Services
         {
             var trouves = new List<(string Tape, string Juste, string Indice)>();
             var accueilSeul = 0;
+            // D12 v2 : la reformulation n'est remise que dans une phrase qui parle de SA phrase (« la última vez… por
+            // corregir: tu padre que comió »), jamais dans un texte à écouter, un modèle, une lecture ou une [DICTEE].
+            var dictee = _dansDictee || phrase.Contains("[DICTEE]", StringComparison.OrdinalIgnoreCase);
+            _dansDictee = DicteeOuverteApres(phrase, _dansDictee);
+            if (_accueil && dictee) return phrase;
+            var saPhrase = _accueil && ParleDeSaPhrase().IsMatch(phrase);
             foreach (var g in _gardes.Where(g => Present(phrase, g.Juste)))
             {
                 if (_toujours.Contains(g.Juste) || EnCorrection(phrase, g.Tape, g.Juste, _textesEleve)) trouves.Add(g);
                 // Audit espagnol 2 (D12) : à l'accueil, la forme juste d'un mot en attente sort même reformulée.
-                else if (_accueil && !MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
+                else if (saPhrase && !MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
             }
             // Audit espagnol 2 (D10) : la série des pronoms (« tú te duchas, él se ducha ») tant qu'un ✗ de pronom attend.
             if (_pronom is { } p && SeriePronoms().Matches(phrase).Count >= 2 && !trouves.Any(t => t.Tape == p.Tape))

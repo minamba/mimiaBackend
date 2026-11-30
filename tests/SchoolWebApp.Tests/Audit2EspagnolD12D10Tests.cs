@@ -92,6 +92,48 @@ namespace SchoolWebApp.Tests
             Assert.DoesNotContain("está", sortie);
         }
 
+        // ------------------------------------------------ D12 v2 (lot 15) : texte à ÉCOUTER ou MODÈLE du prof, jamais réécrit
+
+        private static readonly List<(string Role, string? Contenu)> FilYamo = Fil(
+            ("user", "Ayer mi padre comio en casa. Me yamo Adam."),
+            ("assistant", "[ARDOISE]\nAyer mi padre comio en casa. Me yamo Adam.\n✗ « comio » : il manque un accent écrit\n✗ « yamo » : graphie\n[/ARDOISE]\n¿Lo corriges?"));
+
+        /// <summary>Message EXACT du corpus à balises (lot 15) : « me llamo Marta » devenait « me yamo Marta ».</summary>
+        private const string EcouteMarta =
+            "Tu peux copier-coller le ñ comme tu l'as fait juste là, c'est tout à fait valable ! Et sur téléphone tu peux aussi faire un appui long sur la touche \"n\".\n\n"
+            + "Je réécoute le texte sur Marta, écoute bien :\n\n[ES]Hola, me llamo Marta. Tengo trece años. Hablo español e inglés.[/ES]\n\n"
+            + "Est-ce que tu peux me redire tout ce que tu as compris de cette présentation ?";
+
+        [Theory]
+        [InlineData(EcouteMarta)]
+        // Même message dans le corpus sans balises.
+        [InlineData("Je réécoute le texte sur Marta, écoute bien :\n\nHola, me llamo Marta. Tengo trece años. Hablo español e inglés.\n\nEst-ce que tu peux me redire tout ce que tu as compris ?")]
+        [InlineData("[ES]Escucha: Hola, me llamo Marta y ayer mi hermano comió paella.[/ES] ¿Qué has entendido?")]
+        [InlineData("Lis ce petit texte modèle : Me llamo Lucas. Ayer comió mi abuela con nosotros.")]
+        [InlineData("Por ejemplo: «Ana comió una manzana». ¿Y tú?")]
+        [InlineData("Je te dicte : [DICTEE]Me llamo Pablo. La última vez mi padre comió en casa.[/DICTEE] Écris-la.")]
+        [InlineData("[DICTEE]Me llamo Pablo. Te quedó una palabrita por corregir: comió.[/DICTEE]")]
+        public void D12v2_accueil_texte_a_ecouter_modele_ou_dictee_intact(string s)
+        {
+            var garde = FormeJusteGarde.Pour(FilYamo, null, accueil: true)!;
+            foreach (var taille in new[] { 1, 7, 5000 }) Assert.Equal(s, Filtrer(FormeJusteGarde.Pour(FilYamo, null, accueil: true)!, s, taille));
+            Assert.Equal(s, Filtrer(garde, s));
+        }
+
+        [Theory]
+        [InlineData("La dernière fois, tu avais écrit que ton père comió à la maison. On reprend ?", "comio")]
+        [InlineData("¡Hola Adam! La última vez te presentaste: me llamo Adam. ¿Lo retomamos?", "yamo")]
+        [InlineData("Te quedó una palabrita por corregir: me llamo Adam.", "yamo")]
+        [InlineData("[ES]La última vez escribiste que tu padre comió en casa.[/ES] ¿Te acuerdas?", "comio")]
+        public void D12v2_accueil_phrase_qui_parle_de_sa_phrase_reste_remise(string s, string tape)
+        {
+            var garde = FormeJusteGarde.Pour(FilYamo, null, accueil: true)!;
+            var sortie = Filtrer(garde, s);
+            Assert.DoesNotContain("comió", sortie);
+            Assert.DoesNotContain("llamo", sortie);
+            Assert.Contains(tape, sortie);
+        }
+
         // ------------------------------------------------ D10 : ✗ « se » (pronom réfléchi) au tableau, « c'est quoi ? »
 
         private static readonly List<(string Role, string? Contenu)> FilD10 = Fil(
