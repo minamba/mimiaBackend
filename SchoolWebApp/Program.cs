@@ -316,6 +316,13 @@ builder.Services.AddScoped<IControleScolaireRepository, ControleScolaireReposito
 builder.Services.AddScoped<IExamenBlancRepository, ExamenBlancRepository>();
 // LES ANNALES (29/11/2026) : sujets de l'année précédente, fiches de structure, recherche annuelle.
 builder.Services.AddScoped<IAnnaleRepository, AnnaleRepository>();
+// LES CONVERSIONS META (01/12/2026) : repère publicitaire du parent, StartTrial et Subscribe envoyés par le serveur.
+// Le jeton (Meta__JetonConversions) ne vient que de la configuration ; sans lui, rien ne part.
+builder.Services.AddScoped<IRepereMetaRepository, SchoolWebApp.Dal.Repositories.RepereMetaRepository>();
+builder.Services.Configure<SchoolWebApp.Api.Services.Publicite.OptionsMeta>(
+    builder.Configuration.GetSection(SchoolWebApp.Api.Services.Publicite.OptionsMeta.Section));
+builder.Services.AddHttpClient<SchoolWebApp.Api.Services.Publicite.IConversionsMetaService,
+    SchoolWebApp.Api.Services.Publicite.ConversionsMetaService>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddScoped<ICalendrierExamensRepository, CalendrierExamensRepository>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.CalendrierExamensService>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.ExamensBlancsService>();
@@ -708,6 +715,7 @@ builder.Services.AddHostedService<SchoolWebApp.Api.Workers.PodcastsWorker>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.DeplacementPlanchesWorker>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.DeplacementPiecesModelesWorker>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.PurgePiecesSignalementsWorker>();
+builder.Services.AddHostedService<SchoolWebApp.Api.Workers.PurgeReperesMetaWorker>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.PurgeCoursControlesWorker>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.PurgeExamensBlancsWorker>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.ExamensBlancsWorker>();

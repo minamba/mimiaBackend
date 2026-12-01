@@ -4752,6 +4752,42 @@ namespace SchoolWebApp.Dal.Migrations
                     b.ToTable("Recharge", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.RepereMetaParent", b =>
+                {
+                    b.Property<int>("ParentId")
+                        .HasColumnType("int")
+                        .HasColumnName("parent_id");
+
+                    b.Property<DateTime?>("EssaiEnvoyeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("essai_envoye_le");
+
+                    b.Property<string>("Fbc")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("fbc");
+
+                    b.Property<string>("Fbp")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("fbp");
+
+                    b.Property<string>("Navigateur")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("navigateur");
+
+                    b.Property<DateTime>("ReleveLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("releve_le");
+
+                    b.HasKey("ParentId");
+
+                    b.ToTable("RepereMetaParent", (string)null);
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.Reglage", b =>
                 {
                     b.Property<int>("Id")
@@ -6365,6 +6401,15 @@ namespace SchoolWebApp.Dal.Migrations
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.Offre", b =>
                 {
                     b.Navigation("Abonnements");
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.RepereMetaParent", b =>
+                {
+                    b.HasOne("SchoolWebApp.Dal.Entities.Parent", null)
+                        .WithOne()
+                        .HasForeignKey("SchoolWebApp.Dal.Entities.RepereMetaParent", "ParentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.Parent", b =>

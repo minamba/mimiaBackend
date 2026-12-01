@@ -108,6 +108,7 @@ namespace SchoolWebApp.Api.Controllers
             [FromQuery] string periodicite,
             [FromServices] ICaisseStripeService caisse,
             [FromServices] IOptions<OptionsStripe> stripe,
+            [FromServices] SchoolWebApp.Api.Services.Publicite.IConversionsMetaService conversions,
             [FromServices] ITelegramService telegram,
             CancellationToken ct) =>
             Executer(async parentId =>
@@ -147,6 +148,10 @@ namespace SchoolWebApp.Api.Controllers
                         offre, formule.EstEssai ? "essai gratuit" : "compte exempte");
 
                     var direct = await _abonnements.SouscrireAsync(parentId, offre, periodicite, null, ct);
+
+                    // PUBLICITÉ (01/12/2026) : l'essai pris depuis la page des tarifs compte comme celui de « Commencer
+                    // gratuitement » (jamais un compte exempté, qui n'est pas un essai).
+                    if (formule.EstEssai && EssaiToutJusteOuvert(direct)) await conversions.EssaiOuvertAsync(parentId, ct);
                     return direct is null ? NotFound(new { message = "Formule inconnue." }) : Ok(direct);
                 }
 
@@ -244,15 +249,25 @@ namespace SchoolWebApp.Api.Controllers
         [Authorize]
         [SwaggerResponse(200, "L'essai ouvert, ou l'abonnement déjà en place.", typeof(EtatQuota))]
         [SwaggerResponse(404, "Aucune offre d'essai active.")]
-        public Task<IActionResult> Essai(CancellationToken ct) =>
+        public Task<IActionResult> Essai(
+            [FromServices] SchoolWebApp.Api.Services.Publicite.IConversionsMetaService conversions, CancellationToken ct) =>
             Executer(async parentId =>
             {
                 var etat = await _abonnements.OuvrirEssaiAsync(parentId, ct);
+
+                // PUBLICITÉ (01/12/2026) : l'essai vient VRAIMENT de s'ouvrir (la route rend aussi l'état d'un compte
+                // déjà abonné) — StartTrial, si le parent avait accepté la publicité. Jamais bloquant.
+                if (EssaiToutJusteOuvert(etat)) await conversions.EssaiOuvertAsync(parentId, ct);
 
                 return etat is null
                     ? NotFound(new { message = "Aucune offre d'essai disponible." })
                     : Ok(etat);
             });
+
+        /// <summary>Un essai qui commence à l'instant (et non un abonnement existant rendu tel quel).</summary>
+        private static bool EssaiToutJusteOuvert(EtatQuota? etat) =>
+            etat is { EstEssai: true }
+            && DateTime.UtcNow - DateTime.SpecifyKind(etat.PeriodeDebut, DateTimeKind.Utc) < ConversionsMeta.EssaiRecent;
 
         /// <summary>
         /// Annule une descente de gamme programmée.

@@ -691,6 +691,11 @@ namespace SchoolWebApp.Api.Controllers
                     SchoolWebApp.Domain.Models.ChoixDuChapitre.Reglage,
                     SchoolWebApp.Domain.Models.ChoixDuChapitre.ActifParDefaut, ct),
 
+                // LES CONVERSIONS META (01/12/2026) — éteintes par défaut.
+                conversionsMeta = await _reglages.EstActifAsync(
+                    SchoolWebApp.Domain.Models.ConversionsMeta.Reglage,
+                    SchoolWebApp.Domain.Models.ConversionsMeta.ActifParDefaut, ct),
+
                 // LES PODCASTS DE L'ÉLÈVE (15/11/2026) — éteints par défaut : chaque épisode coûte un texte et une voix.
                 podcasts = await _reglages.EstActifAsync(
                     SchoolWebApp.Domain.Models.PodcastsEleve.Reglage,
@@ -1129,6 +1134,25 @@ namespace SchoolWebApp.Api.Controllers
             _logger.LogWarning(
                 "Besoins particuliers {Etat} par un administrateur.",
                 requete.Actif ? "ALLUMES" : "ETEINTS");
+
+            return NoContent();
+        }
+
+        /// <summary>
+        /// LES CONVERSIONS META (01/12/2026) : l'essai et l'abonnement signalés à Meta par le serveur, pour les parents qui
+        /// ont accepté la publicité (voir Domain.Models.ConversionsMeta). Éteint : rien ne part.
+        /// </summary>
+        [HttpPut("conversions-meta")]
+        [Authorize(Policy = "EstSuperAdmin")]
+        [SwaggerResponse(204, "Réglage enregistré.")]
+        public async Task<IActionResult> DefinirConversionsMeta(
+            [FromBody] DefinirReglageRequest requete, CancellationToken ct)
+        {
+            await _reglages.DefinirAsync(SchoolWebApp.Domain.Models.ConversionsMeta.Reglage, requete.Actif, ct);
+
+            _logger.LogWarning(
+                "Conversions Meta {Etat} par un administrateur.",
+                requete.Actif ? "ALLUMEES" : "ETEINTES");
 
             return NoContent();
         }

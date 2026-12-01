@@ -53,6 +53,7 @@ namespace SchoolWebApp.Api.Services.Paiement
         private readonly SchoolWebApp.Domain.Emails.IServiceEmail _email;
         private readonly IOptions<OptionsStripe> _options;
         private readonly ILogger<EvenementsStripeService> _logger;
+        private readonly Publicite.IConversionsMetaService? _conversions;
 
         public EvenementsStripeService(
             IAbonnementRepository abonnements,
@@ -62,8 +63,10 @@ namespace SchoolWebApp.Api.Services.Paiement
             IOptions<OptionsStripe> options,
             Notifications.ITelegramService telegram,
             SchoolWebApp.Domain.Emails.IServiceEmail email,
-            ILogger<EvenementsStripeService> logger)
+            ILogger<EvenementsStripeService> logger,
+            Publicite.IConversionsMetaService? conversions = null)
         {
+            _conversions = conversions;
             _abonnements = abonnements ?? throw new ArgumentNullException(nameof(abonnements));
             _lancement = lancement ?? throw new ArgumentNullException(nameof(lancement));
             _parents = parents ?? throw new ArgumentNullException(nameof(parents));
@@ -291,6 +294,14 @@ namespace SchoolWebApp.Api.Services.Paiement
             await _telegram.NotifierAbonnementAsync(
                 await _parents.GetParentByIdAsync(parentId),
                 etat.OffreLibelle ?? codeOffre, etat.Periodicite, changement: false);
+
+            // PUBLICITÉ (01/12/2026) : un abonnement ouvert après un VRAI paiement — Subscribe, si le parent avait accepté
+            // la publicité. La session Stripe sert d'identifiant : un rejeu n'est jamais compté deux fois chez Meta.
+            if (_conversions is not null && session.AmountTotal is long centimes && centimes > 0)
+            {
+                await _conversions.AbonnementOuvertAsync(
+                    parentId, session.Id, centimes / 100m, session.Currency ?? "eur", etat.OffreLibelle ?? codeOffre, ct);
+            }
         }
 
         /// <summary>

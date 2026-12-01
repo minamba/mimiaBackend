@@ -97,6 +97,9 @@ namespace SchoolWebApp.Dal.Entities
         public virtual DbSet<AnnaleSujet> AnnalesSujets { get; set; }
         public virtual DbSet<AnnaleDocument> AnnalesDocuments { get; set; }
         public virtual DbSet<AnnaleCampagne> AnnalesCampagnes { get; set; }
+
+        // LES REPÈRES PUBLICITAIRES DES PARENTS (01/12/2026) — voir Domain.Models.ConversionsMeta.
+        public virtual DbSet<RepereMetaParent> ReperesMeta { get; set; }
         public virtual DbSet<ExamenBlancNotion> ExamensBlancsNotions { get; set; }
         public virtual DbSet<Offre> Offres { get; set; }
         public virtual DbSet<OffreRecharge> OffresRecharge { get; set; }
@@ -2877,6 +2880,27 @@ namespace SchoolWebApp.Dal.Entities
 
                 entity.HasOne(d => d.Sujet).WithMany(s => s.Documents)
                     .HasForeignKey(d => d.SujetId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // ---------------------------------------------------------------
+            // REPÈRES PUBLICITAIRES (01/12/2026) — effacés avec le compte (cascade)
+            // ---------------------------------------------------------------
+            modelBuilder.Entity<RepereMetaParent>(entity =>
+            {
+                entity.ToTable("RepereMetaParent");
+                entity.HasKey(e => e.ParentId);
+
+                entity.Property(e => e.ParentId).ValueGeneratedNever().HasColumnName("parent_id");
+                entity.Property(e => e.Fbp).HasMaxLength(200).HasColumnName("fbp");
+                entity.Property(e => e.Fbc).HasMaxLength(500).HasColumnName("fbc");
+                entity.Property(e => e.Navigateur).HasMaxLength(500).HasColumnName("navigateur");
+                entity.Property(e => e.ReleveLe).HasColumnName("releve_le");
+                entity.Property(e => e.EssaiEnvoyeLe).HasColumnName("essai_envoye_le");
+
+                entity.HasOne<Parent>()
+                    .WithOne()
+                    .HasForeignKey<RepereMetaParent>(e => e.ParentId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
