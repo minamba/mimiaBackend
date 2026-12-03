@@ -46,7 +46,9 @@ namespace SchoolWebApp.Domain.Services.impl
                 return existant;
             }
 
-            var cree = await _parentRepository.AddParentAsync(new Parent
+            // DEUX APPELS SIMULTANÉS À LA PREMIÈRE CONNEXION (04/12/2026) : celui qui perd la course relit la fiche créée
+            // par l'autre (au lieu d'une erreur 500 qui faisait perdre le repère publicitaire), et n'ouvre pas d'essai.
+            var (cree, nouvelle) = await _parentRepository.AjouterSiAbsentAsync(new Parent
             {
                 IdentityUserId = identityUserId,
                 Mail = mail,
@@ -54,6 +56,7 @@ namespace SchoolWebApp.Domain.Services.impl
                 Nom = nom,
                 DateCreation = DateTime.UtcNow
             });
+            if (!nouvelle) return cree;
 
             // L'ESSAI S'OUVRE AVEC LE COMPTE — Camara, le 16/10/2026 : « quand un
             // parent clique sur Commencer gratuitement et crée un compte, ça ouvre

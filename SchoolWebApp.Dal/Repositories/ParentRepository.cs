@@ -123,6 +123,39 @@ namespace SchoolWebApp.Dal.Repositories
             return model;
         }
 
+        public async Task<(DomainParent Parent, bool Cree)> AjouterSiAbsentAsync(DomainParent model)
+        {
+            var entity = new Parent
+            {
+                IdentityUserId = model.IdentityUserId,
+                Prenom = model.Prenom,
+                Nom = model.Nom,
+                Mail = model.Mail,
+                DateCreation = model.DateCreation == default ? DateTime.UtcNow : model.DateCreation
+            };
+
+            _context.Parents.Add(entity);
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Une autre requête l'a créée entre notre lecture et notre écriture (index unique). On retire NOTRE fiche
+                // du contexte — sinon la prochaine sauvegarde de cette requête retenterait l'insertion et échouerait encore —
+                // puis on relit celle qui a gagné.
+                _context.Entry(entity).State = EntityState.Detached;
+                var gagnante = await _context.Parents.AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.IdentityUserId == model.IdentityUserId);
+                if (gagnante is null) throw;
+                return (Map(gagnante), false);
+            }
+
+            model.Id = entity.Id;
+            model.DateCreation = entity.DateCreation;
+            return (model, true);
+        }
+
         public async Task<DomainParent?> UpdateParentAsync(DomainParent model)
         {
             var entity = await _context.Parents.FirstOrDefaultAsync(p => p.Id == model.Id);

@@ -33,6 +33,15 @@ namespace SchoolWebApp.Domain.Repositories
 
         Task<Parent> AddParentAsync(Parent model);
 
+        /// <summary>
+        /// CRÉE LA FICHE SI ELLE N'EXISTE PAS, MÊME SI DEUX REQUÊTES ARRIVENT EN MÊME TEMPS (04/12/2026). Juste après la
+        /// première connexion, le front envoie plusieurs appels à la fois (repère publicitaire, espace parent…) : tous
+        /// cherchent la fiche, ne la trouvent pas, et tentent de la créer. L'index unique sur l'identifiant n'en laisse
+        /// passer qu'un ; les autres relisent la fiche créée au lieu de tomber en erreur 500.
+        /// <c>Cree</c> = vrai seulement pour l'appel qui a réellement créé la fiche.
+        /// </summary>
+        Task<(Parent Parent, bool Cree)> AjouterSiAbsentAsync(Parent model);
+
         Task<Parent?> UpdateParentAsync(Parent model);
 
         Task<bool> DeleteParentAsync(int id);

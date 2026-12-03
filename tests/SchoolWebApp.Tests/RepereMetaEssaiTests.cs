@@ -1,0 +1,133 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using SchoolWebApp.Api.Controllers;
+using SchoolWebApp.Api.Services.Publicite;
+using SchoolWebApp.Api.Utils;
+using SchoolWebApp.Dal.Repositories;
+using SchoolWebApp.Domain.Models;
+using SchoolWebApp.Domain.Repositories;
+
+namespace SchoolWebApp.Tests
+{
+    /// <summary>
+    /// AUCUN STARTTRIAL CHEZ META (04/12/2026) : deux causes côté serveur.
+    /// 1. À la première connexion, le repère publicitaire et l'espace parent partent en même temps ; les deux créent la fiche,
+    ///    l'index unique en refuse une → erreur 500, repère perdu (le front ne l'envoie qu'une fois).
+    /// 2. L'essai s'ouvre avec la fiche (ParentService), souvent AVANT l'arrivée du repère, et ce chemin ne prévenait pas Meta.
+    /// </summary>
+    public class RepereMetaEssaiTests : BaseDeTest
+    {
+        private const string Fbp = "fb.1.1796092107402.932240978936900168";
+
+        // ------------------------------------------------------------------ 1. la course à la création de la fiche
+
+        [Fact]
+        public async Task Deux_creations_simultanees_donnent_une_seule_fiche_et_aucune_erreur()
+        {
+            var identifiant = $"test-course-{Guid.NewGuid():N}";
+            await using var c1 = NouveauContexte();
+            await using var c2 = NouveauContexte();
+            var r1 = new ParentRepository(c1);
+            var r2 = new ParentRepository(c2);
+
+            // Les deux requêtes ont lu « pas de fiche » ; elles écrivent en même temps.
+            var resultats = await Task.WhenAll(
+                r1.AjouterSiAbsentAsync(new Parent { IdentityUserId = identifiant, DateCreation = DateTime.UtcNow }),
+                r2.AjouterSiAbsentAsync(new Parent { IdentityUserId = identifiant, DateCreation = DateTime.UtcNow }));
+
+            try
+            {
+                Assert.Single(resultats, r => r.Cree);
+                Assert.Equal(resultats[0].Parent.Id, resultats[1].Parent.Id);
+                Assert.Equal(1, await Contexte.Parents.CountAsync(p => p.IdentityUserId == identifiant));
+
+                // Le contexte perdant reste utilisable : la suite de SA requête (ex. enregistrer le repère) peut sauvegarder
+                // sans retenter l'insertion refusée. (La base de test locale n'a pas la table du repère : on écrit la fiche.)
+                var perdant = resultats[0].Cree ? c2 : c1;
+                Assert.NotNull(await new ParentRepository(perdant).UpdateParentAsync(new Parent { Id = resultats[0].Parent.Id, Prenom = "Relu" }));
+                await using var lecture = NouveauContexte();
+                Assert.Equal("Relu", (await lecture.Parents.SingleAsync(p => p.IdentityUserId == identifiant)).Prenom);
+            }
+            finally
+            {
+                await using var nettoyage = NouveauContexte();
+                await nettoyage.Parents.Where(p => p.IdentityUserId == identifiant).ExecuteDeleteAsync();
+            }
+        }
+
+        [Fact]
+        public async Task La_fiche_deja_creee_par_une_autre_requete_est_relue_sans_rouvrir_d_essai()
+        {
+            var identifiant = $"test-course-{Guid.NewGuid():N}";
+            await using var c1 = NouveauContexte();
+            await using var c2 = NouveauContexte();
+            try
+            {
+                var (gagnante, cree1) = await new ParentRepository(c1).AjouterSiAbsentAsync(new Parent { IdentityUserId = identifiant });
+                var (relue, cree2) = await new ParentRepository(c2).AjouterSiAbsentAsync(new Parent { IdentityUserId = identifiant });
+
+                Assert.True(cree1);
+                Assert.False(cree2);
+                Assert.Equal(gagnante.Id, relue.Id);
+            }
+            finally
+            {
+                await using var nettoyage = NouveauContexte();
+                await nettoyage.Parents.Where(p => p.IdentityUserId == identifiant).ExecuteDeleteAsync();
+            }
+        }
+
+        // ------------------------------------------------------------------ 2. le repère qui arrive après l'essai
+
+        private static (RepereMetaController Controleur, Mock<IConversionsMetaService> Conversions, Mock<IAbonnementRepository> Abonnements)
+            Controleur(EtatQuota? etat)
+        {
+            var reperes = new Mock<IRepereMetaRepository>();
+            var resolver = new Mock<IChatContexteResolver>();
+            resolver.Setup(r => r.ResoudreParentAsync()).ReturnsAsync(new Parent { Id = 4242, IdentityUserId = "x" });
+            var abonnements = new Mock<IAbonnementRepository>();
+            abonnements.Setup(a => a.GetEtatQuotaAsync(4242, It.IsAny<CancellationToken>())).ReturnsAsync(etat);
+            var conversions = new Mock<IConversionsMetaService>();
+            return (new RepereMetaController(reperes.Object, resolver.Object, NullLogger<RepereMetaController>.Instance), conversions, abonnements);
+        }
+
+        private static RepereMetaController.RepereRequest Requete() => new(Fbp, null, "Mozilla/5.0 test");
+
+        [Fact]
+        public async Task Essai_ouvert_il_y_a_deux_minutes_le_repere_declenche_le_StartTrial()
+        {
+            var (c, conversions, abonnements) = Controleur(new EtatQuota { EstEssai = true, PeriodeDebut = DateTime.UtcNow.AddMinutes(-2) });
+
+            Assert.IsType<NoContentResult>(await c.Enregistrer(Requete(), abonnements.Object, conversions.Object, default));
+            conversions.Verify(s => s.EssaiOuvertAsync(4242, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task Essai_ancien_ou_abonnement_paye_aucun_StartTrial()
+        {
+            foreach (var etat in new EtatQuota?[]
+            {
+                new() { EstEssai = true, PeriodeDebut = DateTime.UtcNow.AddDays(-3) },
+                new() { EstEssai = false, PeriodeDebut = DateTime.UtcNow.AddMinutes(-1) },
+                null,
+            })
+            {
+                var (c, conversions, abonnements) = Controleur(etat);
+                Assert.IsType<NoContentResult>(await c.Enregistrer(Requete(), abonnements.Object, conversions.Object, default));
+                conversions.Verify(s => s.EssaiOuvertAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+            }
+        }
+
+        [Fact]
+        public async Task Etat_illisible_le_repere_reste_enregistre_sans_erreur()
+        {
+            var (c, conversions, abonnements) = Controleur(null);
+            abonnements.Setup(a => a.GetEtatQuotaAsync(4242, It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("base"));
+
+            Assert.IsType<NoContentResult>(await c.Enregistrer(Requete(), abonnements.Object, conversions.Object, default));
+            conversions.Verify(s => s.EssaiOuvertAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+    }
+}
