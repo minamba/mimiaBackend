@@ -470,11 +470,14 @@ namespace SchoolWebApp.Api.Controllers
             [FromServices] IServiceEmail email,
             [FromServices] IEnvoiBilansService bilans,
             [FromServices] IBoitesAdminService boites,
+            [FromServices] IParentRepository parents,
+            [FromServices] SchoolWebApp.Api.Services.Paiement.IMailPaiementRefuseService refus,
             CancellationToken ct,
             [FromQuery] bool signature = false,
             [FromQuery(Name = "boite")] string? depuis = null,
             [FromQuery] string? mode = null,
-            [FromQuery] bool promotion = false)
+            [FromQuery] bool promotion = false,
+            [FromQuery] string? destinataire = null)
         {
             var detail = await _modeles.GetDetailAsync(id, ct);
             if (detail is null) return NotFound();
@@ -503,6 +506,20 @@ namespace SchoolWebApp.Api.Controllers
             if (categorie is null) DiffusionService.RetirerLienDesinscription(exemples);
             else DiffusionService.AjouterLienDesinscription(exemples, "#");
 
+            // « PAIEMENT REFUSÉ » ENVOYÉ À UN PARENT CHOISI (04/12/2026) : l'aperçu montre SES vraies valeurs (montant,
+            // facture Stripe…), et un bandeau dit ce qui manque. Sans parent choisi : les valeurs d'exemple, comme avant.
+            string? bandeau = null;
+            if (signature && !promotion && !string.IsNullOrWhiteSpace(destinataire))
+            {
+                var (lues, refusAdresse) = await VariablesRefusAsync(detail, destinataire, parents, refus, ct);
+                if (lues is not null)
+                {
+                    foreach (var (cle, valeur) in lues.Variables) exemples[cle] = valeur;
+                    bandeau = lues.Avertissement;
+                }
+                else bandeau = refusAdresse;
+            }
+
             var courriel = _composeur.Composer(
                 detail,
                 await _modeles.GetPiecesAsync(id, ct),
@@ -530,6 +547,8 @@ namespace SchoolWebApp.Api.Controllers
                     $"cid:{image.Reference}\"",
                     $"data:{image.TypeMime};base64,{Convert.ToBase64String(image.Donnees)}\"");
             }
+
+            if (bandeau is not null) html = AvecBandeau(html, bandeau);
 
             return Content(html, "text/html");
         }
@@ -615,6 +634,8 @@ namespace SchoolWebApp.Api.Controllers
             [FromServices] SchoolWebApp.Api.Services.IBoitesAdminService boites,
             [FromServices] IEnvoiAutomatiqueRepository envois,
             [FromServices] IJetonDesabonnement jetons,
+            [FromServices] IParentRepository parents,
+            [FromServices] SchoolWebApp.Api.Services.Paiement.IMailPaiementRefuseService mailRefus,
             CancellationToken ct,
             [FromQuery(Name = "boite")] string? depuis = null)
         {
@@ -713,6 +734,19 @@ namespace SchoolWebApp.Api.Controllers
                 foreach (var cle in DiffusionService.ClesLienDesinscription) variables[cle] = new(string.Empty);
             }
 
+            // « PAIEMENT REFUSÉ » À LA MAIN (Min's, 04/12/2026) : les 8 variables du courriel automatique, pour CE parent.
+            string? avertissement = null;
+            if (!commerciale)
+            {
+                var (lues, refusAdresse) = await VariablesRefusAsync(detail, adresse, parents, mailRefus, ct);
+                if (refusAdresse is not null) return BadRequest(new { code = "parent_inconnu", message = refusAdresse });
+                if (lues is not null)
+                {
+                    foreach (var (cle, valeur) in lues.Variables) variables[cle] = valeur;
+                    avertissement = lues.Avertissement;
+                }
+            }
+
             var courriel = _composeur.Composer(
                 detail,
                 await _modeles.GetPiecesAsync(id, ct),
@@ -748,10 +782,49 @@ namespace SchoolWebApp.Api.Controllers
 
             // EN DÉVELOPPEMENT, LE DÉTOUR SE DIT : le message est parti vers
             // l'adresse de redirection, pas vers ce parent.
-            return Ok(new { message = "Message envoyé.", redirection = _options.RedirectionDev, copieDeposee });
+            return Ok(new { message = "Message envoyé.", redirection = _options.RedirectionDev, copieDeposee, avertissement });
         }
 
         // ------------------------------------------------------------ outils
+
+        /// <summary>
+        /// LE TEMPLATE « PAIEMENT REFUSÉ » ENVOYÉ À LA MAIN (Min's, 04/12/2026) : s'il emploie les variables du courriel
+        /// automatique, elles se remplissent pour le parent de cette adresse — par le MÊME code que l'automatique
+        /// (`MailPaiementRefuseService`), avec sa dernière facture Stripe ouverte. Null : le template ne les emploie pas.
+        /// `Refus` : l'adresse n'est pas celle d'un parent inscrit (rien à remplir, on n'envoie pas de boutons vides).
+        /// </summary>
+        private static async Task<(VariablesRefusParent? Resultat, string? Refus)> VariablesRefusAsync(
+            ModeleMailDetail detail, string? adresse,
+            IParentRepository parents, SchoolWebApp.Api.Services.Paiement.IMailPaiementRefuseService refus,
+            CancellationToken ct)
+        {
+            if (!SchoolWebApp.Api.Services.Paiement.MailPaiementRefuseService.Emploie(detail.Sujet, detail.Titre, detail.Texte))
+            {
+                return (null, null);
+            }
+
+            var parent = string.IsNullOrWhiteSpace(adresse) ? null : await parents.GetParentByMailAsync(adresse.Trim());
+            if (parent is null)
+            {
+                return (null, "Ce template remplit le montant et le lien de paiement d’un parent inscrit : "
+                              + "choisissez l’adresse d’un parent de la liste.");
+            }
+
+            var lues = await refus.VariablesPourParentAsync(parent, ct);
+            return (new VariablesRefusParent(lues.Variables, lues.Avertissement), null);
+        }
+
+        private sealed record VariablesRefusParent(Dictionary<string, ValeurVariable> Variables, string? Avertissement);
+
+        /// <summary>Un bandeau en tête de l'APERÇU seulement (jamais dans le courriel envoyé).</summary>
+        private static string AvecBandeau(string html, string message)
+        {
+            var bandeau = "<div style=\"background:#fff4e5;border:2px solid #f0a020;color:#5a3a00;padding:12px 16px;"
+                          + "font:600 14px/1.4 Arial,sans-serif;margin:0 0 12px\">⚠ Aperçu admin : "
+                          + System.Net.WebUtility.HtmlEncode(message) + "</div>";
+            var corps = System.Text.RegularExpressions.Regex.Match(html, "<body[^>]*>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return corps.Success ? html.Insert(corps.Index + corps.Length, bandeau) : bandeau + html;
+        }
 
         private string Site() => (_options.UrlSite ?? "https://mimia.fr").TrimEnd('/');
 

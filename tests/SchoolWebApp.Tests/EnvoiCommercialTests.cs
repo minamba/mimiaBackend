@@ -75,7 +75,9 @@ namespace SchoolWebApp.Tests
             JetonDesabonnement jetons, string destinataire, List<string>? cc = null, bool promotion = true) =>
             p.Controleur.EnvoyerAUnParent(
                 IdModele, new ModelesMailController.EnvoiParentRequest { Destinataire = destinataire, Cc = cc, Promotion = promotion },
-                p.Email.Object, p.Bannis.Object, p.Boites.Object, Envois, jetons, CancellationToken.None);
+                p.Email.Object, p.Bannis.Object, p.Boites.Object, Envois, jetons,
+                Mock.Of<IParentRepository>(), Mock.Of<SchoolWebApp.Api.Services.Paiement.IMailPaiementRefuseService>(),
+                CancellationToken.None);
 
         private static string Message(IActionResult r)
         {

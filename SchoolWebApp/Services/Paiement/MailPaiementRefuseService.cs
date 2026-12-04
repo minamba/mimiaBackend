@@ -31,6 +31,45 @@ namespace SchoolWebApp.Api.Services.Paiement
         /// <param name="cle">La clé du journal : `facture:{id}` (un webhook rejoué ne renvoie pas).</param>
         Task<ResultatMailRefus> EnvoyerAsync(
             Parent parent, Invoice? facture, string cle, CancellationToken ct = default);
+
+        /// <summary>
+        /// LE MÊME COURRIEL ENVOYÉ À LA MAIN (Min's, 04/12/2026) : les 8 variables du courriel automatique pour CE parent,
+        /// avec sa dernière facture Stripe ouverte (bouton « Régler maintenant » = sa page de paiement). Sans facture
+        /// ouverte, le bouton mène à Mon compte › Forfait et `Avertissement` le dit à l'admin.
+        /// </summary>
+        Task<VariablesRefus> VariablesPourParentAsync(Parent parent, CancellationToken ct = default);
+    }
+
+    /// <summary>Les variables d'un parent, et ce que l'admin doit savoir avant d'envoyer.</summary>
+    public record VariablesRefus(Dictionary<string, ValeurVariable> Variables, bool FactureOuverte, string? Avertissement);
+
+    /// <summary>La dernière facture ouverte (impayée) d'un client Stripe, ou null.</summary>
+    public interface IFacturesStripe
+    {
+        Task<Invoice?> DerniereFactureOuverteAsync(string clientStripe, CancellationToken ct = default);
+    }
+
+    public class FacturesStripe : IFacturesStripe
+    {
+        private readonly IOptions<OptionsStripe> _options;
+
+        public FacturesStripe(IOptions<OptionsStripe> options) => _options = options;
+
+        public async Task<Invoice?> DerniereFactureOuverteAsync(string clientStripe, CancellationToken ct = default)
+        {
+            var reglages = _options.Value;
+            if (!reglages.EstConfigure || string.IsNullOrWhiteSpace(clientStripe)) return null;
+
+            // Stripe rend les factures de la plus récente à la plus ancienne.
+            var factures = await new InvoiceService(new StripeClient(reglages.CleSecrete)).ListAsync(
+                new InvoiceListOptions { Customer = clientStripe, Status = "open", Limit = 10 },
+                cancellationToken: ct);
+
+            return factures.Data
+                .Where(f => !string.IsNullOrWhiteSpace(f.HostedInvoiceUrl))
+                .OrderByDescending(f => f.Created)
+                .FirstOrDefault();
+        }
     }
 
     public class MailPaiementRefuseService : IMailPaiementRefuseService
@@ -43,6 +82,7 @@ namespace SchoolWebApp.Api.Services.Paiement
         private readonly IOptions<OptionsStripe> _options;
         private readonly ILogger<MailPaiementRefuseService> _logger;
         private readonly IOptions<OptionsEmail>? _optionsEmail;
+        private readonly IFacturesStripe? _factures;
 
         public MailPaiementRefuseService(
             IAbonnementRepository abonnements,
@@ -52,9 +92,11 @@ namespace SchoolWebApp.Api.Services.Paiement
             IEnvoiAutomatiqueRepository envois,
             IOptions<OptionsStripe> options,
             ILogger<MailPaiementRefuseService> logger,
-            IOptions<OptionsEmail>? optionsEmail = null)
+            IOptions<OptionsEmail>? optionsEmail = null,
+            IFacturesStripe? factures = null)
         {
             _optionsEmail = optionsEmail;
+            _factures = factures;
             _abonnements = abonnements;
             _modeles = modeles;
             _composeur = composeur;
@@ -79,37 +121,7 @@ namespace SchoolWebApp.Api.Services.Paiement
             if (!modele.Actif) return ResultatMailRefus.Eteint;
 
             var etat = await _abonnements.GetEtatQuotaAsync(parent.Id, ct);
-            static string Jour(DateTime utc) => HeureFrance.Locale(utc).ToString("dd/MM/yyyy");
-
-            var prochaine = facture?.NextPaymentAttempt is DateTime suivante
-                ? $"Une nouvelle tentative de prélèvement aura lieu automatiquement le {Jour(suivante)} ; si elle passe, tout reprend de soi-même."
-                : "Aucune nouvelle tentative automatique n’est prévue : le règlement se fait depuis le bouton ci-dessous.";
-
-            // À L'ÉCHÉANCE, LES SÉANCES SONT SUSPENDUES (option A) ; en milieu de période, la période payée continue.
-            var suspendu = etat is null || etat.PeriodeFin <= DateTime.UtcNow;
-            var situation = suspendu
-                ? "Les séances de vos enfants sont suspendues jusqu’au règlement. Dès que le paiement passe, "
-                  + "elles reprennent aussitôt, avec les heures du nouveau mois."
-                : $"Rien n’est coupé pour l’instant : vos heures restent disponibles jusqu’au {Jour(etat!.PeriodeFin)}. "
-                  + "Sans règlement d’ici là, les séances seront suspendues à cette date.";
-
-            // « METTRE MA CARTE À JOUR » (Camara, 04/12/2026) : par `/connexion?suite=` — déjà connecté, le parent arrive
-            // droit sur l'onglet Forfait ; sinon il se connecte, puis y arrive.
-            var site = (_optionsEmail?.Value.UrlSite ?? "https://mimia.fr").TrimEnd('/');
-            var forfait = LienForfait(site);
-            var reglement = !string.IsNullOrWhiteSpace(facture?.HostedInvoiceUrl) ? facture!.HostedInvoiceUrl! : forfait;
-
-            var variables = new Dictionary<string, ValeurVariable>
-            {
-                ["prenom"] = new(parent.Prenom?.Trim() ?? string.Empty),
-                ["formule"] = new(etat?.OffreLibelle ?? "Mimia"),
-                ["montant"] = new(facture is null ? "votre mensualité" : Euros(facture.AmountDue)),
-                ["dateRefus"] = new(Jour(DateTime.UtcNow)),
-                ["situation"] = new(situation),
-                ["prochaineTentative"] = new(prochaine),
-                ["lienReglement"] = new("régler maintenant", reglement),
-                ["lienForfait"] = new("Mon compte › Forfait", forfait),
-            };
+            var variables = Variables(parent, etat, facture, DateTime.UtcNow);
 
             // AU JOURNAL AVANT D'ENVOYER : une clé déjà prise (webhook rejoué) = déjà parti, on ne renvoie pas.
             var reservation = await _envois.ReserverAsync(CodeModeleMail.PrelevementRefuse, parent.Id, cle, DateTime.UtcNow, ct);
@@ -140,6 +152,87 @@ namespace SchoolWebApp.Api.Services.Paiement
 
             return parti ? ResultatMailRefus.Envoye : ResultatMailRefus.Echec;
         }
+
+        public async Task<VariablesRefus> VariablesPourParentAsync(Parent parent, CancellationToken ct = default)
+        {
+            var etat = await _abonnements.GetEtatQuotaAsync(parent.Id, ct);
+
+            Invoice? facture = null;
+            string? avertissement = null;
+            if (string.IsNullOrWhiteSpace(parent.StripeClientId))
+            {
+                avertissement = "Ce parent n’a pas de compte de paiement Stripe : aucune facture à régler.";
+            }
+            else
+            {
+                try
+                {
+                    facture = _factures is null ? null : await _factures.DerniereFactureOuverteAsync(parent.StripeClientId!, ct);
+                }
+                catch (StripeException ex)
+                {
+                    _logger.LogWarning(ex, "Factures Stripe illisibles pour le parent {Parent}.", parent.Id);
+                    avertissement = "Les factures Stripe de ce parent n’ont pas pu être lues.";
+                }
+            }
+
+            if (facture is null)
+            {
+                avertissement = (avertissement ?? "Aucune facture impayée (ouverte) chez Stripe pour ce parent.")
+                                + " Le bouton « Régler maintenant » mènera à Mon compte › Forfait, sans montant à régler.";
+            }
+
+            // Le jour du refus : celui où l'impayé s'est ouvert, sinon aujourd'hui.
+            var variables = Variables(parent, etat, facture, etat?.ImpayeDepuis ?? DateTime.UtcNow);
+            return new VariablesRefus(variables, facture is not null, avertissement);
+        }
+
+        /// <summary>LES 8 VARIABLES, UN SEUL CODE pour l'envoi automatique et l'envoi à la main.</summary>
+        private Dictionary<string, ValeurVariable> Variables(Parent parent, EtatQuota? etat, Invoice? facture, DateTime refusUtc)
+        {
+            static string Jour(DateTime utc) => HeureFrance.Locale(utc).ToString("dd/MM/yyyy");
+
+            var prochaine = facture?.NextPaymentAttempt is DateTime suivante
+                ? $"Une nouvelle tentative de prélèvement aura lieu automatiquement le {Jour(suivante)} ; si elle passe, tout reprend de soi-même."
+                : "Aucune nouvelle tentative automatique n’est prévue : le règlement se fait depuis le bouton ci-dessous.";
+
+            // À L'ÉCHÉANCE, LES SÉANCES SONT SUSPENDUES (option A) ; en milieu de période, la période payée continue.
+            var suspendu = etat is null || etat.PeriodeFin <= DateTime.UtcNow;
+            var situation = suspendu
+                ? "Les séances de vos enfants sont suspendues jusqu’au règlement. Dès que le paiement passe, "
+                  + "elles reprennent aussitôt, avec les heures du nouveau mois."
+                : $"Rien n’est coupé pour l’instant : vos heures restent disponibles jusqu’au {Jour(etat!.PeriodeFin)}. "
+                  + "Sans règlement d’ici là, les séances seront suspendues à cette date.";
+
+            // « METTRE MA CARTE À JOUR » (Camara, 04/12/2026) : par `/connexion?suite=` — déjà connecté, le parent arrive
+            // droit sur l'onglet Forfait ; sinon il se connecte, puis y arrive.
+            var site = (_optionsEmail?.Value.UrlSite ?? "https://mimia.fr").TrimEnd('/');
+            var forfait = LienForfait(site);
+            var reglement = !string.IsNullOrWhiteSpace(facture?.HostedInvoiceUrl) ? facture!.HostedInvoiceUrl! : forfait;
+
+            var variables = new Dictionary<string, ValeurVariable>
+            {
+                ["prenom"] = new(parent.Prenom?.Trim() ?? string.Empty),
+                ["formule"] = new(etat?.OffreLibelle ?? "Mimia"),
+                ["montant"] = new(facture is null ? "votre mensualité" : Euros(facture.AmountDue)),
+                ["dateRefus"] = new(Jour(refusUtc)),
+                ["situation"] = new(situation),
+                ["prochaineTentative"] = new(prochaine),
+                ["lienReglement"] = new("régler maintenant", reglement),
+                ["lienForfait"] = new("Mon compte › Forfait", forfait),
+            };
+
+            return variables;
+        }
+
+        /// <summary>Les variables propres à ce courriel (hors `prenom`) : un template qui en emploie une est « Paiement refusé ».</summary>
+        public static readonly string[] ClesPropres =
+            ["formule", "montant", "dateRefus", "situation", "prochaineTentative", "lienReglement", "lienForfait"];
+
+        /// <summary>Le template emploie-t-il une variable du courriel « Paiement refusé » ?</summary>
+        public static bool Emploie(params string?[] textes) =>
+            textes.Any(t => !string.IsNullOrEmpty(t) && ClesPropres.Any(c =>
+                System.Text.RegularExpressions.Regex.IsMatch(t, @"\{\{\s*" + c + @"\s*\}\}")));
 
         /// <summary>L'onglet Forfait du parent, en passant par la connexion s'il n'est pas connecté.</summary>
         public static string LienForfait(string site) =>

@@ -364,6 +364,7 @@ builder.Services.AddScoped<ICatalogueStripeService, CatalogueStripeService>();
 builder.Services.AddScoped<ICaisseStripeService, CaisseStripeService>();
 builder.Services.AddScoped<IEvenementsStripeService, EvenementsStripeService>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.Paiement.IMailPaiementRefuseService, SchoolWebApp.Api.Services.Paiement.MailPaiementRefuseService>();
+builder.Services.AddScoped<SchoolWebApp.Api.Services.Paiement.IFacturesStripe, SchoolWebApp.Api.Services.Paiement.FacturesStripe>();
 // Le sel des empreintes d'adresses passe par la configuration : il ne doit
 // jamais vivre dans la base qu'il protège. Absent, la garde de l'essai
 // fonctionne toujours — voir la note sur `EssaiConsomme`.
