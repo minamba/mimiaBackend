@@ -386,23 +386,75 @@ namespace SchoolWebApp.Api.Services
         /// lignes tapées PENDANT une dictée au clavier ne comptent jamais.
         /// </summary>
         public static IReadOnlyList<EcartDictee> DejaCorrigesDansLeFil(
-            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil) =>
-            CorrigesDansLeFil(dicte, copie, fil, stricte: false);
+            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil, int? dicteeId = null) =>
+            CorrigesDansLeFil(dicte, copie, fil, stricte: false, dicteeId);
+
+        /// <summary>
+        /// LES ÉCARTS À RÉÉCRIRE, AVEC LA PLACE DE LEURS MOTS DANS LA DICTÉE — signalement #133 (Adam, CE1, 04/12/2026) :
+        /// dictée 6 « chat. noir. grand. petit. lit. », copie « sak po » (aucun mot commun, donc pas de numéros au
+        /// tableau). <see cref="Calculer"/> rendait null : aucun mot réécrit ne s'accumulait d'un tour à l'autre, le
+        /// professeur redemandait « chat » validé au tour d'avant, et la reprise ne se fermait jamais (#117).
+        /// Numérotés : exactement ceux du tableau. Sans numéros (copie trop loin du texte, #83) : un écart par mot dicté
+        /// mal écrit ou absent de la copie, dans l'ordre du texte — numéro INTERNE, jamais montré à l'élève.
+        /// Null si rien n'a été dicté.
+        /// </summary>
+        private static (IReadOnlyList<EcartDictee> Ecarts, Dictionary<int, List<int>> Places, bool Numerotes)?
+            EcartsAReecrire(string? dicte, string? copie)
+        {
+            var motsDicte = Mots(dicte);
+            if (motsDicte.Count == 0) return null;
+            var motsCopie = Mots(copie);
+
+            var operations = Aligner(motsDicte.Select(m => m.Cle).ToList(), motsCopie.Select(m => m.Cle).ToList());
+            if (Calculer(dicte, copie) is { } numerotes)
+            {
+                Numeroter(operations);
+                var places = operations.Where(op => op.Erreur > 0 && op.A >= 0).GroupBy(op => op.Erreur)
+                    .ToDictionary(g => g.Key, g => g.Select(op => op.A).ToList());
+                return (numerotes, places, true);
+            }
+
+            var ecarts = new List<EcartDictee>();
+            var placesSansNumeros = new Dictionary<int, List<int>>();
+            foreach (var op in operations.Where(op => op.Type is TypeOp.Faute or TypeOp.Oubli))
+            {
+                var numero = ecarts.Count + 1;
+                ecarts.Add(new EcartDictee(numero, BordsNonLettres().Replace(motsDicte[op.A].Texte, string.Empty),
+                    op.Type == TypeOp.Faute ? BordsNonLettres().Replace(motsCopie[op.B].Texte, string.Empty) : string.Empty));
+                placesSansNumeros[numero] = [op.A];
+            }
+            return (ecarts, placesSansNumeros, false);
+        }
+
+        /// <summary>Les places des mots dictés que ce message écrit justes (alignement de <see cref="Reecriture"/>).</summary>
+        private static HashSet<int> PlacesEcritesJustes(string? dicte, string? message) =>
+            Aligner(Mots(dicte).Select(m => m.Cle).ToList(), Mots(message).Select(m => m.Cle).ToList())
+                .Where(op => op.Type == TypeOp.Egal).Select(op => op.A).ToHashSet();
+
+        private static bool ToutesJustes(Dictionary<int, List<int>> places, int numero, HashSet<int> justes) =>
+            places.TryGetValue(numero, out var p) && p.Count > 0 && p.All(justes.Contains);
 
         /// <param name="stricte">#117 v2 (🟠 d'Omar) : lecture de la FERMETURE en base (<see cref="ToutCorrigeDansLeFil"/>).
         /// Un écart ne compte que si le dernier message du prof le CITE (son n°, ou sa forme fautive / son mot dicté entre
         /// guillemets) ; ou, si le prof cite un AUTRE écart de la dictée (« Parfait, « rue » est corrigé ! »), quand l'élève
         /// écrit le mot dicté SEUL (« nez »). Ni un simple mot du prof (« et », « à »), ni le seul « corrigé » ne suffisent.</param>
+        /// <param name="dicteeId">#117 rouvert (Adam, 04/12/2026) : la dictée reprise par son numéro. Le fil part de sa copie
+        /// (24/11) et passe par d'AUTRES dictées avant la reprise du jour : sans ce numéro, la lecture s'arrêtait à la première
+        /// [DICTEE] et ne voyait jamais les réécritures du 04/12. Avec lui, le fil se lit par morceaux : une autre dictée
+        /// ([DICTEE], copie au clavier, [DICTEE_AU_TABLEAU] d'un autre numéro) suspend la lecture, et
+        /// [DICTEE_AU_TABLEAU]n de CETTE dictée la reprend. Sans numéro : inchangé (arrêt à la nouvelle dictée).</param>
         private static IReadOnlyList<EcartDictee> CorrigesDansLeFil(
-            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil, bool stricte)
+            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil, bool stricte,
+            int? dicteeId = null)
         {
-            var ecarts = Calculer(dicte, copie);
-            if (ecarts is null || fil is null) return [];
+            if (EcartsAReecrire(dicte, copie) is not { } aReecrire || fil is null) return [];
+            var ecarts = aReecrire.Ecarts;
 
             var corriges = new HashSet<int>();
             string? dernierProf = null;
             var profEnCours = false; // plusieurs bulles du prof de suite = un seul tour (#112 v2)
             var premier = true;
+            var actif = true;        // #117 rouvert : faux pendant une AUTRE dictée (lecture par morceaux)
 
             foreach (var (role, contenu) in fil)
             {
@@ -412,7 +464,28 @@ namespace SchoolWebApp.Api.Services
 
                 if (string.Equals(role, "assistant", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (texte.Contains("[DICTEE]", StringComparison.OrdinalIgnoreCase)) break; // une nouvelle dictée commence
+                    if (dicteeId is int id)
+                    {
+                        var reprises = LecteurDictee.AuTableau().Matches(texte)
+                            .Select(r => int.TryParse(r.Groups["id"].Value, out var n) ? n : 0).ToList();
+                        if (reprises.Contains(id))
+                        {
+                            actif = true;           // CETTE dictée revient au tableau : sa correction reprend ici
+                            dernierProf = texte;
+                            profEnCours = true;
+                            continue;
+                        }
+                        if (reprises.Count > 0 || texte.Contains("[DICTEE]", StringComparison.OrdinalIgnoreCase))
+                        {
+                            actif = false;          // une autre dictée : ses réécritures ne parlent pas de la nôtre
+                            dernierProf = null;
+                            profEnCours = false;
+                            continue;
+                        }
+                    }
+                    else if (texte.Contains("[DICTEE]", StringComparison.OrdinalIgnoreCase)) break; // une nouvelle dictée commence
+
+                    if (!actif) continue;
                     dernierProf = profEnCours ? dernierProf + "\n" + texte : texte;
                     profEnCours = true;
                     continue;
@@ -423,10 +496,18 @@ namespace SchoolWebApp.Api.Services
                 if (texte.Contains("[DICTÉE AU CLAVIER", StringComparison.OrdinalIgnoreCase))
                 {
                     if (estPremier) continue; // NOTRE copie : le fil part d'elle (DateDeLaCopie)
-                    break;                    // la copie d'une autre dictée : la suite parle d'elle
+                    if (dicteeId is null) break; // la copie d'une autre dictée : la suite parle d'elle
+                    actif = false;
+                    dernierProf = null;
+                    continue;
                 }
 
-                if (dernierProf is null || MessageCandidat(texte) is not { } m) continue;
+                if (!actif || dernierProf is null || MessageCandidat(texte) is not { } m) continue;
+
+                // #133 : « noir grand petit lit » (plusieurs mots réécrits d'un coup, réponse à « Essaie d'écrire « noir » »)
+                // compte aussi pour les tours SUIVANTS, avec l'alignement de Reecriture — comme au tour même (#121 v2).
+                // Avant, seul un message court comptait, et le mot validé était redemandé au tour d'après.
+                var justes = Reecriture(dicte, copie, texte) is null ? [] : PlacesEcritesJustes(dicte, texte);
 
                 if (stricte)
                 {
@@ -434,7 +515,8 @@ namespace SchoolWebApp.Api.Services
                     foreach (var e in ecarts.Where(e => e.Dicte.Length > 0 && !corriges.Contains(e.Numero)))
                     {
                         if ((CiteLEcart(dernierProf, e) && Reecrit(e, m))
-                            || (citeLaDictee && m.Cles.SequenceEqual(Mots(e.Dicte).Select(x => x.Cle))))
+                            || (citeLaDictee && m.Cles.SequenceEqual(Mots(e.Dicte).Select(x => x.Cle)))
+                            || (citeLaDictee && ToutesJustes(aReecrire.Places, e.Numero, justes)))
                             corriges.Add(e.Numero);
                     }
                     continue;
@@ -446,7 +528,9 @@ namespace SchoolWebApp.Api.Services
                 {
                     var fautif = Mots(e.Copie).Select(x => x.Cle).ToList();
                     var parleDeLEcart = parleDeLaDictee || Contient(prof, fautif) || CiteLeNumero(dernierProf, e.Numero);
-                    if (parleDeLEcart && Reecrit(e, m)) corriges.Add(e.Numero);
+                    if ((parleDeLEcart && Reecrit(e, m))
+                        || (parleDeLaDictee && ToutesJustes(aReecrire.Places, e.Numero, justes)))
+                        corriges.Add(e.Numero);
                 }
             }
 
@@ -460,13 +544,15 @@ namespace SchoolWebApp.Api.Services
         /// réécrit pas : il ne compte pas). v2 (🟠 d'Omar) : cette décision ÉCRIT en base, elle lit donc le fil en mode
         /// STRICT (voir <see cref="CorrigesDansLeFil"/>) ; le rappel d'accueil garde sa lecture.
         /// </summary>
+        /// <remarks>#117 rouvert / #133 : aussi SANS numéros au tableau (un écart par mot dicté, <see cref="EcartsAReecrire"/>),
+        /// et lu par morceaux depuis la reprise par numéro (<paramref name="dicteeId"/>).</remarks>
         public static bool ToutCorrigeDansLeFil(
-            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil)
+            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil, int? dicteeId = null)
         {
-            var aReecrire = Calculer(dicte, copie)?.Where(e => e.Dicte.Length > 0).Select(e => e.Numero).ToList();
+            var aReecrire = EcartsAReecrire(dicte, copie)?.Ecarts.Where(e => e.Dicte.Length > 0).Select(e => e.Numero).ToList();
             if (aReecrire is null || aReecrire.Count == 0 || fil is null) return false;
 
-            var corriges = CorrigesDansLeFil(dicte, copie, fil, stricte: true).Select(e => e.Numero).ToHashSet();
+            var corriges = CorrigesDansLeFil(dicte, copie, fil, stricte: true, dicteeId).Select(e => e.Numero).ToHashSet();
             return aReecrire.All(corriges.Contains);
         }
 
@@ -545,8 +631,8 @@ namespace SchoolWebApp.Api.Services
 
         /// <summary>Le fait de <see cref="DejaCorrigesDansLeFil"/> (#112), ou null.</summary>
         public static string? FaitDejaCorrigesDansLeFil(
-            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil) =>
-            FaitDesCorriges(dicte, copie, DejaCorrigesDansLeFil(dicte, copie, fil));
+            string? dicte, string? copie, IEnumerable<(string? Role, string? Contenu)>? fil, int? dicteeId = null) =>
+            FaitDesCorriges(dicte, copie, DejaCorrigesDansLeFil(dicte, copie, fil, dicteeId));
 
         /// <summary>
         /// LES ÉCARTS QUE SON MESSAGE RÉÉCRIT JUSTES, SELON <see cref="Reecriture"/> — #121 v2 (🟠 d'Ismail) : la lecture
@@ -557,32 +643,18 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         public static IReadOnlyList<EcartDictee> CorrigesParReecriture(string? dicte, string? copie, string? message)
         {
-            if (Reecriture(dicte, copie, message) is null) return [];
+            // #133 : aussi sans numéros au tableau (un écart par mot dicté) — voir EcartsAReecrire.
+            if (Reecriture(dicte, copie, message) is null || EcartsAReecrire(dicte, copie) is not { } aReecrire) return [];
 
-            var motsDicte = Mots(dicte);
-            var motsCopie = Mots(copie);
-            if (motsCopie.Count == 0) return [];
-
-            var cles = motsDicte.Select(m => m.Cle).ToList();
-            var parCopie = Aligner(cles, motsCopie.Select(m => m.Cle).ToList());
-            if (parCopie.Count(op => op.Type == TypeOp.Egal) < Math.Max(1, motsDicte.Count * 0.3)) return [];
-            Numeroter(parCopie);
-
-            var justes = Aligner(cles, Mots(message).Select(m => m.Cle).ToList())
-                .Where(op => op.Type == TypeOp.Egal).Select(op => op.A).ToHashSet();
-
-            var numeros = parCopie.Where(op => op.Erreur > 0).GroupBy(op => op.Erreur)
-                .Where(g => g.Any(op => op.A >= 0) && g.Where(op => op.A >= 0).All(op => justes.Contains(op.A)))
-                .Select(g => g.Key).ToHashSet();
-
-            return (Calculer(dicte, copie) ?? []).Where(e => numeros.Contains(e.Numero)).ToList();
+            var justes = PlacesEcritesJustes(dicte, message);
+            return aReecrire.Ecarts.Where(e => ToutesJustes(aReecrire.Places, e.Numero, justes)).ToList();
         }
 
         /// <summary>#121 v2 : les écarts corrigés au tour = ceux du fil, plus ceux que son message réécrit justes.</summary>
         public static IReadOnlyList<EcartDictee> CorrigesAuTour(string? dicte, string? copie,
-            IEnumerable<(string? Role, string? Contenu)>? fil, string? message)
+            IEnumerable<(string? Role, string? Contenu)>? fil, string? message, int? dicteeId = null)
         {
-            return DejaCorrigesDansLeFil(dicte, copie, fil)
+            return DejaCorrigesDansLeFil(dicte, copie, fil, dicteeId)
                 .Concat(CorrigesParReecriture(dicte, copie, message))
                 .GroupBy(e => e.Numero).Select(g => g.First())
                 .OrderBy(e => e.Numero).ToList();
@@ -618,11 +690,24 @@ namespace SchoolWebApp.Api.Services
 
         private static string? FaitDesCorriges(string? dicte, string? copie, IReadOnlyList<EcartDictee> corriges)
         {
-            if (corriges.Count == 0) return null;
+            if (corriges.Count == 0 || EcartsAReecrire(dicte, copie) is not { } aReecrire) return null;
 
-            var restants = (Calculer(dicte, copie) ?? [])
+            var restants = aReecrire.Ecarts
                 .Where(e => corriges.All(c => c.Numero != e.Numero))
                 .ToList();
+
+            // #133 : sans numéros au tableau, on parle des MOTS (le numéro est interne, l'élève ne le voit pas).
+            if (!aReecrire.Numerotes)
+            {
+                return "[MOTS DÉJÀ RÉÉCRITS JUSTES PAR L'ÉLÈVE depuis sa copie — calculé par l'application sur ses messages, "
+                    + "y compris ses réponses précédentes, même s'il les a réécrits un par un : "
+                    + string.Join(", ", corriges.Select(e => $"« {CleMot(e.Dicte)} »"))
+                    + ". Ils sont ACQUIS : ne les lui redemande pas et ne dis jamais qu'ils restent à corriger. "
+                    + (restants.Count > 0
+                        ? $"Il reste à réécrire, et SEULEMENT ceux-là : {string.Join(", ", restants.Select(e => $"« {CleMot(e.Dicte)} »"))}. "
+                            + $"Reprends par « {CleMot(restants[0].Dicte)} ».]"
+                        : "Il n'en reste aucun : dis-lui que toute sa dictée est corrigée, sans lui faire réécrire ces mots.]");
+            }
 
             var liste = string.Join(", ", corriges.Select(e => $"n°{e.Numero} (« {CleMot(e.Dicte)} »)"));
 

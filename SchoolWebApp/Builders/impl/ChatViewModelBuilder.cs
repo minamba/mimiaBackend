@@ -876,7 +876,8 @@ namespace SchoolWebApp.Api.Builders.impl
                         // #112 : seulement ses réponses au professeur sur CET écart, jusqu'à la dictée suivante.
                         + (EcartsDictee.FaitDejaCorrigesDansLeFil(enAttente.TexteDicte, enAttente.Copie,
                             await _dictees.FilDepuisAsync(eleveId, matiereId,
-                                await _dictees.DateDeLaCopieAsync(enAttente.ConversationId, eleveId, enAttente.DateCreation, ct), ct)) is { } dejaCorriges
+                                await _dictees.DateDeLaCopieAsync(enAttente.ConversationId, eleveId, enAttente.DateCreation, ct), ct),
+                            enAttente.Id) is { } dejaCorriges
                             ? "\n" + dejaCorriges
                             : string.Empty);
 
@@ -2420,14 +2421,15 @@ namespace SchoolWebApp.Api.Builders.impl
 
                     // #121 : les lettres d'une réécriture partielle se jugent sur la copie à jour (ce tour compris).
                     // #121 v2 : ce tour compte aussi par Reecriture (une phrase réécrite juste), comme le fait ci-dessous.
+                    // #117 rouvert : le fil se lit par morceaux depuis la reprise de CETTE dictée (dictee.Id).
                     var corrigesAvecCeTour = EcartsDictee.CorrigesAuTour(dictee.TexteDicte, dictee.Copie,
-                        fil.Append(("user", message)), message);
+                        fil.Append(("user", message)), message, dictee.Id);
                     var faits = FaitsDeCorrectionAuTour(dictee.TexteDicte, dictee.Copie, francais, message, corrigesAvecCeTour);
 
                     // Le fil SANS le message du tour (#107), plus ce que Reecriture donne bien écrit à ce tour (#121 v2) :
                     // jamais « Reprends au n°k » pour un écart que l'élève vient de réécrire juste.
                     var dejaCorriges = EcartsDictee.FaitDesCorrigesAuTour(dictee.TexteDicte, dictee.Copie,
-                        EcartsDictee.CorrigesAuTour(dictee.TexteDicte, dictee.Copie, fil, message));
+                        EcartsDictee.CorrigesAuTour(dictee.TexteDicte, dictee.Copie, fil, message, dictee.Id));
                     return dejaCorriges is null ? faits : (faits is null ? dejaCorriges : faits + "\n\n" + dejaCorriges);
                 }
 
@@ -2828,7 +2830,8 @@ namespace SchoolWebApp.Api.Builders.impl
 
                 var depuis = await _dictees.DateDeLaCopieAsync(dictee.ConversationId, eleveId, dictee.DateCreation, ct);
                 var fil = await _dictees.FilDepuisAsync(eleveId, dictee.MatiereId, depuis, ct);
-                if (!EcartsDictee.ToutCorrigeDansLeFil(dictee.TexteDicte, dictee.Copie, fil)) return;
+                // #117 rouvert / #133 : lu par morceaux depuis la reprise de CETTE dictée, et aussi sans numéros au tableau.
+                if (!EcartsDictee.ToutCorrigeDansLeFil(dictee.TexteDicte, dictee.Copie, fil, dictee.Id)) return;
 
                 var corrigee = await _dictees.MarquerRepriseCorrigeeAsync(id, eleveId, ct);
                 if (corrigee is not null)

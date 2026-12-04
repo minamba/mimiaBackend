@@ -190,7 +190,8 @@ namespace SchoolWebApp.Tests
         {
             Assert.Null(EcartsDictee.FaitDejaCorrigesDansLeFil(Dicte, Copie, new[] { E("rue"), E("nez"), E("chat") }));
             Assert.Null(EcartsDictee.FaitDejaCorrigesDansLeFil(Dicte, Copie, []));
-            Assert.Null(EcartsDictee.FaitDejaCorrigesDansLeFil(Dicte, "au clavier", FilAdam)); // pas de numéros
+            // #133 : sans numéros au tableau, les mots réécrits justes s'accumulent aussi — dits par MOTS, jamais par n°.
+            Assert.DoesNotContain("n°", EcartsDictee.FaitDejaCorrigesDansLeFil(Dicte, "au clavier", FilAdam) ?? string.Empty);
         }
 
         [Theory]
