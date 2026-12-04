@@ -203,7 +203,10 @@ namespace SchoolWebApp.Api.Services
                     // KO #77 lot 13 : sans « que de B », l'autre borne peut venir du dernier message du prof.
                     + (conversation.AgentSlug == "agent-maths"
                         ? ProcheDe.Fait(messageEleve, historique.LastOrDefault(m => m.Role == "assistant")?.Contenu ?? "")
-                        : null),
+                        : null)
+                    // #132 : « 4 sur 4 » après 3 questions (question 1 redonnée par le code comptée deux fois). Pendant un
+                    // contrôle ouvert, le serveur compte les questions annoncées et les numéros déjà posés.
+                    + CompteDesQuestions.Fait(historique.Select(m => ((string?)m.Role, (string?)m.Contenu))),
                 piecesHistorique,
                 pointage);
 
