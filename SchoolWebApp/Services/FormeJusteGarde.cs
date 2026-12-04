@@ -420,11 +420,61 @@ namespace SchoolWebApp.Api.Services
                 var c = morceau.IndexOf($"[/{nom}]", o, StringComparison.OrdinalIgnoreCase);
                 var fin = c < 0 ? morceau.Length : c + nom!.Length + 3;
                 var bloc = morceau[o..fin];
-                sortie.Append(EstArdoise(nom) ? Substituer(bloc) : bloc);
+                sortie.Append(EstArdoise(nom) ? AvecSesCroix(bloc, Substituer(bloc)) : bloc);
                 if (EstArdoise(nom)) GarderLesCroixDe(bloc);
                 i = fin;
             }
             return sortie.ToString();
+        }
+
+        /// <summary>
+        /// #127 rouvert (tableau d'Adam « Mi madre esta cansada hoy. — estar : un état passager ») : la forme tapée remise au
+        /// tableau est SA faute ; elle n'y reste jamais sans sa ligne ✗ (sinon le tableau la montre comme la forme juste).
+        /// La ligne manquante est ajoutée en bas du tableau, avec l'indice sans la réponse.
+        /// </summary>
+        private string AvecSesCroix(string avant, string apres)
+        {
+            var fin = apres.LastIndexOf("[/", StringComparison.Ordinal);
+            if (fin < 0) return apres;
+            var ajout = new StringBuilder();
+            foreach (var (tape, juste, indice) in _gardes)
+            {
+                if (string.IsNullOrEmpty(juste) || _remplacement.ContainsKey(juste) || !Present(avant, juste)) continue;
+                if (Regex.IsMatch(apres, $@"✗\s*«\s*{Regex.Escape(tape)}\s*»", RegexOptions.IgnoreCase)) continue;
+                ajout.Append($"✗ « {tape} » : {indice.TrimEnd('.', ' ')}\n");
+            }
+            if (ajout.Length == 0) return apres;
+            var tete = apres[..fin];
+            return tete + (tete.EndsWith('\n') ? string.Empty : "\n") + ajout + apres[fin..];
+        }
+
+        /// <summary>
+        /// #127 rouvert (modèle d'Adam « Répète après moi : [ES]Mi madre esta en casa.[/ES] ») : le professeur, à qui les faits
+        /// interdisent la forme juste d'un mot en attente, écrit lui-même la FORME FAUSSE dans une phrase espagnole à lui (modèle,
+        /// exemple, conversation). Le code la remet juste quand il la reconnaît comme faute dans cette phrase (FautesEspagnol :
+        /// « esta en casa », pas « esta casa ») ; la suite de <see cref="RendrePhrase"/> juge ensuite la phrase corrigée
+        /// comme d'habitude (SA phrase reprise, correction, phrase qui parle d'écriture : forme tapée remise, comme avant).
+        /// Jamais dans une phrase qui cite sa forme (« », ✗) ou parle de sa phrase / d'écriture.
+        /// </summary>
+        private string SansFauteDuProfesseur(string phrase, bool esAuDebut)
+        {
+            if (_gardes.Count == 0 || phrase.Contains('✗') || ParleDeSaPhrase().IsMatch(phrase) || ParleDEcriture(phrase)) return phrase;
+            const RegexOptions o = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+            var texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
+            foreach (var (tape, juste, _) in _gardes)
+            {
+                if (string.IsNullOrEmpty(juste) || _remplacement.ContainsKey(juste) || !Present(phrase, tape)) continue;
+                if (Regex.IsMatch(texte, $@"[«""“*]\s*{Regex.Escape(tape)}\s*[»""”*]", o) || !PhraseEspagnole(phrase, tape, esAuDebut)) continue;
+                if (!LangueEtrangereAuTour.FautesEspagnol(texte).Any(f => string.Equals(f.Tape, tape, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(f.Juste, juste, StringComparison.OrdinalIgnoreCase))) continue;
+                phrase = MotEntier(tape).Replace(phrase, m =>
+                {
+                    Remplacements++;
+                    return char.IsUpper(m.Value[0]) ? char.ToUpper(juste[0]) + juste[1..] : juste;
+                });
+                texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
+            }
+            return phrase;
         }
 
         private string RendreTexte(string texte)
@@ -489,6 +539,7 @@ namespace SchoolWebApp.Api.Services
             // NON courant. Un exemple ou une conversation en espagnol (« Ayer comió bien tu padre, ¿verdad? ») passe tel quel.
             // Les phrases françaises gardent la règle inversée.
             var esAuDebut = _dansEs;
+            phrase = SansFauteDuProfesseur(phrase, esAuDebut);
             _dansEs = EsOuvertApres(phrase, _dansEs);
             var saPhrase = ParleDeSaPhrase().IsMatch(phrase) || ParleDEcriture(phrase)
                 || Regex.IsMatch(phrase, @"(?<!\p{L})(?:pistas?|(?:la|esta|tu)\s+frase)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -692,7 +743,14 @@ namespace SchoolWebApp.Api.Services
             {
                 var cite = q.Groups["c"].Value;
                 if (!MotEntier(juste).IsMatch(cite)) continue;
-                if (Regex.IsMatch(cite, $@"^\W*{mot}\W*$", o)) return true;
+                // #127 rouvert (accueil d'Adam « Comment dirais-tu « elle est en train de parler », en commençant par "está" ? ») :
+                // le mot cité pour COMMENCER / CONSTRUIRE une nouvelle réponse n'est pas la correction de son ✗ ; la forme
+                // tapée remise faisait dire au professeur de commencer par « esta ».
+                if (Regex.IsMatch(cite, $@"^\W*{mot}\W*$", o))
+                {
+                    if (MotPourCommencer().IsMatch(texte[..q.Index])) continue;
+                    return true;
+                }
                 var saForme = Normal(MotEntier(juste).Replace(cite, tape));
                 if (saForme.Length > 0 && textesEleve.Any(t => Normal(t).Contains(saForme, StringComparison.Ordinal))) return true;
             }
@@ -711,6 +769,11 @@ namespace SchoolWebApp.Api.Services
             if (Regex.IsMatch(texte, $@"(?<!\p{{L}})(?:{AvantLaCorrection})\s*{mot}(?!\p{{L}})", o)) return true;
             return Regex.IsMatch(texte, $@"(?<!\p{{L}}){mot}(?!\p{{L}}){ApresLaCorrection}", o);
         }
+
+        /// <summary>#127 rouvert : « en commençant par », « commence par », « empieza por/con », « empezando por » juste avant.</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:(?:en\s+)?commen[cç]\p{L}*\s+par|empie(?:z|c)\p{L}*\s+(?:por|con)|empezando\s+(?:por|con))\s*$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex MotPourCommencer();
 
         /// <summary>Minuscules, sans ponctuation ni blancs en trop (comparaison d'une citation avec ce qu'il a écrit).</summary>
         private static string Normal(string s) =>

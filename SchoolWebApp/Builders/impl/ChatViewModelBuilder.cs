@@ -5044,6 +5044,17 @@ namespace SchoolWebApp.Api.Builders.impl
                 declencheur += "\n\n" + faitPrononciation;
             }
 
+            // #129 (Adam, 04/12) : le verdict est arrivé avec le message (« J'ai essayé de prononcer « … ». », sonJuste false)
+            // mais le fait gardé par le relais n'est plus là (expiré, autre instance) : sans lui, le professeur ne savait pas
+            // ce que l'écran affiche et disait « prononcé juste » sous « Mauvaise prononciation ». Même fait, rebâti du message.
+            else if (sonJuste is { } verdictRecu
+                && Services.Voix.PrononciationEnLangue.LireVerdict(contenu) is { } verdictLu && verdictLu.Juste == verdictRecu
+                && Services.Prompts.PromptsPedagogiques.LangueDe(contexte.Conversation.AgentSlug) is { } langueDuVerdict and not "fr")
+            {
+                declencheur += "\n\n" + Services.Voix.PrononciationEnLangue.FaitPourLeProfesseur(
+                    new Services.Voix.VerdictSon(verdictLu.Attendu, string.Empty, verdictRecu), langueDuVerdict);
+            }
+
             // LA LECTURE À VOIX HAUTE, À CHAQUE TOUR DE L'EXERCICE — Camara, le 06/11/2026 : « il faut un exercice
             // de lecture pour que les enfants puissent lire ». Le texte au tableau est redit au professeur : il
             // l'avait soufflé de la 2e phrase à la 3e. Voir LectureAVoixHaute.
@@ -5182,7 +5193,9 @@ namespace SchoolWebApp.Api.Builders.impl
                     // #95 KO lot 11 : le tableau affiché (dernier [ARDOISE] récent) et ce que l'élève a réécrit depuis.
                     tableauAffiche.Porteur, tableauAffiche.ReponsesDepuis,
                     // #95 KO lot 11 v2 : le fil aussi en cours de séance (mots ✗ des tableaux d'avant restants / déjà corrigés).
-                    historique.Select(m => (m.Role ?? string.Empty, (string?)m.Contenu)));
+                    historique.Select(m => (m.Role ?? string.Empty, (string?)m.Contenu)),
+                    // #130 (D11) : une écoute ouverte → en 5e, « réponds-lui en espagnol » ne vaut pas pour la question.
+                    ecouteOuverte: ecoutesOuvertes.Count > 0);
                 if (faitLangue is not null) declencheur += "\n\n" + faitLangue;
             }
 

@@ -599,7 +599,8 @@ namespace SchoolWebApp.Api.Services
         {
             var cle = SansAccents(tape);
             var n = 0;
-            foreach (var r in reponses.Where(r => !string.IsNullOrWhiteSpace(r)))
+            // #129 : un verdict de prononciation cite le modèle du professeur, ce n'est pas un essai de l'élève.
+            foreach (var r in reponses.Where(r => !string.IsNullOrWhiteSpace(r) && Voix.PrononciationEnLangue.LireVerdict(r) is null))
             {
                 var mots = Regex.Matches(Dit(r!), @"\p{L}+").Select(m => m.Value);
                 if (mots.Any(m => SansAccents(m) == cle && !justes.Any(j => string.Equals(j.Trim('¿', '?', ' '), m, StringComparison.OrdinalIgnoreCase))))
@@ -633,7 +634,8 @@ namespace SchoolWebApp.Api.Services
         private static bool EncoreACorriger(string tape, IReadOnlyList<string> justes, IEnumerable<string?> reponses)
         {
             var corrige = false;
-            foreach (var r in reponses.Where(r => !string.IsNullOrWhiteSpace(r)))
+            // #129 : « J'ai prononcé « Mi madre está en casa ». » ne réécrit pas « esta » (modèle du professeur cité).
+            foreach (var r in reponses.Where(r => !string.IsNullOrWhiteSpace(r) && Voix.PrononciationEnLangue.LireVerdict(r) is null))
             {
                 var dit = Dit(r!);
                 bool Contient(string s) => s.Length > 0 && Regex.IsMatch(dit, $@"(?<!\p{{L}}){Regex.Escape(s.TrimStart('¿').TrimEnd('?').Trim())}(?!\p{{L}})", RegexOptions.IgnoreCase);
@@ -964,7 +966,7 @@ namespace SchoolWebApp.Api.Services
         public static string? Fait(string? agentSlug, string? niveau, string? message, string? dernierDuProfesseur,
             IEnumerable<string?>? historiqueEleve, bool ditAuMicro, bool accueil = false,
             string? porteurDuTableau = null, IEnumerable<string?>? reponsesDepuisLeTableau = null,
-            IEnumerable<(string Role, string? Contenu)>? fil = null)
+            IEnumerable<(string Role, string? Contenu)>? fil = null, bool ecouteOuverte = false)
         {
             // #95 KO lot 11 : le tableau À L'ÉCRAN (dernier [ARDOISE] récent) porte la correction en cours, même si le
             // dernier message du professeur n'en a pas.
@@ -976,7 +978,11 @@ namespace SchoolWebApp.Api.Services
 
             // Fait 4 et fait 5 décidés ICI (#111 KO lot 14) : le fait 1 bis a besoin de savoir si le fait 5 parlera.
             var apprendre = !string.IsNullOrEmpty(message) && ApprendreADire().IsMatch(Dit(message));
-            var correctionEnCours = !accueil && !apprendre && !string.IsNullOrWhiteSpace(message) && !PasseAAutreChose(message)
+            // #129 (Adam, 04/12) : « J'ai essayé de prononcer « Mi madre esta en casa ». » (verdict du micro) cite le MODÈLE du
+            // professeur : ni une réponse à la correction en cours, ni une transcription. A7 le lisait comme « esta » redit au
+            // bon son → « c'est CORRIGÉ » + « tout est corrigé » : le professeur validait sa phrase écrite jamais corrigée.
+            var verdictSon = Voix.PrononciationEnLangue.LireVerdict(message);
+            var correctionEnCours = verdictSon is null && !accueil && !apprendre && !string.IsNullOrWhiteSpace(message) && !PasseAAutreChose(message)
                 && DernierTableau(tableauProf) is { } tableauEnCours && tableauEnCours.Contains('✗');
 
             // Audit 1105 (A7) : au micro, les mots ✗ du tableau redits avec le bon son (accents perdus par la transcription).
@@ -1038,7 +1044,7 @@ namespace SchoolWebApp.Api.Services
 
             // 1 bis. Réponse VENUE DU MICRO (signalement #111) : la transcription perd les accents et le ñ ; le professeur
             // relevait « esta » (= está) comme une faute d'écriture. Le code lui dit quels mots sont la transcription.
-            else if (langue == "es")
+            else if (langue == "es" && verdictSon is null)
             {
                 var perdus = FautesEspagnol(message).Where(f => !f.Pourquoi.StartsWith("genre") && !f.Pourquoi.StartsWith("accord") && !f.Pourquoi.StartsWith("pronom"))
                     // Audit 1105 (A7) : un mot ✗ du tableau redit au micro est traité par la correction en cours (fait 5).
@@ -1068,6 +1074,20 @@ namespace SchoolWebApp.Api.Services
                 }
             }
 
+            // #129 : au tour d'un verdict de prononciation, sa correction ÉCRITE en attente le reste (seul ce tour parle).
+            if (verdictSon is not null && !accueil)
+            {
+                var enAttente = fil is not null ? MotsEnAttente(fil, null).Select(m => m.Tape).ToList()
+                    : MotsEncoreACorriger(tableauProf, null, reponsesDepuisLeTableau).ToList();
+                if (enAttente.Count > 0)
+                {
+                    if (sb.Length > 0) sb.Append("\n\n");
+                    sb.Append($"[CORRECTION ÉCRITE TOUJOURS EN ATTENTE : {string.Join(", ", enAttente.Select(t => $"« {t} »"))}. Ce tour est "
+                        + "seulement sa prononciation de ton modèle : suis le verdict de l'écran, ne dis pas que sa phrase écrite "
+                        + "est juste ou complète et ne la remets pas au tableau comme juste. Il la corrigera plus tard, en la tapant.]");
+                }
+            }
+
             // 2. Part de langue : la classe, ce qu'il écrit, ce qu'il demande (et qui tient toute la séance).
             var rang = RangDeClasse(niveau);
             var demande = DemandeEnCours(langue, message, historiqueEleve);
@@ -1087,6 +1107,11 @@ namespace SchoolWebApp.Api.Services
                     + $"difficile ou une incompréhension, en une phrase (balise de voix comme d'habitude).");
                 if (demande) sb.Append($" Il t'a DEMANDÉ de lui parler davantage en {nom} : fais-le, et garde-le pour la suite de la séance.");
                 else if (ecritDansLaLangue) sb.Append($" Il t'écrit en {nom} : réponds-lui en {nom}.");
+                // #130 (D11, Adam 04/12, 5e) : après « Compra manzanas y pan. », « réponds-lui en espagnol » l'emportait sur le
+                // rappel D11 : 2e question « ¿a quién ve Juan en el mercado? ». Pendant une écoute, la question reste en français.
+                if (ecouteOuverte && langue == "es" && rang is > 0 and <= 7 && (demande || ecritDansLaLangue))
+                    sb.Append(" SAUF tes questions de compréhension sur le passage écouté : TOUTES en français (il est en "
+                        + "5e ou avant), même après une réponse en espagnol.");
                 sb.Append(']');
             }
 
@@ -1201,7 +1226,7 @@ namespace SchoolWebApp.Api.Services
             // 5 bis. #104 KO lot 8 : après une bonne réponse, la forme juste s'écrivait SEULE au tableau (« Mi madre está
             // cansada hoy. », « Me levanto a las siete. »), jamais la règle : la consigne du système était trop loin. Le
             // rappel part quand il RÉPOND (pas de « ? ») à une question du professeur et que le code ne voit aucune faute.
-            if (!accueil && !apprendre && !correctionEnCours && !TrousEnCours(message, dernierDuProfesseur) && !string.IsNullOrWhiteSpace(message)
+            if (verdictSon is null && !accueil && !apprendre && !correctionEnCours && !TrousEnCours(message, dernierDuProfesseur) && !string.IsNullOrWhiteSpace(message)
                 && !PasseAAutreChose(message) && !Dit(message).Contains('?')
                 && (langue != "es" || ditAuMicro || FautesEspagnol(message).Count == 0)
                 && !string.IsNullOrEmpty(dernierDuProfesseur) && Dit(dernierDuProfesseur).Contains('?')

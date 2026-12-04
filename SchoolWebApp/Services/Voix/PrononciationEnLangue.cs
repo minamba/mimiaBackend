@@ -641,6 +641,22 @@ namespace SchoolWebApp.Api.Services.Voix
         public static string TexteDeLEleve(VerdictSon verdict) =>
             verdict.Juste ? $"J'ai prononcé « {verdict.Attendu} »." : $"J'ai essayé de prononcer « {verdict.Attendu} ».";
 
+        /// <summary>
+        /// #129 (Adam, 04/12) : le message est-il le texte de <see cref="TexteDeLEleve"/> (ce qui précède les faits du code,
+        /// « \n\n[ ») ? Il cite le MODÈLE du professeur, pas ce que l'élève a écrit ni ce que le micro a transcrit : il ne
+        /// corrige aucun mot ✗ et n'est pas une faute. Renvoie (phrase demandée, juste) ou null.
+        /// </summary>
+        public static (string Attendu, bool Juste)? LireVerdict(string? message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return null;
+            var fin = message.IndexOf("\n\n[", StringComparison.Ordinal);
+            var m = VerdictDuTexte().Match(fin >= 0 ? message[..fin] : message);
+            return m.Success ? (m.Groups["a"].Value, m.Groups["e"].Length == 0) : null;
+        }
+
+        [GeneratedRegex(@"^\s*J['’]ai\s+(?:(?<e>essayé\s+de\s+prononcer)|prononcé)\s+«\s*(?<a>.+?)\s*»\s*\.?\s*$", RegexOptions.Singleline)]
+        private static partial Regex VerdictDuTexte();
+
         /// <summary>Le fait donné au professeur pour ce tour (jamais persisté).</summary>
         public static string FaitPourLeProfesseur(VerdictSon verdict, string langue)
         {
