@@ -404,9 +404,69 @@ namespace SchoolWebApp.Tests
             var r = await Envoyer(c, parents, Service(null, factures: factures));
 
             Assert.IsType<OkObjectResult>(r);
-            Assert.Single(c.Envois);
-            parents.Verify(p => p.GetParentByMailAsync(It.IsAny<string>()), Times.Never);
+            var html = Assert.Single(c.Envois)[HtmlComplet.Cle];
+
+            // « BONJOUR + PRÉNOM » À L'ENVOI MANUEL (Min's, 04/12/2026) : le parent est lu UNE fois, pour son prénom
+            // seulement ; Stripe n'est jamais appelé.
+            Assert.Contains("Bonjour Zo&#233;", html);
+            parents.Verify(p => p.GetParentByMailAsync(It.IsAny<string>()), Times.Once);
             Assert.Equal(0, factures.Appels);
+        }
+
+        // ------------------------------------------- « Bonjour + prénom » à l'envoi manuel (Min's, 04/12/2026)
+
+        private const string RetourEssai = "Bonjour {{prenom}},\n\nMerci d'avoir essayé Mimia.";
+
+        private static Parent ParentPrenom(string? prenom) => new() { Id = 16, Prenom = prenom, Mail = "parent@exemple.invalid" };
+
+        private static string Tout(IDictionary<string, string> valeurs) => string.Join("\n", valeurs.Values);
+
+        [Theory]
+        [InlineData("  camille ", "Bonjour Camille,")]
+        [InlineData("jean-pierre", "Bonjour Jean-Pierre,")]
+        public async Task Envoye_a_un_parent_inscrit_le_mail_dit_bonjour_et_son_prenom(string prenom, string attendu)
+        {
+            var c = Controleur(RetourEssai);
+
+            var r = await Envoyer(c, Parents(ParentPrenom(prenom)), Service(null));
+
+            Assert.IsType<OkObjectResult>(r);
+            var tout = Tout(Assert.Single(c.Envois));
+            Assert.Contains(attendu, tout);
+            Assert.DoesNotContain("{{", tout);
+        }
+
+        [Theory]
+        [InlineData(true, null)]
+        [InlineData(true, "   ")]
+        [InlineData(false, null)]
+        public async Task Sans_prenom_connu_le_mail_dit_bonjour_virgule(bool parentInscrit, string? prenom)
+        {
+            var c = Controleur(RetourEssai);
+
+            var r = await Envoyer(c, Parents(parentInscrit ? ParentPrenom(prenom) : null), Service(null));
+
+            Assert.IsType<OkObjectResult>(r);
+            var tout = Tout(Assert.Single(c.Envois));
+            Assert.Contains("Bonjour,", tout);
+            Assert.DoesNotContain("Bonjour ,", tout);
+            Assert.DoesNotContain("{{", tout);
+        }
+
+        [Theory]
+        [InlineData("parent@exemple.invalid", true, "Bonjour Camille-Rose,")]
+        [InlineData("inconnu@exemple.invalid", false, "Bonjour,")]
+        [InlineData(null, false, "Bonjour Camille,")]
+        public async Task L_apercu_montre_le_prenom_du_parent_saisi(string? destinataire, bool inscrit, string attendu)
+        {
+            var c = Controleur(RetourEssai);
+
+            var r = await Apercu(c.Controleur, Parents(inscrit ? ParentPrenom("camille-rose") : null), Service(null), destinataire);
+
+            var html = Assert.IsType<ContentResult>(r).Content!;
+            Assert.Contains(attendu, html);
+            Assert.DoesNotContain("Bonjour ,", html);
+            Assert.DoesNotContain("{{", html);
         }
     }
 }

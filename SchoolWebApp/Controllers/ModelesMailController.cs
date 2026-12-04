@@ -520,6 +520,13 @@ namespace SchoolWebApp.Api.Controllers
                 else bandeau = refusAdresse;
             }
 
+            // « BONJOUR + PRÉNOM » À L'ENVOI MANUEL (Min's, 04/12/2026) : une adresse saisie, l'aperçu montre le prénom du
+            // parent de cette adresse, comme l'envoi ; adresse hors parents ou prénom absent : « Bonjour, ».
+            if (signature && !string.IsNullOrWhiteSpace(destinataire))
+            {
+                exemples["prenom"] = new(await PrenomDuParentAsync(parents, destinataire));
+            }
+
             var courriel = _composeur.Composer(
                 detail,
                 await _modeles.GetPiecesAsync(id, ct),
@@ -732,14 +739,17 @@ namespace SchoolWebApp.Api.Controllers
                 }
 
                 var lien = jetons.Lien(consentant.ParentId, categorie!);
-                variables["prenom"] = new(consentant.Prenom?.Trim() ?? string.Empty);
+                variables["prenom"] = new(DiffusionService.PrenomAffiche(consentant.Prenom));
                 DiffusionService.AjouterLienDesinscription(variables, lien);
                 mentionPied = _diffusion.ComposerMentionPied(lien, categorie);
                 enTetes = jetons.EnTetes(consentant.ParentId, categorie!);
             }
             else
             {
-                // Une adresse tapée à la main n'a pas de prénom connu : la variable disparaît proprement (« Bonjour, »).
+                // « BONJOUR + PRÉNOM » (Min's, 04/12/2026) : l'adresse d'un parent inscrit (bouton « Mail » ou saisie) donne
+                // SON prénom ; une adresse hors parents ou un prénom absent : la variable disparaît proprement (« Bonjour, »).
+                variables["prenom"] = new(await PrenomDuParentAsync(parents, adresse));
+
                 // `{{lien_desinscription}}` disparaît aussi : hors offre, un message à un parent est une correspondance,
                 // sans lien de désinscription — mieux vaut un blanc que le marqueur brut dans sa boîte (19/11/2026).
                 foreach (var cle in DiffusionService.ClesLienDesinscription) variables[cle] = new(string.Empty);
@@ -754,7 +764,9 @@ namespace SchoolWebApp.Api.Controllers
                 if (refusAdresse is not null) return BadRequest(new { code = "parent_inconnu", message = refusAdresse });
                 if (lues is not null)
                 {
+                    var prenom = variables["prenom"];
                     foreach (var (cle, valeur) in lues.Variables) variables[cle] = valeur;
+                    variables["prenom"] = prenom;
                     avertissement = lues.Avertissement;
                     parentRefus = lues.ParentId;
                 }
@@ -834,6 +846,14 @@ namespace SchoolWebApp.Api.Controllers
 
             var lues = await refus.VariablesPourParentAsync(parent, ct);
             return (new VariablesRefusParent(lues.Variables, lues.Avertissement, parent.Id), null);
+        }
+
+        /// <summary>Le prénom (nettoyé) du parent inscrit à cette adresse ; vide s'il n'y en a pas.</summary>
+        private static async Task<string> PrenomDuParentAsync(IParentRepository parents, string? adresse)
+        {
+            if (string.IsNullOrWhiteSpace(adresse)) return string.Empty;
+            var parent = await parents.GetParentByMailAsync(adresse.Trim());
+            return DiffusionService.PrenomAffiche(parent?.Prenom);
         }
 
         private sealed record VariablesRefusParent(Dictionary<string, ValeurVariable> Variables, string? Avertissement, int ParentId);

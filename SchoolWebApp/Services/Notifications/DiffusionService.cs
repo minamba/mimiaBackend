@@ -539,6 +539,19 @@ namespace SchoolWebApp.Api.Services.Notifications
             });
         }
 
+        /// <summary>
+        /// LE PRÉNOM D'UN MAIL ENVOYÉ À LA MAIN (Min's, 04/12/2026) : espaces nettoyés (bords et doublons), majuscule
+        /// initiale à chaque partie (« jean-pierre » → « Jean-Pierre »), le reste tel quel. Absent : chaîne vide, et
+        /// « Bonjour {{prenom}}, » devient « Bonjour, ».
+        /// </summary>
+        public static string PrenomAffiche(string? prenom)
+        {
+            if (string.IsNullOrWhiteSpace(prenom)) return string.Empty;
+
+            var propre = Regex.Replace(prenom.Trim(), @"\s+", " ");
+            return Regex.Replace(propre, @"(^|[\s\-'’])(\p{Ll})", m => m.Groups[1].Value + m.Groups[2].Value.ToUpperInvariant());
+        }
+
         private static string EnHtml(ValeurVariable valeur) =>
             valeur.Lien is null
                 ? WebUtility.HtmlEncode(valeur.Texte)
