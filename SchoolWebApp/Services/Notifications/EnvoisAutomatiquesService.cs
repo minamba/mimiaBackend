@@ -119,6 +119,15 @@ namespace SchoolWebApp.Api.Services.Notifications
                 ? await _envois.GetDestinatairesCibleAsync(modele.Cible!, categorie, DateTime.UtcNow, ct)
                 : await DestinatairesAsync(modele.Code!, occurrenceUtc, limite, ct);
 
+            // UNE RÈGLE RESTREINTE À DES GROUPES (04/12/2026) : seulement ceux de la règle qui sont aussi dans un groupe.
+            // Les autres ne sont pas notés au journal : ils restent dans la règle, si les groupes changent.
+            var groupes = CodeModeleMail.SeRestreintParGroupes(modele.Code) ? SegmentDiffusion.Lire(modele.Cible) : [];
+            if (groupes.Count > 0)
+            {
+                var retenus = await _envois.GetParentsDesGroupesAsync(groupes, DateTime.UtcNow, ct);
+                destinataires = destinataires.Where(d => retenus.Contains(d.ParentId)).ToList();
+            }
+
             if (destinataires.Count == 0) return "Aucun destinataire.";
 
             var pieces = await _modeles.GetPiecesAsync(modele.Id, ct);

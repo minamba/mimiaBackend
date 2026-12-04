@@ -26,6 +26,9 @@ namespace SchoolWebApp.Domain.Models
         /// <summary>Le visuel court-il d'un bord à l'autre de l'écran ?</summary>
         public bool PleineLargeur { get; set; }
 
+        /// <summary>Invisible mais présent : le bandeau garde sa place sans se voir (01/12/2026).</summary>
+        public bool Invisible { get; set; }
+
         /// <summary>Le type MIME du média large — `image/png`, `video/mp4`…</summary>
         public string TypeMimeLarge { get; set; } = string.Empty;
 

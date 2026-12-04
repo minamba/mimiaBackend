@@ -123,6 +123,11 @@ namespace SchoolWebApp.Tests
             // Les deux coupables du 23/11 : appelées par les veilles des tarifs à chaque démarrage.
             yield return Cas("tarif mis à jour", s => s.NotifierTarifAsync("OpenAI", "gpt-4.1-mini", ["Entrée : 0.40 $ → 0.50 $", Piege]));
             yield return Cas("veille des tarifs", s => s.NotifierVeilleTarifsAsync("Anthropic", Piege));
+            // Le prélèvement refusé (04/12/2026), premier refus puis nouvelle tentative.
+            yield return Cas("paiement refusé", s => s.NotifierPaiementRefuseAsync(new PaiementRefuseTelegram(
+                parent, Piege, "29,90 €", 1, DateTime.UtcNow.AddDays(3), true, true, "cus_a.b_c", Piege)));
+            yield return Cas("paiement encore refusé", s => s.NotifierPaiementRefuseAsync(new PaiementRefuseTelegram(
+                null, null, "9,90 €", 4, null, false, false, null, null)));
         }
 
         private static object[] Cas(string nom, Func<TelegramService, Task> envoyer) => [nom, envoyer];

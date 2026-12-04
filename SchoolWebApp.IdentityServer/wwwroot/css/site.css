@@ -767,7 +767,7 @@ html.blue-sky.saison-black-friday .auth-footnote { color: #bdbdbd; }
 
 /* CYBER MONDAY — refait le 30/11/2026 comme le site (29/11) : nuit BLEUE au Japon (même fond que le site, copié de
    src/assets/saisons), néons bleus, appel principal ORANGE. Remplace la nuit violette à néons magenta du 15/11. */
-html.blue-sky.saison-cyber-monday {
+html.blue-sky.saison-cyber-monday, html.blue-sky.saison-cyber-week {
     --card: rgba(6, 22, 76, 0.74);
     --ink-soft: #c9d6f5;
     --line: rgba(96, 170, 255, 0.4);
@@ -778,26 +778,26 @@ html.blue-sky.saison-cyber-monday {
     --accent-ink: #ffffff;
 }
 
-html.blue-sky.saison-cyber-monday body {
+html.blue-sky.saison-cyber-monday body, html.blue-sky.saison-cyber-week body {
     background:
         linear-gradient(rgba(2, 10, 40, 0.62), rgba(2, 10, 40, 0.62)) fixed,
         #041140 url('../img/cyber_monday_bg_v2.webp') center top / cover no-repeat fixed;
 }
 
 @media (max-width: 700px), (hover: none) {
-    html.blue-sky.saison-cyber-monday body {
+    html.blue-sky.saison-cyber-monday body, html.blue-sky.saison-cyber-week body {
         background: linear-gradient(rgba(2, 10, 40, 0.62), rgba(2, 10, 40, 0.62)), #041140 url('../img/cyber_monday_bg_v2.webp') center top / cover no-repeat;
         background-attachment: scroll;
     }
 }
 
-html.blue-sky.saison-cyber-monday .auth-card {
+html.blue-sky.saison-cyber-monday .auth-card, html.blue-sky.saison-cyber-week .auth-card {
     box-shadow: 0 0 22px rgba(70, 160, 255, 0.42), 0 0 36px rgba(190, 80, 255, 0.2), 0 30px 80px rgba(0, 4, 24, 0.55);
 }
-html.blue-sky.saison-cyber-monday h1 { text-shadow: 0 2px 20px rgba(80, 180, 255, 0.5); }
-html.blue-sky.saison-cyber-monday .field input:focus { outline-color: #4fe3ff; }
-html.blue-sky.saison-cyber-monday .badge-beta { border-color: rgba(164, 92, 255, 0.55); background: rgba(110, 50, 220, 0.16); color: #e6d8ff; }
-html.blue-sky.saison-cyber-monday .auth-footnote { color: #c9d6f5; }
+html.blue-sky.saison-cyber-monday h1, html.blue-sky.saison-cyber-week h1 { text-shadow: 0 2px 20px rgba(80, 180, 255, 0.5); }
+html.blue-sky.saison-cyber-monday .field input:focus, html.blue-sky.saison-cyber-week .field input:focus { outline-color: #4fe3ff; }
+html.blue-sky.saison-cyber-monday .badge-beta, html.blue-sky.saison-cyber-week .badge-beta { border-color: rgba(164, 92, 255, 0.55); background: rgba(110, 50, 220, 0.16); color: #e6d8ff; }
+html.blue-sky.saison-cyber-monday .auth-footnote, html.blue-sky.saison-cyber-week .auth-footnote { color: #c9d6f5; }
 
 
 /* ================================================================== */
@@ -1125,7 +1125,7 @@ html.blue-sky.saison-soldes-hiver { --lueur: #8fd0ff; }
 html.blue-sky.saison-french-days { --lueur: #8fa6ff; }
 html.blue-sky.saison-black-friday { --lueur: #f5c542; }
 html.blue-sky.saison-back-to-school { --lueur: #9fd0ff; }
-html.blue-sky.saison-cyber-monday { --lueur: #4fb0ff; }
+html.blue-sky.saison-cyber-monday, html.blue-sky.saison-cyber-week { --lueur: #4fb0ff; }
 
 @media (max-width: 460px) {
     .auth-card { padding: 24px 18px 28px; border-radius: 24px; background-size: 110px auto, 150px auto, 70% 18%, auto; }
@@ -1192,4 +1192,19 @@ html.blue-sky.saison-cyber-monday { --lueur: #4fb0ff; }
     .titre-connexion + .auth-subtitle { padding-left: 44px; font-size: 14.5px; }
     .titre-connexion + .auth-subtitle::after { left: 44px; }
     .btn { font-size: 17px; }
+}
+
+/* CYBER WEEK (01/12/2026) : l'habit du Cyber Monday (règles partagées plus haut), la ville sans affiche
+   (cyberweeek_autre_page.png) : l'affiche, avec son logo, est réservée à l'accueil du site. */
+html.blue-sky.saison-cyber-week body {
+    background:
+        linear-gradient(rgba(2, 8, 32, 0.74), rgba(2, 8, 32, 0.74)) fixed,
+        #041140 url('../img/cyber_week_autre_bg.webp') center top / cover no-repeat fixed;
+}
+
+@media (max-width: 700px), (hover: none) {
+    html.blue-sky.saison-cyber-week body {
+        background: linear-gradient(rgba(2, 8, 32, 0.74), rgba(2, 8, 32, 0.74)), #041140 url('../img/cyber_week_autre_bg.webp') center top / cover no-repeat;
+        background-attachment: scroll;
+    }
 }

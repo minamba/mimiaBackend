@@ -1964,6 +1964,9 @@ namespace SchoolWebApp.Dal.Entities
                 entity.Property(e => e.PleineLargeur)
                       .HasDefaultValue(false).HasColumnName("pleine_largeur");
 
+                entity.Property(e => e.Invisible)
+                      .HasDefaultValue(false).HasColumnName("invisible");
+
                 entity.Property(e => e.ImageLarge)
                       .IsRequired().HasColumnName("image_large");
 

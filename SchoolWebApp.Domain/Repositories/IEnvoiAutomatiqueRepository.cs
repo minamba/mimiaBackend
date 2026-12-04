@@ -49,6 +49,25 @@ namespace SchoolWebApp.Domain.Repositories
         Task<IReadOnlyList<DestinataireAutomatique>> GetDestinatairesAsync(string mode, CancellationToken ct = default);
 
         /// <summary>
+        /// La liste d'un mode de diffusion RESTREINTE À DES GROUPES (`SegmentDiffusion`, 04/12/2026) : un parent y est
+        /// s'il appartient à au moins un groupe. Liste de groupes vide : la même chose que `GetDestinatairesAsync(mode)`.
+        /// Un groupe inconnu ne compte personne.
+        /// </summary>
+        Task<IReadOnlyList<DestinataireAutomatique>> GetDestinatairesAsync(
+            string mode, IReadOnlyCollection<string> segments, DateTime maintenantUtc, CancellationToken ct = default);
+
+        /// <summary>
+        /// Les parents (joignables) d'au moins un des groupes : sert à restreindre un courriel relié à une règle
+        /// (`CodeModeleMail.SeRestreintParGroupes`, 04/12/2026).
+        /// </summary>
+        Task<HashSet<int>> GetParentsDesGroupesAsync(
+            IReadOnlyCollection<string> segments, DateTime maintenantUtc, CancellationToken ct = default);
+
+        /// <summary>Les groupes proposés à l'écran (formules payantes actives, puis les groupes fixes), avec leur décompte pour ce mode.</summary>
+        Task<IReadOnlyList<GroupeDiffusion>> GetGroupesDiffusionAsync(
+            string mode, DateTime maintenantUtc, CancellationToken ct = default);
+
+        /// <summary>
         /// Les parents d'une cible (`CibleEnvoi`, 17/10/2026), joignables et non
         /// désabonnés de la catégorie (pour les offres : ayant consenti) ; une
         /// adresse sur deux comptes ne compte qu'une fois. Catégorie nulle (un

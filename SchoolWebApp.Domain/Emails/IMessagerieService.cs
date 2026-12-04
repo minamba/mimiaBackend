@@ -246,6 +246,12 @@ namespace SchoolWebApp.Domain.Emails
         /// <summary>Marque un message lu ou non lu.</summary>
         Task MarquerLuAsync(uint identifiant, bool lu, CancellationToken ct = default, string? dossier = null);
 
+        /// <summary>
+        /// TOUT MARQUER LU (Camara, le 01/12/2026) : tous les messages non lus du dossier, pas seulement la page affichée.
+        /// Rend le nombre de messages marqués.
+        /// </summary>
+        Task<int> ToutMarquerLuAsync(string? dossier = null, CancellationToken ct = default);
+
         /// <summary>Le nombre de messages reçus, de non lus et d'envoyés, en une connexion.</summary>
         Task<CompteursBoite> CompterAsync(CancellationToken ct = default);
 

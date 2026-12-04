@@ -301,7 +301,7 @@ namespace SchoolWebApp.Api.Workers
                     await limite.WaitAsync(ct);
                     try
                     {
-                        morceaux[i] = await DireAsync(voix, paragraphe, avatar, age, ct);
+                        morceaux[i] = await DireAsync(voix, paragraphe, avatar, age, cours.Id, ct);
                         var fait = Interlocked.Increment(ref dits);
                         _progression.Avancer(
                             cours.Id,
@@ -354,12 +354,15 @@ namespace SchoolWebApp.Api.Workers
         }
 
         /// <summary>Un paragraphe dit par la voix du professeur ; une seconde chance s'il revient vide.</summary>
-        private static async Task<byte[]> DireAsync(ISyntheseVocaleService voix, string paragraphe, string? avatar, int age, CancellationToken ct)
+        private static async Task<byte[]> DireAsync(
+            ISyntheseVocaleService voix, string paragraphe, string? avatar, int age, int coursId, CancellationToken ct)
         {
             for (var essai = 0; essai < 2; essai += 1)
             {
                 using var flux = new MemoryStream();
-                await voix.CopierAudioAsync(paragraphe, avatar, age, flux, ct: ct, origine: PodcastsEleve.OrigineVoix);
+                // LE COURS AU JOURNAL (04/12/2026) : la voix se rattache ainsi à la famille, dans « Ce qu'il a coûté ».
+                await voix.CopierAudioAsync(
+                    paragraphe, avatar, age, flux, reference: $"cours:{coursId}", ct: ct, origine: PodcastsEleve.OrigineVoix);
                 if (flux.Length > 0) return flux.ToArray();
             }
 

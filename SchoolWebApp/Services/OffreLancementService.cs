@@ -85,7 +85,10 @@ namespace SchoolWebApp.Api.Services
         bool Bandeau,
         int MinutesOffertes,
         IReadOnlyList<string> Formules,
-        string FormulesTexte);
+        string FormulesTexte,
+        // TOUTES LES FORMULES PAYANTES SONT CONCERNÉES (Camara, 03/12/2026) : l'écran dit alors « sur toutes les
+        // formules » au lieu de les énumérer — la phrase du compte à rebours tient sur moins de lignes.
+        bool ToutesLesFormules = false);
 
     public class OffreLancementService : IOffreLancementService
     {
@@ -181,7 +184,8 @@ namespace SchoolWebApp.Api.Services
                     bandeau,
                     minutes,
                     codes,
-                    await EnToutesLettresAsync(codes, ct));
+                    await EnToutesLettresAsync(codes, ct),
+                    await ToutesLesFormulesAsync(codes, ct));
             }
             catch (Exception ex)
             {
@@ -215,6 +219,15 @@ namespace SchoolWebApp.Api.Services
                 .Select(c => c.ToUpperInvariant())
                 .Distinct()
                 .ToList();
+        }
+
+        /// <summary>Chaque formule payante du catalogue (hors essai) est-elle dans l'offre ?</summary>
+        private async Task<bool> ToutesLesFormulesAsync(IReadOnlyList<string> codes, CancellationToken ct)
+        {
+            if (codes.Count == 0) return false;
+            var payantes = (await _formules.GetOffresAsync(ct)).Where(o => !o.EstEssai).Select(o => o.Code).ToList();
+            return payantes.Count > 0
+                && payantes.All(c => codes.Contains(c ?? string.Empty, StringComparer.OrdinalIgnoreCase));
         }
 
         /// <summary>

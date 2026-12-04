@@ -168,7 +168,7 @@ namespace SchoolWebApp.Api.Controllers
 
         /// <summary>Les seules valeurs acceptées — les mêmes que `SAISONS` côté front.</summary>
         public static readonly IReadOnlySet<string> SaisonsConnues =
-            new HashSet<string>(StringComparer.Ordinal) { "soldes-ete", "soldes-hiver", "french-days", "black-friday", "cyber-monday", "back-to-school" };
+            new HashSet<string>(StringComparer.Ordinal) { "soldes-ete", "soldes-hiver", "french-days", "black-friday", "cyber-monday", "cyber-week", "back-to-school" };
 
         /// <summary>
         /// LE MODE DÉVELOPPEUR : le professeur exécute tout, sans discuter.

@@ -14,6 +14,13 @@ namespace SchoolWebApp.Domain.Models
         public const string AvisGeneral = "AVIS_GENERAL";
 
         /// <summary>
+        /// LE PRÉLÈVEMENT REFUSÉ — Camara, le 04/12/2026 : le courriel envoyé au parent abonné au premier prélèvement
+        /// refusé, désormais modifiable dans les templates « Automatique ». Il part sur un ÉVÉNEMENT (l'avertissement de
+        /// Stripe), pas à une heure : il n'a pas de programmation, seulement un interrupteur.
+        /// </summary>
+        public const string PrelevementRefuse = "PRELEVEMENT_REFUSE";
+
+        /// <summary>
         /// Ceux que le planificateur générique envoie lui-même. Les bilans ont
         /// leur propre envoi, étalé sur plusieurs jours.
         /// </summary>
@@ -25,7 +32,13 @@ namespace SchoolWebApp.Domain.Models
         /// code, et les supprimer arrêterait un envoi sans rien dire.
         /// </summary>
         public static bool EstRelieAUnEnvoi(string? code) =>
-            code is Bilans or FinEssai or AvisEssai or AvisGeneral;
+            code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse;
+
+        /// <summary>
+        /// PARTI SUR UN ÉVÉNEMENT, PAS À UNE HEURE (04/12/2026) : ni fréquence ni heure, un interrupteur seulement. Le
+        /// planificateur ne le touche pas (`EnvoiGenerique` est faux).
+        /// </summary>
+        public static bool SurEvenement(string? code) => code is PrelevementRefuse;
 
         /// <summary>
         /// Un courriel automatique SANS règle d'envoi : Relance, Rappels — Camara,
@@ -43,6 +56,27 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public static bool EnvoiParCible(string? code) => !EstRelieAUnEnvoi(code);
 
+        /// <summary>
+        /// À QUI PART UN COURRIEL RELIÉ À UNE RÈGLE — Camara, le 04/12/2026 : « quand c'est programmé, je ne vois pas à
+        /// quel type de parents c'est envoyé ». La règle codée, dite en clair ; null pour un courriel par cible.
+        /// </summary>
+        public static string? DestinatairesFixes(string? code) => code switch
+        {
+            Bilans => "Les parents qui ont une formule payante en cours (ni essai, ni pause) : un bilan par enfant.",
+            FinEssai => "Les parents dont l’essai se termine le lendemain. L’essai n’a plus de date de fin depuis le 18/10/2026 : ce courriel ne trouve plus personne.",
+            AvisEssai => "Les parents inscrits depuis 3 jours qui ont eu un essai, n’ont laissé aucun avis et n’ont jamais reçu cette demande. Sans ceux qui se sont désabonnés des avis.",
+            AvisGeneral => "Les abonnés à une formule payante sans avis, à qui aucune demande d’avis n’est partie depuis 3 mois. Sans ceux qui se sont désabonnés des avis.",
+            PrelevementRefuse => "Le parent abonné dont le prélèvement vient d’être refusé, dès que Stripe le signale. Une seule fois par impayé : les nouvelles tentatives de Stripe ne renvoient pas de courriel.",
+            _ => null,
+        };
+
+        /// <summary>
+        /// UN COURRIEL RELIÉ À UNE RÈGLE SE RESTREINT AUX GROUPES DE PARENTS (`SegmentDiffusion`, 04/12/2026) : il ne
+        /// part qu'aux parents de sa règle qui sont AUSSI dans au moins un des groupes cochés. Jamais au-delà de la
+        /// règle. Les groupes sont rangés dans la colonne `Cible`, inutilisée pour ces courriels.
+        /// </summary>
+        public static bool SeRestreintParGroupes(string? code) => EstRelieAUnEnvoi(code) && !SurEvenement(code);
+
         /// <summary>Le code sous lequel le journal range ses envois : un courriel créé depuis l'écran n'en a pas.</summary>
         public static string CodeJournal(string? code, int modeleId) => code ?? $"MODELE:{modeleId}";
 
@@ -52,7 +86,7 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public static string? Categorie(string? code) => code switch
         {
-            Bilans or FinEssai => null,
+            Bilans or FinEssai or PrelevementRefuse => null,
             AvisEssai or AvisGeneral => CategorieDesabonnement.Avis,
             Relance => CategorieDesabonnement.Relance,
             Rappels => CategorieDesabonnement.Rappels,
@@ -92,6 +126,10 @@ namespace SchoolWebApp.Domain.Models
         public const string Nouveaux = "nouveaux";
         public const string Inactifs = "inactifs";
 
+        // Camara, le 04/12/2026 : les mêmes groupes que la diffusion de masse (`SegmentDiffusion`), mêmes codes.
+        public const string PaiementRefuse = "paiement_refuse";
+        public const string SansEnfant = "sans_enfant";
+
         /// <summary>« Inscrits depuis moins de 30 jours ».</summary>
         public const int JoursNouveaux = 30;
 
@@ -107,6 +145,8 @@ namespace SchoolWebApp.Domain.Models
             (SansFormule, "Les parents sans formule"),
             (Nouveaux, $"Les inscrits depuis moins de {JoursNouveaux} jours"),
             (Inactifs, $"Les parents dont aucun enfant n’a d’activité depuis {JoursInactifs} jours"),
+            (PaiementRefuse, "Les parents qui ont eu un paiement refusé"),
+            (SansEnfant, "Les parents qui n’ont créé aucun enfant"),
         ];
 
         public static bool EstConnue(string? cible) => Options.Any(o => o.Code == cible);
@@ -174,6 +214,55 @@ namespace SchoolWebApp.Domain.Models
             return normalise is Information or Offres ? normalise : null;
         }
     }
+
+    /// <summary>
+    /// LES GROUPES DE PARENTS D'UNE DIFFUSION DE MASSE — Camara, le 04/12/2026 : « je veux pouvoir sélectionner un type
+    /// de parents ». Plusieurs groupes cochés : un parent reçoit le message s'il est dans AU MOINS UN d'entre eux (une
+    /// adresse ne reçoit qu'un courriel). AUCUN groupe coché : tous les parents, comme avant. La case « Promotion »
+    /// s'applique PAR-DESSUS : parmi eux, seuls ceux qui ont accepté les offres.
+    /// </summary>
+    public static class SegmentDiffusion
+    {
+        /// <summary>« formule:SOLO » : une formule payante en cours (active ou en pause), par code d'offre.</summary>
+        public const string PrefixeFormule = "formule:";
+
+        public const string Essai = "essai";
+        public const string EssaiNonCommence = "essai_non_commence";
+        public const string SansEnfant = "sans_enfant";
+        public const string PaiementRefuse = "paiement_refuse";
+        public const string Inactifs = "inactifs";
+
+        /// <summary>« Aucun enfant venu depuis 14 jours ».</summary>
+        public const int JoursInactifs = 14;
+
+        /// <summary>Les groupes fixes, dans l'ordre de l'écran (les formules viennent avant, lues dans les offres).</summary>
+        public static readonly IReadOnlyList<(string Code, string Libelle)> Fixes =
+        [
+            (Essai, "En période d’essai"),
+            (EssaiNonCommence, "Essai pas encore commencé"),
+            (SansEnfant, "Aucun enfant créé"),
+            (PaiementRefuse, "Paiement refusé"),
+            (Inactifs, $"Enfant pas venu depuis {JoursInactifs} jours ou plus"),
+        ];
+
+        /// <summary>Le code d'offre d'un groupe « formule:… », sinon null.</summary>
+        public static string? CodeFormule(string? segment) =>
+            segment is not null && segment.StartsWith(PrefixeFormule, StringComparison.Ordinal) && segment.Length > PrefixeFormule.Length
+                ? segment[PrefixeFormule.Length..]
+                : null;
+
+        /// <summary>« a,b,c » → liste normalisée, sans doublon ni vide.</summary>
+        public static IReadOnlyList<string> Lire(string? segments) =>
+            string.IsNullOrWhiteSpace(segments)
+                ? []
+                : segments.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(s => CodeFormule(s) is { } code ? PrefixeFormule + code.ToUpperInvariant() : s.ToLowerInvariant())
+                    .Distinct()
+                    .ToList();
+    }
+
+    /// <summary>Un groupe de parents tel que l'écran le montre : son code, son nom et combien il en compte.</summary>
+    public record GroupeDiffusion(string Code, string Libelle, int Nombre);
 
     public static class StatutEnvoiAutomatique
     {

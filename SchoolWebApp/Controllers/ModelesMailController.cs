@@ -268,6 +268,19 @@ namespace SchoolWebApp.Api.Controllers
                 return BadRequest(new { message = "Seul un courriel automatique se programme." });
             }
 
+            // UN COURRIEL SUR ÉVÉNEMENT (« Paiement refusé », 04/12/2026) : ni fréquence ni heure, l'interrupteur seul.
+            if (CodeModeleMail.SurEvenement(detail.Code))
+            {
+                await _modeles.DefinirPlanificationAsync(
+                    id, FrequenceEnvoi.Aucune, null, null, null, requete.Actif, null, null, false, ct);
+
+                _logger.LogWarning("Courriel automatique {Code} {Etat} (part sur evenement).",
+                    detail.Code, requete.Actif ? "ALLUME" : "ETEINT");
+
+                var relu = await _modeles.GetDetailAsync(id, ct);
+                return relu is null ? NotFound() : Ok(DecrireDetail(relu));
+            }
+
             // À QUI IL PART (17/10/2026) : Relance, Rappels et les courriels créés
             // depuis l'écran se programment en choisissant leur cible.
             string? cible = null;
@@ -279,6 +292,15 @@ namespace SchoolWebApp.Api.Controllers
                 }
 
                 cible = requete.Cible;
+            }
+            else if (CodeModeleMail.SeRestreintParGroupes(detail.Code))
+            {
+                // RESTREINDRE UNE RÈGLE À DES GROUPES (Camara, 04/12/2026) : « a,b,formule:SOLO », rangés dans `Cible`.
+                // Rien de coché : toute la règle, comme avant.
+                var faute = VerifierSegments(requete.Cible, out var groupes);
+                if (faute is not null) return BadRequest(new { message = faute });
+
+                cible = groupes.Count == 0 ? null : string.Join(',', groupes);
             }
 
             // LA CASE « PROMOTION » (20/11/2026) : seulement pour un courriel créé depuis l'écran. Décochée, il part à
@@ -525,12 +547,16 @@ namespace SchoolWebApp.Api.Controllers
         public async Task<IActionResult> Diffuser(
             int id,
             CancellationToken ct,
-            [FromQuery] string? mode = null)
+            [FromQuery] string? mode = null,
+            [FromQuery] string? segments = null)
         {
             // LA CASE « PROMOTION » (décision finale de Min's, 20/11/2026) : décochée (par défaut, `mode` absent ou
             // « information »), une information à TOUS les parents ; cochée (`mode=offres`), une offre aux seuls parents
             // qui ont accepté les offres, avec le lien pour se désinscrire.
             var faute = VerifierModeDiffusion(mode, out var modeLu);
+            if (faute is not null) return BadRequest(new { message = faute });
+
+            faute = VerifierSegments(segments, out var groupes);
             if (faute is not null) return BadRequest(new { message = faute });
 
             var detail = await _modeles.GetDetailAsync(id, ct);
@@ -553,19 +579,24 @@ namespace SchoolWebApp.Api.Controllers
             // `{{prenom}}` pour chaque parent.
             var titre = string.IsNullOrWhiteSpace(detail.Titre) ? detail.Sujet : detail.Titre;
 
-            if (!_diffusion.Lancer(detail.Sujet, titre, detail.Texte, courriel.Images, courriel.Documents, modeLu))
+            // LES GROUPES DE PARENTS (Camara, 04/12/2026) : aucun coché = tous les parents, comme avant.
+            if (!_diffusion.Lancer(detail.Sujet, titre, detail.Texte, courriel.Images, courriel.Documents, modeLu, groupes))
             {
                 return Conflict(new { message = "Une diffusion est déjà en cours. Attendez qu'elle se termine." });
             }
 
             var offres = modeLu == ModeDiffusion.Offres;
             await _modeles.NoterEnvoiAsync(
-                id, DateTime.UtcNow, offres ? "Promotion aux parents qui acceptent les offres" : "Diffusion à tous les parents", ct);
+                id, DateTime.UtcNow,
+                (offres ? "Promotion aux parents qui acceptent les offres" : "Diffusion à tous les parents")
+                    + (groupes.Count > 0 ? $" — groupes : {string.Join(", ", groupes)}" : string.Empty),
+                ct);
 
             _logger.LogWarning(
-                "{Quoi} LANCEE depuis le template {Id} : « {Sujet} », {Images} image(s), {Docs} document(s).",
+                "{Quoi} LANCEE depuis le template {Id} : « {Sujet} », {Images} image(s), {Docs} document(s), groupes [{Groupes}].",
                 offres ? "PROMOTION (parents consentants)" : "DIFFUSION (information a tous)",
-                id, detail.Sujet, courriel.Images.Count, courriel.Documents.Count);
+                id, detail.Sujet, courriel.Images.Count, courriel.Documents.Count,
+                groupes.Count > 0 ? string.Join(", ", groupes) : "tous");
 
             return Accepted(new { message = "Diffusion lancée." });
         }
@@ -738,6 +769,17 @@ namespace SchoolWebApp.Api.Controllers
                 ["dateFinEssai"] = new(maintenant.AddDays(1).ToString("dddd d MMMM", Francais)),
                 ["lienTarifs"] = new("voir les formules", $"{site}/tarifs"),
                 ["lienAvis"] = new("donner mon avis", $"{site}{EnvoisAutomatiquesService.CheminAvis}"),
+
+                // Le courriel « Paiement refusé » (04/12/2026).
+                ["formule"] = new("Solo"),
+                ["montant"] = new("29,90 €"),
+                ["dateRefus"] = new(maintenant.ToString("dd/MM/yyyy", Francais)),
+                ["situation"] = new("Les séances de vos enfants sont suspendues jusqu’au règlement. Dès que le paiement "
+                                    + "passe, elles reprennent aussitôt, avec les heures du nouveau mois."),
+                ["prochaineTentative"] = new($"Une nouvelle tentative de prélèvement aura lieu automatiquement le "
+                                             + $"{maintenant.AddDays(3):dd/MM/yyyy} ; si elle passe, tout reprend de soi-même."),
+                ["lienReglement"] = new("régler maintenant", $"{site}/profil?onglet=forfait"),
+                ["lienForfait"] = new("Mon compte › Forfait", SchoolWebApp.Api.Services.Paiement.MailPaiementRefuseService.LienForfait(site)),
             };
         }
 
@@ -766,6 +808,13 @@ namespace SchoolWebApp.Api.Controllers
                      V("lienTarifs", "Le lien vers les formules")],
                 CodeModeleMail.AvisEssai or CodeModeleMail.AvisGeneral =>
                     [V("prenom", "Le prénom du parent"), V("lienAvis", "Le lien pour donner son avis"), desinscription],
+                CodeModeleMail.PrelevementRefuse =>
+                    [V("prenom", "Le prénom du parent"), V("formule", "Sa formule (Solo, Duo…)"),
+                     V("montant", "Le montant refusé (« 29,90 € »)"), V("dateRefus", "Le jour du refus"),
+                     V("situation", "Ce qui se passe pour les séances : suspendues, ou ouvertes jusqu’à une date"),
+                     V("prochaineTentative", "Quand Stripe réessaiera le prélèvement"),
+                     V("lienReglement", "Le lien pour régler la facture — en bouton : [[Régler maintenant]]({{lienReglement}})"),
+                     V("lienForfait", "Le lien vers l’onglet Forfait du parent (connexion d’abord s’il le faut), où l’on change de carte — en bouton : [[Mettre ma carte à jour]]({{lienForfait}})")],
 
                 // Un courriel créé depuis l'écran (sans code) : le lien seulement avec sa case « Promotion » (20/11/2026).
                 null => [V("prenom", "Le prénom du parent"), promotionSeulement],
@@ -828,6 +877,19 @@ namespace SchoolWebApp.Api.Controllers
         {
             modeLu = ModeDiffusion.Lire(mode) ?? string.Empty;
             return modeLu.Length == 0 ? "Mode d'envoi inconnu." : null;
+        }
+
+        /// <summary>
+        /// Les groupes de parents demandés (« a,b,formule:SOLO »), normalisés. Un groupe fixe inconnu est refusé : une
+        /// faute de frappe ne doit pas élargir ni vider un envoi en silence. Une formule inconnue, elle, ne compte
+        /// simplement personne.
+        /// </summary>
+        public static string? VerifierSegments(string? segments, out IReadOnlyList<string> groupes)
+        {
+            groupes = SegmentDiffusion.Lire(segments);
+            var inconnu = groupes.FirstOrDefault(g =>
+                SegmentDiffusion.CodeFormule(g) is null && !SegmentDiffusion.Fixes.Any(f => f.Code == g));
+            return inconnu is null ? null : $"Groupe de parents inconnu : {inconnu}.";
         }
 
         private static string? VerifierEnvoi(ModeleMailDetail detail)
@@ -940,7 +1002,7 @@ namespace SchoolWebApp.Api.Controllers
 
         /// <summary>Programmé et doté d'une règle d'envoi : il a une prochaine date.</summary>
         private static DateTime? Prochaine(ModeleMailResume m) =>
-            m.Nature == NatureModeleMail.Automatique && !SansRegle(m)
+            m.Nature == NatureModeleMail.Automatique && !SansRegle(m) && !CodeModeleMail.SurEvenement(m.Code)
                 ? Utc(Planification.ProchaineExecution(
                     RegleEnvoi.De(m), m.Actif, m.DerniereOccurrence, DateTime.UtcNow))
                 : null;
@@ -962,6 +1024,7 @@ namespace SchoolWebApp.Api.Controllers
             m.Actif,
             reglesADefinir = SansRegle(m),
             parCible = ParCible(m),
+            surEvenement = CodeModeleMail.SurEvenement(m.Code),
             supprimable = !CodeModeleMail.EstRelieAUnEnvoi(m.Code),
             prochaineExecution = Prochaine(m),
             dernierEnvoiLe = Utc(m.DernierEnvoiLe),
@@ -993,6 +1056,10 @@ namespace SchoolWebApp.Api.Controllers
             reglesADefinir = SansRegle(d),
             parCible = ParCible(d),
             cibles = Cibles(d),
+            destinatairesFixes = CodeModeleMail.DestinatairesFixes(d.Code),
+            surEvenement = CodeModeleMail.SurEvenement(d.Code),
+            restrictionParGroupes = CodeModeleMail.SeRestreintParGroupes(d.Code),
+            groupesRestriction = CodeModeleMail.SeRestreintParGroupes(d.Code) ? SegmentDiffusion.Lire(d.Cible) : null,
             supprimable = !CodeModeleMail.EstRelieAUnEnvoi(d.Code),
             prochaineExecution = Prochaine(d),
             dernierEnvoiLe = Utc(d.DernierEnvoiLe),

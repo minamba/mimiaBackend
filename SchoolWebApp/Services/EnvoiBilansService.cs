@@ -58,6 +58,7 @@ namespace SchoolWebApp.Api.Services
         private readonly IDiffusionService _diffusion;
         private readonly OptionsEmail _optionsEmail;
         private readonly ILogger<EnvoiBilansService> _logger;
+        private readonly IEnvoiAutomatiqueRepository? _envois;
 
         public EnvoiBilansService(
             IBilanRepository bilans,
@@ -66,8 +67,10 @@ namespace SchoolWebApp.Api.Services
             IModeleMailRepository modeles,
             IDiffusionService diffusion,
             IOptions<OptionsEmail> optionsEmail,
-            ILogger<EnvoiBilansService> logger)
+            ILogger<EnvoiBilansService> logger,
+            IEnvoiAutomatiqueRepository? envois = null)
         {
+            _envois = envois;
             _bilans = bilans ?? throw new ArgumentNullException(nameof(bilans));
             _redacteur = redacteur ?? throw new ArgumentNullException(nameof(redacteur));
             _email = email ?? throw new ArgumentNullException(nameof(email));
@@ -104,6 +107,15 @@ namespace SchoolWebApp.Api.Services
             // Le template est lu UNE FOIS pour toute la série : l'objet et le mot
             // d'introduction sont les mêmes pour tous les bilans de la semaine.
             var modele = await _modeles.GetParCodeAsync(CodeModeleMail.Bilans, ct);
+
+            // LES BILANS RESTREINTS À DES GROUPES DE PARENTS (Camara, 04/12/2026) : seulement les parents de la règle
+            // qui sont aussi dans un groupe coché. Pas pour l'envoi d'un seul enfant (essai à la main).
+            var groupes = SegmentDiffusion.Lire(modele?.Cible);
+            if (eleveId is null && groupes.Count > 0 && _envois is not null)
+            {
+                var retenus = await _envois.GetParentsDesGroupesAsync(groupes, DateTime.UtcNow, ct);
+                bilans = bilans.Where(b => retenus.Contains(b.ParentId)).ToList();
+            }
 
             // UNE SEULE CONNEXION SMTP POUR TOUTE LA SÉRIE.
             //

@@ -3,6 +3,18 @@ using SchoolWebApp.Domain.Models;
 
 namespace SchoolWebApp.Api.Services.Notifications
 {
+    /// <summary>Ce que l'alerte Telegram d'un prélèvement refusé dit du client (04/12/2026).</summary>
+    public record PaiementRefuseTelegram(
+        Parent? Parent,
+        string? Formule,
+        string Montant,
+        long? Tentative,
+        DateTime? ProchaineTentative,
+        bool PremierRefus,
+        bool CourrielEnvoye,
+        string? ClientStripe,
+        string? Motif);
+
     /// <summary>
     /// Les alertes Telegram de l'exploitant.
     ///
@@ -118,6 +130,13 @@ namespace SchoolWebApp.Api.Services.Notifications
         /// groupe Telegram des emails (`TelegramEmails`).
         /// </summary>
         Task NotifierMailRecuAsync(string boite, string? deNom, string? deAdresse, string? sujet, string? extrait);
+
+        /// <summary>
+        /// UN PRÉLÈVEMENT REFUSÉ — Camara, le 04/12/2026 : « que ça envoie un message dans le canal Telegram des mails
+        /// pour me dire que tel client a eu un paiement refusé, avec les informations du client ». À CHAQUE tentative
+        /// refusée (le parent, lui, n'est prévenu qu'à la première) : on suit ainsi les nouvelles tentatives de Stripe.
+        /// </summary>
+        Task NotifierPaiementRefuseAsync(PaiementRefuseTelegram refus);
 
         /// <summary>
         /// UN SIGNALEMENT ADMIN vient d'être créé (bouton à côté du bouclier) — Camara, le 06/11/2026 : « quand il y a
@@ -244,6 +263,32 @@ namespace SchoolWebApp.Api.Services.Notifications
             sb.AppendLine($"— De : {Echapper(de ?? "inconnu")}");
             sb.AppendLine($"— Objet : {Echapper(string.IsNullOrWhiteSpace(sujet) ? "(sans objet)" : sujet)}");
             if (!string.IsNullOrWhiteSpace(extrait)) sb.AppendLine($"— Début : {Echapper(extrait)}");
+            sb.AppendLine($"— Le : {Horodatage()}");
+
+            return EnvoyerAsync(_emailsToken, _emailsChatId, sb.ToString());
+        }
+
+        public Task NotifierPaiementRefuseAsync(PaiementRefuseTelegram refus)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine(refus.PremierRefus ? "🚫 *Paiement refusé*" : "🚫 *Paiement encore refusé*");
+
+            AjouterParent(sb, refus.Parent);
+            if (refus.Parent is not null) sb.AppendLine($"— N° parent : {Echapper(refus.Parent.Id.ToString())}");
+            if (!string.IsNullOrWhiteSpace(refus.Formule)) sb.AppendLine($"— Formule : {Echapper(refus.Formule)}");
+            sb.AppendLine($"— Montant : {Echapper(refus.Montant)}");
+            if (refus.Tentative is > 0) sb.AppendLine($"— Tentative n° {Echapper(refus.Tentative.Value.ToString())}");
+            if (!string.IsNullOrWhiteSpace(refus.Motif)) sb.AppendLine($"— Motif : {Echapper(refus.Motif)}");
+            sb.AppendLine(refus.ProchaineTentative is DateTime suivante
+                ? $"— Prochaine tentative : {Echapper(HeureFrance.Locale(suivante).ToString("dd/MM/yyyy 'à' HH:mm"))}"
+                : "— Plus de tentative automatique prévue");
+            sb.AppendLine(refus.PremierRefus
+                ? "— Courriel « Paiement refusé » : " + (refus.CourrielEnvoye ? "envoyé au parent" : "NON envoyé")
+                : "— Pas de nouveau courriel au parent \\(déjà prévenu\\)");
+            if (!string.IsNullOrWhiteSpace(refus.ClientStripe))
+            {
+                sb.AppendLine($"— Stripe : {Echapper($"https://dashboard.stripe.com/customers/{refus.ClientStripe}")}");
+            }
             sb.AppendLine($"— Le : {Horodatage()}");
 
             return EnvoyerAsync(_emailsToken, _emailsChatId, sb.ToString());

@@ -2342,6 +2342,29 @@ namespace SchoolWebApp.Api.Controllers
             return NoContent();
         }
 
+        /// <summary>TOUT MARQUER LU (01/12/2026) : tous les non lus du dossier, d'un coup.</summary>
+        [HttpPost("messagerie/tout-lu")]
+        [SwaggerResponse(200, "Le nombre de messages marqués.")]
+        public async Task<IActionResult> ToutMarquerLu(
+            [FromServices] SchoolWebApp.Api.Services.IBoitesAdminService boites,
+            [FromServices] SchoolWebApp.Domain.Emails.IMessagerieService support,
+            CancellationToken ct,
+            [FromQuery] string? boite = null,
+            [FromQuery] string? dossier = null)
+        {
+            var (messagerie, b, auteur, refus) = await ChoisirBoiteAsync(boite, boites, support, ct);
+            if (refus is not null) return refus;
+
+            try
+            {
+                return Ok(new { marques = await messagerie.ToutMarquerLuAsync(dossier, ct) });
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return StatusCode(502, new { detail = ex.Message });
+            }
+        }
+
         /// <summary>
         /// Répond à un message, dans le fil et à la mise en page du site.
         ///
@@ -2655,11 +2678,35 @@ namespace SchoolWebApp.Api.Controllers
         [SwaggerResponse(200, "Le nombre de parents qui recevraient une diffusion maintenant.")]
         [SwaggerResponse(400, "Mode d'envoi inconnu.")]
         public async Task<IActionResult> CompterDestinatairesDiffusion(
+            [FromServices] IEnvoiAutomatiqueRepository envois, CancellationToken ct,
+            [FromQuery] string? mode = null, [FromQuery] string? segments = null)
+        {
+            if (ModeDiffusion.Lire(mode) is not { } modeLu) return BadRequest(new { message = "Mode d'envoi inconnu." });
+
+            // LES GROUPES COCHÉS (04/12/2026) : le décompte suit la même requête que l'envoi ; aucun groupe = tous.
+            var faute = ModelesMailController.VerifierSegments(segments, out var groupes);
+            if (faute is not null) return BadRequest(new { message = faute });
+
+            var nombre = groupes.Count == 0
+                ? (await envois.GetDestinatairesAsync(modeLu, ct)).Count
+                : (await envois.GetDestinatairesAsync(modeLu, groupes, DateTime.UtcNow, ct)).Count;
+
+            return Ok(new { nombre, mode = modeLu });
+        }
+
+        /// <summary>
+        /// LES GROUPES DE PARENTS PROPOSÉS À LA DIFFUSION (Camara, 04/12/2026), chacun avec le nombre de parents qu'il
+        /// compte pour ce mode (case « Promotion » : seulement ceux qui acceptent les offres).
+        /// </summary>
+        [HttpGet("diffusion/groupes")]
+        [SwaggerResponse(200, "Les groupes et leur décompte.")]
+        [SwaggerResponse(400, "Mode d'envoi inconnu.")]
+        public async Task<IActionResult> GroupesDiffusion(
             [FromServices] IEnvoiAutomatiqueRepository envois, CancellationToken ct, [FromQuery] string? mode = null)
         {
             if (ModeDiffusion.Lire(mode) is not { } modeLu) return BadRequest(new { message = "Mode d'envoi inconnu." });
 
-            return Ok(new { nombre = (await envois.GetDestinatairesAsync(modeLu, ct)).Count, mode = modeLu });
+            return Ok(await envois.GetGroupesDiffusionAsync(modeLu, DateTime.UtcNow, ct));
         }
 
         /// <summary>L'avancement, interrogé par l'écran pendant l'envoi.</summary>

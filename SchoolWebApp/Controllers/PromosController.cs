@@ -125,6 +125,9 @@ namespace SchoolWebApp.Api.Controllers
                     promo.AvecImageMobile,
                     promo.PleineLargeur,
 
+                    // INVISIBLE MAIS PRÉSENT (01/12/2026) : l'écran garde la place du bandeau sans le montrer.
+                    promo.Invisible,
+
                     // L'écran doit choisir entre `<picture>` et `<video>`
                     // AVANT de demander les octets : les deux balises ne se
                     // remplacent pas, et une vidéo posée dans un `<img>` ne
@@ -315,6 +318,24 @@ namespace SchoolWebApp.Api.Controllers
             return NoContent();
         }
 
+        /// <summary>
+        /// INVISIBLE MAIS PRÉSENT — Camara, le 01/12/2026 : le bandeau reste en place sur l'accueil (même espace), mais ne
+        /// se voit plus ni ne se clique. Pour laisser voir le fond d'une saison qui porte son affiche (Cyber Week).
+        /// </summary>
+        [HttpPut("{id:int}/invisible")]
+        [Authorize(Policy = "EstSuperAdmin")]
+        [SwaggerResponse(204, "Enregistré.")]
+        [SwaggerResponse(404, "Bandeau introuvable.")]
+        public async Task<IActionResult> RendreInvisible(
+            int id, [FromBody] InvisibleRequest requete, CancellationToken ct)
+        {
+            var invisible = requete?.Invisible ?? false;
+            if (!await _promos.DefinirInvisibleAsync(id, invisible, ct)) return NotFound();
+
+            _logger.LogWarning("Bandeau promotionnel {Id} {Etat}.", id, invisible ? "INVISIBLE" : "VISIBLE");
+            return NoContent();
+        }
+
         [HttpDelete("{id:int}")]
         [Authorize(Policy = "EstSuperAdmin")]
         [SwaggerResponse(204, "Bandeau supprimé.")]
@@ -335,6 +356,7 @@ namespace SchoolWebApp.Api.Controllers
             p.Lien,
             p.Actif,
             p.PleineLargeur,
+            p.Invisible,
             p.EstVideo,
             p.AvecImageMobile,
             p.TailleLarge,
@@ -429,6 +451,11 @@ namespace SchoolWebApp.Api.Controllers
         public class AffichageRequest
         {
             public bool Actif { get; set; }
+        }
+
+        public class InvisibleRequest
+        {
+            public bool Invisible { get; set; }
         }
     }
 }

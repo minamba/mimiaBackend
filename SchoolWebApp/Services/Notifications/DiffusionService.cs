@@ -101,7 +101,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             string texte,
             IReadOnlyList<PieceMail> images,
             IReadOnlyList<PieceMail> documents,
-            string mode = ModeDiffusion.Information);
+            string mode = ModeDiffusion.Information,
+            IReadOnlyList<string>? segments = null);
     }
 
     /// <summary>
@@ -175,6 +176,16 @@ namespace SchoolWebApp.Api.Services.Notifications
         private static readonly Regex Bouton = new(
             @"^\[\[([^\]\n]{1,80})\]\]\((https?://[^\s()<>""]+)\)$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// LE BOUTON DONT L'ADRESSE EST UNE VARIABLE (04/12/2026, courriel « Paiement refusé ») :
+        /// `[[Régler maintenant]]({{lienReglement}})`. L'adresse est celle de la variable (sa partie lien), propre à
+        /// chaque parent ; une variable absente, sans lien ou pas en http(s) : le paragraphe n'est pas écrit du tout,
+        /// plutôt qu'un bouton qui ne mène nulle part.
+        /// </summary>
+        private static readonly Regex BoutonVariable = new(
+            @"^\[\[([^\]\n]{1,80})\]\]\(\{\{\s*([a-zA-Z_]+)\s*\}\}\)$",
+            RegexOptions.Compiled);
 
         /// <summary>
         /// Le bouton « à l'épreuve d'Outlook » : un tableau avec `bgcolor` (Outlook
@@ -306,6 +317,24 @@ namespace SchoolWebApp.Api.Services.Notifications
                     && RemplacerVariables(bouton.Groups[1].Value, variables).Trim() is { Length: > 0 } texteBouton)
                 {
                     sb.AppendLine(ComposerBouton(texteBouton, bouton.Groups[2].Value));
+                    continue;
+                }
+
+                if (BoutonVariable.Match(bloc.Trim()) is { Success: true } boutonVariable)
+                {
+                    var texteVariable = RemplacerVariables(boutonVariable.Groups[1].Value, variables).Trim();
+                    var adresse = variables is not null
+                                  && variables.TryGetValue(boutonVariable.Groups[2].Value, out var valeur)
+                        ? valeur.Lien
+                        : null;
+
+                    if (texteVariable.Length > 0 && adresse is not null
+                        && (adresse.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                            || adresse.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        sb.AppendLine(ComposerBouton(texteVariable, adresse));
+                    }
+
                     continue;
                 }
 
@@ -641,7 +670,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             string texte,
             IReadOnlyList<PieceMail> images,
             IReadOnlyList<PieceMail> documents,
-            string mode = ModeDiffusion.Information)
+            string mode = ModeDiffusion.Information,
+            IReadOnlyList<string>? segments = null)
         {
             // Un mode inconnu ne part pas : le contrôleur l'a déjà refusé, ceci est le dernier garde-fou.
             if (ModeDiffusion.Lire(mode) is not { } modeLu)
@@ -670,7 +700,9 @@ namespace SchoolWebApp.Api.Services.Notifications
 
             // `Task.Run` sans attendre : la requête HTTP rend la main tout de
             // suite, et l'écran suit l'avancement en interrogeant `Etat`.
-            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu));
+            // LES GROUPES DE PARENTS (04/12/2026) : aucun = tous, comme avant.
+            var groupes = segments ?? [];
+            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes));
 
             return true;
         }
@@ -681,7 +713,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             string texte,
             IReadOnlyList<PieceMail> images,
             IReadOnlyList<PieceMail> documents,
-            string mode)
+            string mode,
+            IReadOnlyList<string> segments)
         {
             // LE MESSAGE DE DIFFUSION (information, 20/11/2026) : à tous les parents joignables, sans lien de
             // désinscription, sans en-têtes `List-Unsubscribe`, avec la mention habituelle. Les OFFRES, elles, portent
@@ -709,7 +742,10 @@ namespace SchoolWebApp.Api.Services.Notifications
                 var email = portee.ServiceProvider.GetRequiredService<IServiceEmail>();
 
                 // LA MÊME LISTE QUE LE DÉCOMPTE DE L'ÉCRAN (`GET admin/diffusion/destinataires?mode=…`).
-                var destinataires = await envois.GetDestinatairesAsync(mode);
+                // Restreinte aux groupes cochés s'il y en a (04/12/2026) ; sinon à tous, par le même chemin qu'avant.
+                var destinataires = segments.Count == 0
+                    ? await envois.GetDestinatairesAsync(mode)
+                    : await envois.GetDestinatairesAsync(mode, segments, DateTime.UtcNow);
 
                 lock (_verrou) { _etat.Total = destinataires.Count; }
 

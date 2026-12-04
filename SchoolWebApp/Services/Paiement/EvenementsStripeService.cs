@@ -54,6 +54,7 @@ namespace SchoolWebApp.Api.Services.Paiement
         private readonly IOptions<OptionsStripe> _options;
         private readonly ILogger<EvenementsStripeService> _logger;
         private readonly Publicite.IConversionsMetaService? _conversions;
+        private readonly IMailPaiementRefuseService? _mailRefus;
 
         public EvenementsStripeService(
             IAbonnementRepository abonnements,
@@ -64,9 +65,11 @@ namespace SchoolWebApp.Api.Services.Paiement
             Notifications.ITelegramService telegram,
             SchoolWebApp.Domain.Emails.IServiceEmail email,
             ILogger<EvenementsStripeService> logger,
-            Publicite.IConversionsMetaService? conversions = null)
+            Publicite.IConversionsMetaService? conversions = null,
+            IMailPaiementRefuseService? mailRefus = null)
         {
             _conversions = conversions;
+            _mailRefus = mailRefus;
             _abonnements = abonnements ?? throw new ArgumentNullException(nameof(abonnements));
             _lancement = lancement ?? throw new ArgumentNullException(nameof(lancement));
             _parents = parents ?? throw new ArgumentNullException(nameof(parents));
@@ -691,8 +694,35 @@ namespace SchoolWebApp.Api.Services.Paiement
             // nouvelle tentative (jusqu'à huit en deux semaines) et rejoue un
             // webhook qui n'a pas répondu : un courriel à chaque fois serait
             // du harcèlement. Le bandeau de « Mon forfait » prend le relais.
-            if (marque) await PrevenirDuRefusAsync(facture, ct);
+            var parent = string.IsNullOrWhiteSpace(facture.CustomerId)
+                ? null
+                : await _parents.GetParentParClientStripeAsync(facture.CustomerId, ct);
+
+            var courrielEnvoye = marque && await PrevenirDuRefusAsync(facture, parent, ct);
+
+            // L'ALERTE TELEGRAM (Camara, 04/12/2026) : à CHAQUE tentative refusée, dans le groupe des mails. Jamais
+            // bloquante : le service avale ses propres erreurs.
+            try
+            {
+                var etat = parent is null ? null : await _abonnements.GetEtatQuotaAsync(parent.Id, ct);
+                await _telegram.NotifierPaiementRefuseAsync(new Notifications.PaiementRefuseTelegram(
+                    parent,
+                    etat?.OffreLibelle,
+                    Euros(facture.AmountDue),
+                    facture.AttemptCount,
+                    facture.NextPaymentAttempt,
+                    marque,
+                    courrielEnvoye,
+                    facture.CustomerId,
+                    null));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Alerte Telegram du prelevement refuse NON ENVOYEE (facture {Facture}).", facture.Id);
+            }
         }
+
+        private static string Euros(long centimes) => $"{centimes / 100m:0.00} €".Replace('.', ',');
 
         /// <summary>
         /// Écrit au parent que son prélèvement n'est pas passé — voulu par
@@ -709,14 +739,11 @@ namespace SchoolWebApp.Api.Services.Paiement
         /// remboursement : l'impayé est marqué, c'est l'essentiel ; rejouer
         /// l'événement ne renverrait d'ailleurs rien (`marque` serait faux).
         /// </summary>
-        private async Task PrevenirDuRefusAsync(Invoice facture, CancellationToken ct)
+        private async Task<bool> PrevenirDuRefusAsync(Invoice facture, Parent? parent, CancellationToken ct)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(facture.CustomerId)) return;
-
-                var parent = await _parents.GetParentParClientStripeAsync(facture.CustomerId, ct);
-                if (string.IsNullOrWhiteSpace(parent?.Mail)) return;
+                if (string.IsNullOrWhiteSpace(parent?.Mail)) return false;
 
                 var etat = await _abonnements.GetEtatQuotaAsync(parent.Id, ct);
                 var jour = (DateTime utc) => HeureFrance.Locale(utc).ToString("dd/MM/yyyy");
@@ -737,6 +764,15 @@ namespace SchoolWebApp.Api.Services.Paiement
                 var lien = !string.IsNullOrWhiteSpace(facture.HostedInvoiceUrl)
                     ? facture.HostedInvoiceUrl!
                     : _options.Value.UrlRetour ?? string.Empty;
+
+                // LE TEMPLATE « PAIEMENT REFUSÉ » (Camara, 04/12/2026) : le texte modifiable dans Admin › Mails ›
+                // Automatique, envoyé et noté au journal par `MailPaiementRefuseService` (le même que le bouton de
+                // l'administration). Sans ce service (tests), l'ancien gabarit fixe ci-dessous.
+                if (_mailRefus is not null)
+                {
+                    var resultat = await _mailRefus.EnvoyerAsync(parent, facture, $"facture:{facture.Id}", ct);
+                    if (resultat != ResultatMailRefus.SansModele) return resultat == ResultatMailRefus.Envoye;
+                }
 
                 await _email.EnvoyerAsync(
                     parent.Mail!,
@@ -761,11 +797,13 @@ namespace SchoolWebApp.Api.Services.Paiement
                 _logger.LogInformation(
                     "Courriel de prelevement refuse envoye a {Mail} (facture {Facture}).",
                     parent.Mail, facture.Id);
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex,
                     "Courriel de prelevement refuse NON ENVOYE pour la facture {Facture}.", facture.Id);
+                return false;
             }
         }
 

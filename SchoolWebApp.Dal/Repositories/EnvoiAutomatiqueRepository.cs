@@ -180,6 +180,121 @@ namespace SchoolWebApp.Dal.Repositories
                 _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Mode de diffusion inconnu."),
             };
 
+        /// <summary>La base d'un mode : tous les joignables (information), ou les seuls consentants (offres).</summary>
+        private IQueryable<Entities.Parent> BaseDuMode(string mode) =>
+            mode switch
+            {
+                ModeDiffusion.Information => Joignables(null),
+                ModeDiffusion.Offres => Joignables(CategorieDesabonnement.Diffusion),
+                _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Mode de diffusion inconnu."),
+            };
+
+        /// <summary>
+        /// UN GROUPE DE PARENTS (04/12/2026), appliqué à une base. Les définitions, choisies pour coller aux mots de
+        /// Camara :
+        ///  - formule:X — un abonnement payant à X, actif ou en pause ;
+        ///  - essai — un essai ouvert (non résilié) et aucune formule payante en cours. L'essai n'a plus de date de fin
+        ///    depuis le 18/10/2026 : on ne la regarde pas ;
+        ///  - essai_non_commence — aucune formule payante en cours, et pas une seconde de cours consommée, jamais (essai
+        ///    ouvert ou pas encore) ;
+        ///  - sans_enfant — aucun enfant (non archivé) ;
+        ///  - paiement_refuse — un abonnement non résilié marqué impayé (`impaye_depuis`) ;
+        ///  - inactifs — au moins un enfant déjà venu, et aucun venu depuis 14 jours. Un enfant jamais venu ne compte pas
+        ///    ici : c'est « essai pas encore commencé ».
+        /// </summary>
+        private static IQueryable<Entities.Parent> FiltrerGroupe(
+            IQueryable<Entities.Parent> requete, string segment, DateTime maintenantUtc)
+        {
+            if (SegmentDiffusion.CodeFormule(segment) is { } code)
+            {
+                return requete.Where(p => p.Abonnements.Any(a =>
+                    a.Statut != StatutAbonnement.Resilie && !a.Offre!.EstEssai && a.Offre.Code == code));
+            }
+
+            var seuilInactif = maintenantUtc.AddDays(-SegmentDiffusion.JoursInactifs);
+
+            return segment switch
+            {
+                SegmentDiffusion.Essai => requete.Where(p =>
+                    p.Abonnements.Any(a => a.Offre!.EstEssai && a.Statut != StatutAbonnement.Resilie)
+                    && !p.Abonnements.Any(a => a.Statut != StatutAbonnement.Resilie && !a.Offre!.EstEssai)),
+                SegmentDiffusion.EssaiNonCommence => requete.Where(p =>
+                    !p.Abonnements.Any(a => a.Statut != StatutAbonnement.Resilie && !a.Offre!.EstEssai)
+                    && !p.Abonnements.Any(a => a.Consommations.Any(c => c.SecondesConsommees > 0))),
+                SegmentDiffusion.SansEnfant => requete.Where(p => !p.Eleves.Any(e => e.ArchiveLe == null)),
+                SegmentDiffusion.PaiementRefuse => requete.Where(p =>
+                    p.Abonnements.Any(a => a.ImpayeDepuis != null && a.Statut != StatutAbonnement.Resilie)),
+                SegmentDiffusion.Inactifs => requete.Where(p =>
+                    p.Eleves.Any(e => e.ArchiveLe == null && e.DerniereActivite != null)
+                    && !p.Eleves.Any(e => e.ArchiveLe == null && e.DerniereActivite != null && e.DerniereActivite >= seuilInactif)),
+                _ => requete.Where(_ => false),
+            };
+        }
+
+        /// <summary>Les identifiants d'un groupe : assez peu de parents pour réunir les groupes en mémoire.</summary>
+        private Task<List<int>> IdsDuGroupe(string mode, string segment, DateTime maintenantUtc, CancellationToken ct) =>
+            FiltrerGroupe(BaseDuMode(mode), segment, maintenantUtc).Select(p => p.Id).ToListAsync(ct);
+
+        public async Task<IReadOnlyList<DestinataireAutomatique>> GetDestinatairesAsync(
+            string mode, IReadOnlyCollection<string> segments, DateTime maintenantUtc, CancellationToken ct = default)
+        {
+            if (segments is null || segments.Count == 0) return await GetDestinatairesAsync(mode, ct);
+
+            // UN PARENT DANS AU MOINS UN GROUPE : l'union des groupes, chacun déjà restreint au mode.
+            var ids = new HashSet<int>();
+            foreach (var segment in segments) ids.UnionWith(await IdsDuGroupe(mode, segment, maintenantUtc, ct));
+
+            var lignes = await BaseDuMode(mode)
+                .Where(p => ids.Contains(p.Id))
+                .OrderBy(p => p.Id)
+                .Select(p => new { p.Id, p.Mail, p.Prenom })
+                .ToListAsync(ct);
+
+            // Une même adresse sur deux comptes ne reçoit qu'un courriel, comme la diffusion à tous.
+            return lignes
+                .GroupBy(p => p.Mail!.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(g => new DestinataireAutomatique(g.First().Id, g.Key, g.First().Prenom, null, null))
+                .ToList();
+        }
+
+        public async Task<HashSet<int>> GetParentsDesGroupesAsync(
+            IReadOnlyCollection<string> segments, DateTime maintenantUtc, CancellationToken ct = default)
+        {
+            var ids = new HashSet<int>();
+            foreach (var segment in segments ?? [])
+            {
+                ids.UnionWith(await IdsDuGroupe(ModeDiffusion.Information, segment, maintenantUtc, ct));
+            }
+
+            return ids;
+        }
+
+        public async Task<IReadOnlyList<GroupeDiffusion>> GetGroupesDiffusionAsync(
+            string mode, DateTime maintenantUtc, CancellationToken ct = default)
+        {
+            // Les formules payantes proposées aujourd'hui, dans l'ordre des tarifs.
+            var formules = await _context.Offres.AsNoTracking()
+                .Where(o => o.Active && !o.EstEssai)
+                .OrderBy(o => o.Ordre)
+                .Select(o => new { o.Code, o.Libelle })
+                .ToListAsync(ct);
+
+            var groupes = formules
+                .Select(f => (Code: SegmentDiffusion.PrefixeFormule + f.Code, Libelle: $"Formule {f.Libelle ?? f.Code}"))
+                .Concat(SegmentDiffusion.Fixes)
+                .ToList();
+
+            var resultat = new List<GroupeDiffusion>(groupes.Count);
+            foreach (var (code, libelle) in groupes)
+            {
+                // LE MÊME DÉCOMPTE QUE L'ENVOI : une adresse comptée une fois.
+                var nombre = (await GetDestinatairesAsync(mode, [code], maintenantUtc, ct)).Count;
+                resultat.Add(new GroupeDiffusion(code, libelle, nombre));
+            }
+
+            return resultat;
+        }
+
         public async Task<IReadOnlyList<DestinataireAutomatique>> GetDestinatairesCibleAsync(
             string cible, string? categorie, DateTime maintenantUtc, CancellationToken ct = default)
         {
@@ -192,14 +307,18 @@ namespace SchoolWebApp.Dal.Repositories
                 CibleEnvoi.Tous => requete,
                 CibleEnvoi.Abonnes => requete.Where(p => p.Abonnements.Any(a =>
                     a.Statut == StatutAbonnement.Actif && !a.Offre!.EstEssai)),
+                // L'ESSAI N'A PLUS DE DATE DE FIN DEPUIS LE 18/10/2026 (`essai-sans-delai`) : l'ancienne condition
+                // `DateFin > maintenant` ne trouvait plus aucun parent en essai, et les comptait « sans formule »
+                // (corrigé le 04/12/2026). Un essai ouvert = non résilié.
                 CibleEnvoi.Essai => requete.Where(p =>
-                    p.Abonnements.Any(a => a.Offre!.EstEssai && a.Statut != StatutAbonnement.Resilie
-                                           && a.DateFin != null && a.DateFin > maintenantUtc)
+                    p.Abonnements.Any(a => a.Offre!.EstEssai && a.Statut != StatutAbonnement.Resilie)
                     && !p.Abonnements.Any(a => a.Statut == StatutAbonnement.Actif && !a.Offre!.EstEssai)),
                 CibleEnvoi.SansFormule => requete.Where(p =>
                     !p.Abonnements.Any(a => a.Statut == StatutAbonnement.Actif && !a.Offre!.EstEssai)
-                    && !p.Abonnements.Any(a => a.Offre!.EstEssai && a.Statut != StatutAbonnement.Resilie
-                                               && a.DateFin != null && a.DateFin > maintenantUtc)),
+                    && !p.Abonnements.Any(a => a.Offre!.EstEssai && a.Statut != StatutAbonnement.Resilie)),
+                // Les mêmes définitions que les groupes de la diffusion de masse (04/12/2026).
+                CibleEnvoi.PaiementRefuse => FiltrerGroupe(requete, SegmentDiffusion.PaiementRefuse, maintenantUtc),
+                CibleEnvoi.SansEnfant => FiltrerGroupe(requete, SegmentDiffusion.SansEnfant, maintenantUtc),
                 CibleEnvoi.Nouveaux => requete.Where(p => p.DateCreation >= maintenantUtc.AddDays(-CibleEnvoi.JoursNouveaux)),
                 CibleEnvoi.Inactifs => requete.Where(p =>
                     p.Eleves.Any(e => e.ArchiveLe == null)

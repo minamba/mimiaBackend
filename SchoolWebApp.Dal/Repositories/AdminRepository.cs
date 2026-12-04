@@ -1507,6 +1507,30 @@ FROM sys.database_files;";
                     banni, a?.Statut, a?.ImpayeDepuis, a?.PeriodeFin ?? default, a?.DateFin,
                     a?.ResiliationDemandeeLe, a?.ParStripe ?? false, a?.Essai ?? false, maintenant);
             }
+
+            // LE COURRIEL « PAIEMENT REFUSÉ » EST-IL PARTI ? (Camara, 04/12/2026) — pour les seuls comptes en impayé :
+            // un envoi réussi au journal depuis le début de l'impayé (une minute de marge, le webhook écrit les deux).
+            var enImpaye = lignes
+                .Where(l => l.EtatCompte is EtatsCompte.PaiementRefuse or EtatsCompte.Suspendu
+                            && derniers.TryGetValue(l.Id, out var d) && d.ImpayeDepuis is not null)
+                .ToList();
+
+            if (enImpaye.Count > 0)
+            {
+                var idsImpaye = enImpaye.Select(l => l.Id).ToList();
+                var envois = await _context.EnvoisAutomatiques.AsNoTracking()
+                    .Where(e => e.CodeModele == CodeModeleMail.PrelevementRefuse
+                                && e.Statut == StatutEnvoiAutomatique.Envoye
+                                && idsImpaye.Contains(e.ParentId))
+                    .Select(e => new { e.ParentId, e.DateEnvoi })
+                    .ToListAsync();
+
+                foreach (var ligne in enImpaye)
+                {
+                    var depuis = derniers[ligne.Id].ImpayeDepuis!.Value.AddMinutes(-1);
+                    ligne.MailPaiementRefuseEnvoye = envois.Any(e => e.ParentId == ligne.Id && e.DateEnvoi >= depuis);
+                }
+            }
         }
 
         /// <summary>La lecture de cache : un dixième du tarif d'entrée.</summary>
@@ -2094,6 +2118,9 @@ GROUP BY parent_id";
 
             var secondesReelles = await SecondesReellesParParentAsync(debutUtc, finUtc);
 
+            // LES FICHES ET LES PODCASTS DE CHAQUE FAMILLE (Camara, 04/12/2026) : ils n'étaient comptés qu'au total.
+            var (fichesParParent, podcastsParParent) = await FichesEtPodcastsParParentAsync(ids, debutUtc, finUtc, grille);
+
             foreach (var ligne in lignes)
             {
                 var parle = dialogue.GetValueOrDefault(ligne.Id);
@@ -2110,7 +2137,10 @@ GROUP BY parent_id";
 
                 ligne.CoutDialogueDollars = Math.Round(parle, 4);
                 ligne.CoutVoix = voix;
-                ligne.CoutDollars = Math.Round(parle + voix.Sum(v => v.Dollars), 4);
+                ligne.CoutFichesDollars = Math.Round(fichesParParent.GetValueOrDefault(ligne.Id), 4);
+                ligne.CoutPodcastsDollars = Math.Round(podcastsParParent.GetValueOrDefault(ligne.Id), 4);
+                ligne.CoutDollars = Math.Round(
+                    parle + voix.Sum(v => v.Dollars) + ligne.CoutFichesDollars + ligne.CoutPodcastsDollars, 4);
 
                 // `MinutesConsommees` n'est PLUS écrasé ici : il vient de la
                 // projection, de la table de consommation, sur la période
@@ -2120,6 +2150,100 @@ GROUP BY parent_id";
                 // Le coût, lui, reste bien celui de la FENÊTRE : c'est une
                 // dépense, elle se lit sur la période qu'on regarde.
             }
+        }
+
+        /// <summary>
+        /// LES FICHES ET LES PODCASTS, FAMILLE PAR FAMILLE (Camara, 04/12/2026). Leurs appels portent la référence du
+        /// cours (`cours:{id}`) ou de la fiche (`fiche:{id}`, les quiz) ; le cours dit à qui il appartient — l'enfant, donc
+        /// son parent, ou le parent lui-même (espace parent). Mêmes tarifs que le total de la période : texte au tarif du
+        /// modèle, voix des podcasts au tarif de la voix. Un appel sans référence (voix des podcasts d'avant le
+        /// 04/12/2026) reste au total, sans famille.
+        /// </summary>
+        private async Task<(Dictionary<int, decimal> Fiches, Dictionary<int, decimal> Podcasts)> FichesEtPodcastsParParentAsync(
+            List<int> ids, DateTime debutUtc, DateTime finUtc, IReadOnlyList<TarifFournisseur> grille)
+        {
+            var fiches = new Dictionary<int, decimal>();
+            var podcasts = new Dictionary<int, decimal>();
+
+            var appels = await _context.AppelsClaude
+                .AsNoTracking()
+                .Where(a => (a.Origine.StartsWith(PrefixeFiches) || a.Origine.StartsWith(PodcastsEleve.PrefixeOrigine))
+                            && a.Reference != null
+                            && (a.Reference.StartsWith("cours:") || a.Reference.StartsWith("fiche:"))
+                            && a.DateCreation >= debutUtc && a.DateCreation < finUtc)
+                .GroupBy(a => new { a.Origine, a.Modele, a.Reference })
+                .Select(g => new
+                {
+                    g.Key.Origine,
+                    g.Key.Modele,
+                    g.Key.Reference,
+                    Appels = g.Count(),
+                    Entree = g.Sum(a => (long)a.TokensEntree),
+                    Sortie = g.Sum(a => (long)a.TokensSortie),
+                    CacheLu = g.Sum(a => (long)a.TokensCacheLecture),
+                    CacheEcrit = g.Sum(a => (long)a.TokensCacheEcriture),
+                })
+                .ToListAsync();
+
+            if (appels.Count == 0) return (fiches, podcasts);
+
+            static int? Numero(string reference, string prefixe) =>
+                reference.StartsWith(prefixe, StringComparison.Ordinal)
+                && int.TryParse(reference.AsSpan(prefixe.Length), out var n) ? n : null;
+
+            var idsCours = appels.Select(a => Numero(a.Reference!, "cours:")).OfType<int>().Distinct().ToList();
+            var idsFiches = appels.Select(a => Numero(a.Reference!, "fiche:")).OfType<int>().Distinct().ToList();
+
+            // Les deux tables filtrent la nature (fiches / podcasts) : on lit les deux.
+            var coursFiches = await _context.FichesDeCours.IgnoreQueryFilters().AsNoTracking()
+                .Where(f => idsFiches.Contains(f.Id))
+                .Select(f => new { f.Id, f.CoursId })
+                .ToListAsync();
+            idsCours = idsCours.Concat(coursFiches.Select(f => f.CoursId)).Distinct().ToList();
+
+            var proprietaires = (await _context.CoursImportes.IgnoreQueryFilters().AsNoTracking()
+                    .Where(c => idsCours.Contains(c.Id))
+                    .Select(c => new { c.Id, ParentId = c.ParentId ?? (c.Eleve != null ? (int?)c.Eleve.ParentId : null) })
+                    .ToListAsync())
+                .Where(c => c.ParentId is not null)
+                .ToDictionary(c => c.Id, c => c.ParentId!.Value);
+
+            var coursDeFiche = coursFiches.ToDictionary(f => f.Id, f => f.CoursId);
+            var voulus = ids.ToHashSet();
+
+            int? ParentDe(string reference)
+            {
+                var cours = Numero(reference, "cours:")
+                            ?? (Numero(reference, "fiche:") is { } f && coursDeFiche.TryGetValue(f, out var c) ? c : null);
+                return cours is { } id && proprietaires.TryGetValue(id, out var parent) && voulus.Contains(parent) ? parent : null;
+            }
+
+            var voixPodcasts = new Dictionary<int, List<AppelsVoix>>();
+
+            foreach (var a in appels)
+            {
+                if (ParentDe(a.Reference!) is not { } parent) continue;
+
+                if (a.Origine == PodcastsEleve.OrigineVoix)
+                {
+                    if (!voixPodcasts.TryGetValue(parent, out var liste)) voixPodcasts[parent] = liste = [];
+                    liste.Add(new AppelsVoix(a.Modele, a.Appels, a.Entree, a.Sortie));
+                    continue;
+                }
+
+                var (pe, ps) = Tarif(grille, a.Modele);
+                var cout = (a.Entree * pe + a.CacheLu * pe * 0.1m + a.CacheEcrit * pe * 1.25m + a.Sortie * ps) / 1_000_000m;
+
+                var cible = a.Origine.StartsWith(PodcastsEleve.PrefixeOrigine, StringComparison.Ordinal) ? podcasts : fiches;
+                cible[parent] = cible.GetValueOrDefault(parent) + cout;
+            }
+
+            foreach (var (parent, liste) in voixPodcasts)
+            {
+                podcasts[parent] = podcasts.GetValueOrDefault(parent) + VoixParModele([], liste, grille).Sum(v => v.Dollars);
+            }
+
+            return (fiches, podcasts);
         }
 
         public async Task<IEnumerable<EleveAdmin>> GetElevesAsync(int? parentId, string? recherche)

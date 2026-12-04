@@ -83,6 +83,9 @@ namespace SchoolWebApp.Domain.Repositories
         /// </remarks>
         Task<bool> DefinirAffichageAsync(int id, bool actif, CancellationToken ct = default);
 
+        /// <summary>Invisible mais présent (01/12/2026) : le bandeau garde sa place sans se voir.</summary>
+        Task<bool> DefinirInvisibleAsync(int id, bool invisible, CancellationToken ct = default);
+
         /// <summary>Supprime un bandeau et ses visuels. Définitif.</summary>
         Task<bool> SupprimerAsync(int id, CancellationToken ct = default);
     }

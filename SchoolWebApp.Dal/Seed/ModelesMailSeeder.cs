@@ -122,6 +122,32 @@ namespace SchoolWebApp.Dal.Seed
                 },
             };
 
+            // LE PRÉLÈVEMENT REFUSÉ (Camara, 04/12/2026) : le texte du courriel qui partait déjà, devenu modifiable.
+            // ALLUMÉ, contrairement aux autres : il partait déjà à chaque premier refus, l'éteindre au déploiement
+            // laisserait des parents sans nouvelles d'un impayé. Pas de programmation : il part sur l'événement.
+            modeles = [.. modeles, new ModeleMail
+            {
+                Code = CodeModeleMail.PrelevementRefuse,
+                Nom = "Paiement refusé",
+                Description = "Envoyé tout seul au parent abonné dès qu’un prélèvement est refusé (une fois par "
+                              + "impayé), avec le bouton pour régler. Vous êtes aussi prévenu sur Telegram.",
+                Sujet = "Votre prélèvement n’a pas pu être effectué",
+                Titre = "Votre paiement n’est pas passé",
+                Texte = "Bonjour {{prenom}},\n\n"
+                        + "Le prélèvement de **{{montant}}** pour votre formule {{formule}} n’a pas pu être effectué "
+                        + "le {{dateRefus}}. Pas d’inquiétude, cela arrive souvent et se règle en deux minutes.\n\n"
+                        + "{{situation}}\n\n"
+                        + "{{prochaineTentative}}\n\n"
+                        + "[[Régler maintenant]]({{lienReglement}})\n\n"
+                        + "[[Mettre ma carte à jour]]({{lienForfait}})\n\n"
+                        + "Votre numéro de carte est saisi chez notre prestataire de paiement, Stripe : Mimia ne le "
+                        + "voit jamais.\n\n"
+                        + "Une question ? Écrivez-nous à support@mimia.fr.\n\n"
+                        + "À bientôt,\nL’équipe Mimia",
+                Frequence = FrequenceEnvoi.Aucune,
+                Actif = true,
+            }];
+
             var dejaSemes = await context.ModelesMail
                 .AnyAsync(m => m.Nature == NatureModeleMail.Automatique, ct);
 

@@ -35,6 +35,7 @@ namespace SchoolWebApp.Dal.Repositories
                 Lien = b.Lien,
                 Actif = b.Actif,
                 PleineLargeur = b.PleineLargeur,
+                Invisible = b.Invisible,
                 TypeMimeLarge = b.TypeMimeLarge,
 
                 // `!= null` plutôt que `.Length > 0` : traduit en SQL, le
@@ -211,6 +212,17 @@ namespace SchoolWebApp.Dal.Repositories
         /// mais un plantage entre les deux la rendrait permanente, et la page
         /// d'accueil afficherait deux bandes d'images superposées.
         /// </summary>
+        public async Task<bool> DefinirInvisibleAsync(int id, bool invisible, CancellationToken ct = default)
+        {
+            var ligne = await _context.BandeauxPromo.FirstOrDefaultAsync(b => b.Id == id, ct);
+            if (ligne is null) return false;
+
+            // Pas de `DateModification` : les octets ne changent pas (même raison que l'affichage, plus bas).
+            ligne.Invisible = invisible;
+            await _context.SaveChangesAsync(ct);
+            return true;
+        }
+
         public async Task<bool> DefinirAffichageAsync(
             int id, bool actif, CancellationToken ct = default)
         {
@@ -264,6 +276,7 @@ namespace SchoolWebApp.Dal.Repositories
             Lien = b.Lien,
             Actif = b.Actif,
             PleineLargeur = b.PleineLargeur,
+            Invisible = b.Invisible,
             TypeMimeLarge = b.TypeMimeLarge,
             AvecImageMobile = b.ImageMobile is { Length: > 0 },
             TailleLarge = b.TailleLarge,

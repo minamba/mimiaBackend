@@ -80,6 +80,12 @@ namespace SchoolWebApp.Dal.Entities
         /// </summary>
         public bool PleineLargeur { get; set; }
 
+        /// <summary>
+        /// INVISIBLE MAIS PRÉSENT — Camara, le 01/12/2026 : le bandeau garde sa place sur l'accueil, mais ne se voit pas
+        /// (et ne se clique pas) — pour laisser voir le fond d'une saison qui porte déjà son affiche (Cyber Week).
+        /// </summary>
+        public bool Invisible { get; set; }
+
         // ------------------------------------------------------ les visuels
 
         /// <summary>

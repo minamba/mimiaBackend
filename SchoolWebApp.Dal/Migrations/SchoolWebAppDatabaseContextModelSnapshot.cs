@@ -395,6 +395,12 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasColumnType("nvarchar(500)")
                         .HasColumnName("lien");
 
+                    b.Property<bool>("Invisible")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("invisible");
+
                     b.Property<bool>("PleineLargeur")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")

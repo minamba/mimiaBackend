@@ -260,6 +260,12 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public string EtatCompte { get; set; } = EtatsCompte.Inactif;
 
+        /// <summary>
+        /// LE COURRIEL « PAIEMENT REFUSÉ » (Camara, 04/12/2026), sous l'état « Paiement refusé » ou « Suspendu » : vrai
+        /// s'il est parti depuis le début de l'impayé (journal des courriels automatiques), faux sinon ; nul hors impayé.
+        /// </summary>
+        public bool? MailPaiementRefuseEnvoye { get; set; }
+
         /// <summary>Le rôle du compte (17/10/2026) ; null = « Utilisateur ».</summary>
         public int? RoleId { get; set; }
 
@@ -333,6 +339,18 @@ namespace SchoolWebApp.Domain.Models
 
         /// <summary>La part de la voix, modèle par modèle. Voir <see cref="CoutPeriode.Voix"/>.</summary>
         public List<CoutVoix> CoutVoix { get; set; } = [];
+
+        /// <summary>
+        /// LES FICHES DE RÉVISION DE LA FAMILLE (lecture du cours, rédaction, quiz) — Camara, le 04/12/2026 : « je veux
+        /// voir la dépense au niveau du parent ». Comprise dans <see cref="CoutDollars"/>.
+        /// </summary>
+        public decimal CoutFichesDollars { get; set; }
+
+        /// <summary>
+        /// LES PODCASTS DE LA FAMILLE (texte et voix). La voix n'est rattachée au parent que pour les épisodes produits
+        /// depuis le 04/12/2026 (avant, ses appels ne portaient pas le cours). Comprise dans <see cref="CoutDollars"/>.
+        /// </summary>
+        public decimal CoutPodcastsDollars { get; set; }
 
         /// <summary>
         /// LE TEMPS RÉELLEMENT PASSÉ EN COURS sur la période affichée, EN

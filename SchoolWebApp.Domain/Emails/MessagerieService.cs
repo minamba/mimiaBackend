@@ -558,6 +558,31 @@ namespace SchoolWebApp.Domain.Emails
             }
         }
 
+        public async Task<int> ToutMarquerLuAsync(string? dossier = null, CancellationToken ct = default)
+        {
+            if (!Disponible) return 0;
+
+            try
+            {
+                using var client = await ConnecterAsync(ct);
+                var boite = await DossierAsync(client, dossier, ct);
+                if (boite is null) return 0;
+                await boite.OpenAsync(FolderAccess.ReadWrite, ct);
+
+                // Une seule recherche côté serveur (les non lus), un seul marquage : rapide même sur des centaines.
+                var nonLus = await boite.SearchAsync(SearchQuery.NotSeen, ct);
+                if (nonLus.Count > 0) await boite.AddFlagsAsync(nonLus, MessageFlags.Seen, true, ct);
+
+                await client.DisconnectAsync(true, CancellationToken.None);
+                return nonLus.Count;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Messagerie : marquage de tout le dossier {Dossier} impossible.", dossier ?? "reception");
+                throw;
+            }
+        }
+
         public async Task<CompteursBoite> CompterAsync(CancellationToken ct = default)
         {
             if (!Disponible) return new CompteursBoite(0, 0, 0, "La boite n'est pas configuree.");
