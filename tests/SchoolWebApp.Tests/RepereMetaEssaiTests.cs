@@ -113,15 +113,26 @@ namespace SchoolWebApp.Tests
         // ------------------------------------------------------------------ 2. le repère qui arrive après l'essai
 
         private static (RepereMetaController Controleur, Mock<IConversionsMetaService> Conversions, Mock<IAbonnementRepository> Abonnements)
-            Controleur(EtatQuota? etat)
+            Controleur(EtatQuota? etat, Mock<IRepereMetaRepository>? reperes = null, params (string Type, string Valeur)[] claims)
         {
-            var reperes = new Mock<IRepereMetaRepository>();
+            reperes ??= new Mock<IRepereMetaRepository>();
             var resolver = new Mock<IChatContexteResolver>();
             resolver.Setup(r => r.ResoudreParentAsync()).ReturnsAsync(new Parent { Id = 4242, IdentityUserId = "x" });
             var abonnements = new Mock<IAbonnementRepository>();
             abonnements.Setup(a => a.GetEtatQuotaAsync(4242, It.IsAny<CancellationToken>())).ReturnsAsync(etat);
             var conversions = new Mock<IConversionsMetaService>();
-            return (new RepereMetaController(reperes.Object, resolver.Object, NullLogger<RepereMetaController>.Instance), conversions, abonnements);
+            var controleur = new RepereMetaController(reperes.Object, resolver.Object, NullLogger<RepereMetaController>.Instance)
+            {
+                ControllerContext = new ControllerContext
+                {
+                    HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+                    {
+                        User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                            claims.Select(c => new System.Security.Claims.Claim(c.Type, c.Valeur)), "jeton")),
+                    },
+                },
+            };
+            return (controleur, conversions, abonnements);
         }
 
         private static RepereMetaController.RepereRequest Requete() => new(Fbp, null, "Mozilla/5.0 test");
@@ -131,7 +142,8 @@ namespace SchoolWebApp.Tests
         {
             var (c, conversions, abonnements) = Controleur(new EtatQuota { EstEssai = true, PeriodeDebut = DateTime.UtcNow.AddMinutes(-2) });
 
-            Assert.IsType<NoContentResult>(await c.Enregistrer(Requete(), abonnements.Object, conversions.Object, default));
+            var ok = Assert.IsType<OkObjectResult>(await c.Enregistrer(Requete(), abonnements.Object, conversions.Object, default));
+            Assert.Contains("essai-4242", System.Text.Json.JsonSerializer.Serialize(ok.Value));
             conversions.Verify(s => s.EssaiOuvertAsync(4242, It.IsAny<CancellationToken>()), Times.Once);
         }
 
@@ -159,6 +171,87 @@ namespace SchoolWebApp.Tests
 
             Assert.IsType<NoContentResult>(await c.Enregistrer(Requete(), abonnements.Object, conversions.Object, default));
             conversions.Verify(s => s.EssaiOuvertAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        // ------------------------------------------------------------------ 3. confirmation dans un AUTRE navigateur (04/12/2026, 14h)
+
+        private const string FbpInscription = "fb.1.1796092100000.111111111111111111";
+        private const string FbcInscription = "fb.1.1796092100000.IwAR_pub-123";
+
+        private static readonly (string, string)[] ClaimsInscription =
+        {
+            (ConversionsMeta.ClaimFbp, FbpInscription),
+            (ConversionsMeta.ClaimFbc, FbcInscription),
+            (ConversionsMeta.ClaimNavigateur, "Mozilla/5.0 (iPhone) FBAN/FBIOS"),
+        };
+
+        [Fact]
+        public async Task Sans_repere_du_navigateur_le_repere_releve_a_l_inscription_sert_et_declenche_le_StartTrial()
+        {
+            var reperes = new Mock<IRepereMetaRepository>();
+            var (c, conversions, abonnements) = Controleur(
+                new EtatQuota { EstEssai = true, PeriodeDebut = DateTime.UtcNow.AddMinutes(-1) }, reperes, ClaimsInscription);
+
+            var ok = Assert.IsType<OkObjectResult>(await c.Enregistrer(new(null, null, null), abonnements.Object, conversions.Object, default));
+            Assert.Contains("essai-4242", System.Text.Json.JsonSerializer.Serialize(ok.Value));
+            reperes.Verify(r => r.EnregistrerAsync(4242, FbpInscription, FbcInscription, "Mozilla/5.0 (iPhone) FBAN/FBIOS", It.IsAny<CancellationToken>()), Times.Once);
+            conversions.Verify(s => s.EssaiOuvertAsync(4242, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task Le_repere_du_navigateur_passe_avant_celui_de_l_inscription()
+        {
+            var reperes = new Mock<IRepereMetaRepository>();
+            var (c, conversions, abonnements) = Controleur(null, reperes, ClaimsInscription);
+
+            Assert.IsType<NoContentResult>(await c.Enregistrer(Requete(), abonnements.Object, conversions.Object, default));
+            reperes.Verify(r => r.EnregistrerAsync(4242, Fbp, null, "Mozilla/5.0 test", It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task Ni_navigateur_ni_inscription_ou_repere_du_jeton_mal_forme_rien_n_est_garde_ni_envoye()
+        {
+            foreach (var claims in new[]
+            {
+                Array.Empty<(string, string)>(),
+                new[] { (ConversionsMeta.ClaimFbp, "fb.1.abc.<script>"), (ConversionsMeta.ClaimNavigateur, "Mozilla") },
+                new[] { (ConversionsMeta.ClaimFbp, FbpInscription) }, // sans navigateur : Meta l'exige
+            })
+            {
+                var reperes = new Mock<IRepereMetaRepository>();
+                var (c, conversions, abonnements) = Controleur(
+                    new EtatQuota { EstEssai = true, PeriodeDebut = DateTime.UtcNow.AddMinutes(-1) }, reperes, claims);
+
+                Assert.IsType<NoContentResult>(await c.Enregistrer(new(null, null, null), abonnements.Object, conversions.Object, default));
+                reperes.Verify(r => r.EnregistrerAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+                conversions.Verify(s => s.EssaiOuvertAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+            }
+        }
+
+        [Fact]
+        public void A_l_inscription_seuls_fbp_fbc_navigateur_et_la_date_sont_gardes_et_seulement_avec_un_fbp()
+        {
+            var maintenant = new DateTime(2026, 12, 4, 11, 7, 0, DateTimeKind.Utc);
+            var claims = ConversionsMeta.ClaimsInscription(FbpInscription, FbcInscription, "Mozilla/5.0", maintenant);
+            Assert.Equal(
+                new[] { ConversionsMeta.ClaimFbp, ConversionsMeta.ClaimNavigateur, ConversionsMeta.ClaimReleveLe, ConversionsMeta.ClaimFbc },
+                claims.Select(c => c.Key));
+
+            Assert.Empty(ConversionsMeta.ClaimsInscription(null, FbcInscription, "Mozilla/5.0", maintenant)); // pas de oui à la publicité
+            Assert.Empty(ConversionsMeta.ClaimsInscription(FbpInscription, "fb.1.1.<x>", "Mozilla/5.0", maintenant));
+            Assert.Empty(ConversionsMeta.ClaimsInscription(FbpInscription, null, "  ", maintenant));
+            Assert.Equal(3, ConversionsMeta.ClaimsInscription(FbpInscription, null, "Mozilla/5.0", maintenant).Count);
+        }
+
+        [Fact]
+        public void Le_repere_de_l_inscription_ne_voyage_dans_les_jetons_que_7_jours()
+        {
+            var maintenant = new DateTime(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc);
+            Assert.True(ConversionsMeta.RepereInscriptionEnCours(maintenant.AddMinutes(-3).ToString("O"), maintenant));
+            Assert.True(ConversionsMeta.RepereInscriptionEnCours(maintenant.AddDays(-6).ToString("O"), maintenant));
+            Assert.False(ConversionsMeta.RepereInscriptionEnCours(maintenant.AddDays(-8).ToString("O"), maintenant));
+            Assert.False(ConversionsMeta.RepereInscriptionEnCours(null, maintenant));
+            Assert.False(ConversionsMeta.RepereInscriptionEnCours("pas une date", maintenant));
         }
     }
 }

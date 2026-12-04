@@ -307,6 +307,10 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 }
             }
 
+            // LE REPÈRE PUBLICITAIRE, RELEVÉ ICI ET PAS PLUS TARD (04/12/2026) : la confirmation de l'adresse s'ouvre souvent
+            // dans un autre navigateur, où il n'existe plus. Voir ConversionsMeta.ClaimFbp.
+            await GarderRepereMetaAsync(user);
+
             // Alerte Telegram, APRÈS la création et avant la redirection. Elle
             // n'attend rien et ne peut rien casser : ses erreurs sont avalées
             // et journalisées à l'intérieur.
@@ -798,6 +802,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
             // la page de CONNEXION, il n'a rien coché : rien n'est écrit, et le site lui présentera la fenêtre des
             // conditions à sa première visite.
             await GarderAccordsExternesAsync(user, info.AuthenticationProperties);
+            await GarderRepereMetaAsync(user);
 
             // Le MÊME mail de bienvenue que par le formulaire.
             //
@@ -868,6 +873,31 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 {
                     _logger.LogWarning("Consentement aux offres (inscription externe) non enregistre pour le compte {UserId}.", user.Id);
                 }
+            }
+        }
+
+        /// <summary>
+        /// LE REPÈRE PUBLICITAIRE DE L'INSCRIPTION (04/12/2026) — voir <see cref="SchoolWebApp.Domain.Models.ConversionsMeta.ClaimFbp"/>.
+        /// auth.mimia.fr reçoit les cookies de .mimia.fr : <c>_fbp</c> n'y est que si le visiteur a dit OUI à la publicité
+        /// (le pixel ne se charge qu'après ce oui, et un refus l'efface). Rien d'autre n'est gardé : pas d'IP, pas d'adresse.
+        /// Jamais bloquant : une inscription ne doit pas échouer pour la publicité.
+        /// </summary>
+        private async Task GarderRepereMetaAsync(ApplicationUser user)
+        {
+            try
+            {
+                var claims = SchoolWebApp.Domain.Models.ConversionsMeta.ClaimsInscription(
+                        Request.Cookies["_fbp"], Request.Cookies["_fbc"], Request.Headers.UserAgent.ToString(), DateTime.UtcNow)
+                    .Select(c => new System.Security.Claims.Claim(c.Key, c.Value))
+                    .ToList();
+                if (claims.Count == 0) return;
+
+                var r = await _userManager.AddClaimsAsync(user, claims);
+                if (!r.Succeeded) _logger.LogWarning("Repere publicitaire non garde pour le compte {UserId}.", user.Id);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Repere publicitaire illisible a l'inscription (compte {UserId}).", user.Id);
             }
         }
 

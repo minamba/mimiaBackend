@@ -300,6 +300,23 @@ namespace SchoolWebApp.IdentityServer.Controllers
             var offres = claimsDuCompte.FirstOrDefault(c => c.Type == "offres_cochees_le");
             if (offres is not null) identity.SetClaim("offres_cochees_le", offres.Value);
 
+            // LE REPÈRE PUBLICITAIRE RELEVÉ À L'INSCRIPTION (04/12/2026) : même voyage, vers l'access token seulement, et
+            // seulement les premiers jours (l'essai s'ouvre au premier accès). Voir ConversionsMeta.ClaimFbp.
+            var releveLe = claimsDuCompte.FirstOrDefault(c => c.Type == SchoolWebApp.Domain.Models.ConversionsMeta.ClaimReleveLe);
+            if (SchoolWebApp.Domain.Models.ConversionsMeta.RepereInscriptionEnCours(releveLe?.Value, DateTime.UtcNow))
+            {
+                foreach (var type in new[]
+                {
+                    SchoolWebApp.Domain.Models.ConversionsMeta.ClaimFbp,
+                    SchoolWebApp.Domain.Models.ConversionsMeta.ClaimFbc,
+                    SchoolWebApp.Domain.Models.ConversionsMeta.ClaimNavigateur,
+                })
+                {
+                    var claim = claimsDuCompte.FirstOrDefault(c => c.Type == type);
+                    if (claim is not null) identity.SetClaim(type, claim.Value);
+                }
+            }
+
             identity.SetScopes(scopes);
 
             var resources = new List<string>();

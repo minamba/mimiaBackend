@@ -29,6 +29,54 @@ namespace SchoolWebApp.Domain.Models
         /// <summary>Un essai « vient d'être ouvert » s'il a commencé il y a moins de ce délai (voir l'appel d'ouverture).</summary>
         public static readonly TimeSpan EssaiRecent = TimeSpan.FromMinutes(15);
 
+        /// <summary>
+        /// LE REPÈRE RELEVÉ À L'INSCRIPTION (04/12/2026, 0 StartTrial chez Meta). Le parent venu d'une publicité s'inscrit
+        /// dans le navigateur intégré de Facebook / Instagram, puis CONFIRME SON ADRESSE depuis sa messagerie, qui ouvre un
+        /// AUTRE navigateur : ni le « oui » du bandeau ni le cookie <c>_fbp</c> n'y sont, le front n'envoie aucun repère et
+        /// rien ne part. Le serveur d'identité (auth.mimia.fr, qui reçoit les cookies de .mimia.fr) relève donc
+        /// <c>_fbp</c> / <c>_fbc</c> au moment de l'inscription — ils n'existent que si le parent a dit oui à la publicité
+        /// (le pixel ne se charge qu'après ce oui, et un refus les efface) — et les garde avec le compte. Ils voyagent
+        /// ensuite dans le jeton d'accès, comme la case des conditions, pendant <see cref="RepereInscriptionValable"/>.
+        /// </summary>
+        public const string ClaimFbp = "meta_fbp";
+        public const string ClaimFbc = "meta_fbc";
+        public const string ClaimNavigateur = "meta_ua";
+        public const string ClaimReleveLe = "meta_releve_le";
+
+        /// <summary>Au-delà, le repère de l'inscription ne part plus dans les jetons (l'essai, lui, s'ouvre au 1er accès).</summary>
+        public static readonly TimeSpan RepereInscriptionValable = TimeSpan.FromDays(7);
+
+        /// <summary>
+        /// Les claims à garder avec le compte à l'inscription, d'après les cookies reçus par auth.mimia.fr ; vide si
+        /// <c>_fbp</c> manque (pas de « oui » à la publicité) ou si quelque chose est mal formé.
+        /// </summary>
+        public static IReadOnlyList<KeyValuePair<string, string>> ClaimsInscription(
+            string? fbp, string? fbc, string? navigateurBrut, DateTime maintenantUtc)
+        {
+            var navigateur = Navigateur(navigateurBrut);
+            if (!FbpValide(fbp) || !FbcValide(fbc) || navigateur is null) return Array.Empty<KeyValuePair<string, string>>();
+
+            var claims = new List<KeyValuePair<string, string>>
+            {
+                new(ClaimFbp, fbp!),
+                new(ClaimNavigateur, navigateur),
+                new(ClaimReleveLe, DateTime.SpecifyKind(maintenantUtc, DateTimeKind.Utc).ToString("O")),
+            };
+            if (!string.IsNullOrWhiteSpace(fbc)) claims.Add(new(ClaimFbc, fbc!));
+            return claims;
+        }
+
+        /// <summary>Le repère de l'inscription part-il encore dans les jetons ? (relevé il y a moins de 7 jours)</summary>
+        public static bool RepereInscriptionEnCours(string? releveLe, DateTime maintenantUtc) =>
+            DateTime.TryParse(releveLe, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var le)
+            && maintenantUtc - le.ToUniversalTime() is var age
+            && age >= TimeSpan.Zero - TimeSpan.FromMinutes(5)
+            && age < RepereInscriptionValable;
+
+        /// <summary>L'identifiant de déduplication du StartTrial, le même pour le navigateur et le serveur.</summary>
+        public static string IdentifiantEssai(int parentId) => $"essai-{parentId}";
+
         public const int LongueurMaxFbp = 200;
         public const int LongueurMaxFbc = 500;
         public const int LongueurMaxNavigateur = 500;

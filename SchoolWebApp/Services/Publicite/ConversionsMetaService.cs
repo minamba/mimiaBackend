@@ -68,7 +68,7 @@ namespace SchoolWebApp.Api.Services.Publicite
                 var repere = await RepereSiPermisAsync(parentId, ct);
                 if (repere is null || repere.EssaiEnvoyeLe is not null) return;
 
-                var evenement = ConversionsMeta.Evenement(ConversionsMeta.Essai, $"essai-{parentId}", repere, DateTime.UtcNow);
+                var evenement = ConversionsMeta.Evenement(ConversionsMeta.Essai, ConversionsMeta.IdentifiantEssai(parentId), repere, DateTime.UtcNow);
                 if (await EnvoyerAsync(evenement, ct))
                 {
                     await _reperes.MarquerEssaiEnvoyeAsync(parentId, ct);
@@ -104,11 +104,27 @@ namespace SchoolWebApp.Api.Services.Publicite
             }
         }
 
+        /// <summary>
+        /// PLUS DE SILENCE (04/12/2026) : « 0 événement serveur » ne disait pas POURQUOI. Chaque refus laisse maintenant
+        /// une ligne au journal (sans secret ni donnée personnelle) : jeton absent, interrupteur éteint, ou pas de repère.
+        /// </summary>
         private async Task<RepereMeta?> RepereSiPermisAsync(int parentId, CancellationToken ct)
         {
-            if (!_options.EstConfigure) return null;
-            if (!await _reglages.EstActifAsync(ConversionsMeta.Reglage, ConversionsMeta.ActifParDefaut, ct)) return null;
-            return await _reperes.GetAsync(parentId, ct);
+            if (!_options.EstConfigure)
+            {
+                _logger.LogWarning("Conversion Meta non envoyee (parent {ParentId}) : jeton Meta__JetonConversions absent.", parentId);
+                return null;
+            }
+            if (!await _reglages.EstActifAsync(ConversionsMeta.Reglage, ConversionsMeta.ActifParDefaut, ct))
+            {
+                _logger.LogWarning("Conversion Meta non envoyee (parent {ParentId}) : interrupteur {Reglage} eteint dans les Modes.",
+                    parentId, ConversionsMeta.Reglage);
+                return null;
+            }
+            var repere = await _reperes.GetAsync(parentId, ct);
+            if (repere is null)
+                _logger.LogInformation("Conversion Meta non envoyee (parent {ParentId}) : aucun repere publicitaire.", parentId);
+            return repere;
         }
 
         /// <summary>Un essai, puis un second en cas d'échec ; ensuite on laisse tomber (trace au journal).</summary>

@@ -32,6 +32,7 @@ namespace SchoolWebApp.Api.Controllers
         [HttpPost]
         [Authorize]
         [SwaggerResponse(204, "Repère enregistré (ou ignoré s'il est mal formé).")]
+        [SwaggerResponse(200, "Repère enregistré et essai tout juste ouvert : { evenementEssai } à rejouer par le pixel.")]
         public async Task<IActionResult> Enregistrer(
             [FromBody] RepereRequest requete,
             [FromServices] IAbonnementRepository abonnements,
@@ -41,23 +42,31 @@ namespace SchoolWebApp.Api.Controllers
             try
             {
                 var parent = await _resolver.ResoudreParentAsync();
-                var navigateur = ConversionsMeta.Navigateur(requete.Navigateur);
+                var (fbp, fbc, navigateur, origine) = RepereRetenu(requete);
 
-                // Mal formé : ignoré sans erreur — le parent n'a rien à corriger, et rien ne doit partir d'étrange chez Meta.
-                if (!ConversionsMeta.FbpValide(requete.Fbp) || !ConversionsMeta.FbcValide(requete.Fbc) || navigateur is null)
+                // Ni repère du navigateur, ni repère relevé à l'inscription : rien à garder, et rien ne doit partir d'étrange
+                // chez Meta. Le parent n'a rien à corriger : réponse vide, sans erreur.
+                if (fbp is null || navigateur is null)
                 {
-                    _logger.LogInformation("Repere publicitaire mal forme ignore (parent {ParentId}).", parent.Id);
+                    _logger.LogInformation("Aucun repere publicitaire exploitable (parent {ParentId}).", parent.Id);
                     return NoContent();
                 }
 
-                await _reperes.EnregistrerAsync(parent.Id, requete.Fbp!, requete.Fbc, navigateur, ct);
+                await _reperes.EnregistrerAsync(parent.Id, fbp, fbc, navigateur, ct);
+                _logger.LogInformation("Repere publicitaire enregistre (parent {ParentId}, origine {Origine}).", parent.Id, origine);
 
                 // L'ESSAI S'OUVRE AVANT LE REPÈRE (04/12/2026, aucun StartTrial chez Meta depuis le lancement). L'essai naît
                 // avec la fiche du parent (ParentService, au tout premier appel après la connexion), donc souvent AVANT que
                 // ce repère n'arrive — et ce chemin-là ne prévenait pas Meta. Si l'essai vient de s'ouvrir, on le signale
                 // maintenant. Une seule fois par parent (EssaiEnvoyeLe) ; jamais bloquant (le service n'échoue jamais).
                 if (await EssaiToutJusteOuvertAsync(abonnements, parent.Id, ct))
+                {
                     await conversions.EssaiOuvertAsync(parent.Id, ct);
+
+                    // LE MÊME ÉVÉNEMENT CÔTÉ NAVIGATEUR (04/12/2026) : le front le rejoue avec le pixel, sous CET identifiant,
+                    // s'il a lui-même le « oui » publicité. Meta garde un seul StartTrial (même nom, même event_id).
+                    return Ok(new { evenementEssai = ConversionsMeta.IdentifiantEssai(parent.Id) });
+                }
 
                 return NoContent();
             }
@@ -70,6 +79,26 @@ namespace SchoolWebApp.Api.Controllers
                 _logger.LogError(ex, "Enregistrement du repere publicitaire impossible.");
                 return StatusCode(500, new { message = "Une erreur est survenue." });
             }
+        }
+
+        /// <summary>
+        /// LE REPÈRE À GARDER : celui que le navigateur envoie, s'il est bien formé ; sinon celui que le serveur d'identité a
+        /// relevé à l'INSCRIPTION et qui voyage dans le jeton (voir <see cref="ConversionsMeta.ClaimFbp"/>) — le parent a
+        /// confirmé son adresse dans un autre navigateur, sans cookie ni « oui » du bandeau. Les deux sont revalidés ici.
+        /// </summary>
+        private (string? Fbp, string? Fbc, string? Navigateur, string Origine) RepereRetenu(RepereRequest requete)
+        {
+            var navigateur = ConversionsMeta.Navigateur(requete.Navigateur);
+            if (ConversionsMeta.FbpValide(requete.Fbp) && ConversionsMeta.FbcValide(requete.Fbc) && navigateur is not null)
+                return (requete.Fbp, string.IsNullOrWhiteSpace(requete.Fbc) ? null : requete.Fbc, navigateur, "navigateur");
+
+            var fbpJeton = User?.FindFirst(ConversionsMeta.ClaimFbp)?.Value;
+            var fbcJeton = User?.FindFirst(ConversionsMeta.ClaimFbc)?.Value;
+            var navigateurJeton = ConversionsMeta.Navigateur(User?.FindFirst(ConversionsMeta.ClaimNavigateur)?.Value);
+            if (ConversionsMeta.FbpValide(fbpJeton) && ConversionsMeta.FbcValide(fbcJeton) && navigateurJeton is not null)
+                return (fbpJeton, string.IsNullOrWhiteSpace(fbcJeton) ? null : fbcJeton, navigateurJeton, "inscription");
+
+            return (null, null, null, "aucune");
         }
 
         /// <summary>Un essai en cours, ouvert il y a moins de <see cref="ConversionsMeta.EssaiRecent"/>.</summary>
