@@ -115,8 +115,7 @@ namespace SchoolWebApp.Tests
         [Fact]
         public void La_syntaxe_rappelee_et_renvoyee_porte_les_fractions()
         {
-            Assert.Contains(LecteurFigure.SyntaxeFractions, LecteurFigure.Syntaxe);
-            Assert.Contains("disque partagé en 4 parts égales, 1 coloriée", LecteurFigure.Rappel);
+            Assert.Contains(LecteurFigure.SyntaxeFractions, LecteurFigure.SyntaxeComplete);
             Assert.Contains("rectangle partagé en 3 parts égales, 2 coloriées", LecteurFigure.Fait(["ligne"]));
         }
     
@@ -151,13 +150,80 @@ namespace SchoolWebApp.Tests
             Assert.NotNull(LecteurFigure.FaitDessinAbsent([message], enMaths: false, imagesALEcran: false));
         }
 
-        [Fact]
-        public void En_francais_une_pizza_ou_un_schema_absents_restent_un_renvoi()
+        // ------------------------------------------------------------------ CORRIGER d'Ismail (04/12/2026)
+
+        /// <summary>
+        /// Point 1 : en français et en anglais, de VRAIES images (pizza 🍕 de la banque des sons, gâteau des mots illustrés,
+        /// pizza / cake / circle / square / triangle en anglais) sont posées par des messages techniques filtrés de
+        /// l'historique. Le fait les contredisait. Dans ces deux matières : aucun fait.
+        /// </summary>
+        [Theory]
+        [InlineData("Regarde ce gâteau : on entend [o] à la fin.")]
+        [InlineData("Regarde cette pizza : en anglais, on dit pizza aussi !")]
+        [InlineData("Regarde ce triangle : en anglais, triangle.")]
+        [InlineData("Observe ce carré : en anglais, on dit square.")]
+        [InlineData("Regarde cette pizza : elle a 4 parts.")]
+        [InlineData("Regarde l'image, puis observe ce schéma.")]
+        public void En_francais_et_en_anglais_jamais_de_fait_une_vraie_image_peut_etre_a_l_ecran(string message)
         {
-            Assert.NotNull(LecteurFigure.FaitDessinAbsent(["Regarde cette pizza : elle a 4 parts."], enMaths: false, imagesALEcran: true));
-            var fait = LecteurFigure.FaitDessinAbsent(["Regarde l'image, puis observe ce schéma."], enMaths: false, imagesALEcran: true);
-            Assert.NotNull(fait);
-            Assert.Contains("« observe ce schema »", fait);
+            Assert.Null(LecteurFigure.FaitDessinAbsent(["[ARDOISE]\nle son [o]\n[/ARDOISE]", message], enMaths: false, imagesALEcran: true));
+            // Contre-épreuve : la même phrase, hors français et anglais, déclenche.
+            Assert.NotNull(LecteurFigure.FaitDessinAbsent(["[ARDOISE]\nle son [o]\n[/ARDOISE]", message], enMaths: false, imagesALEcran: false));
+        }
+
+        /// <summary>Point 3 : les formes de Nora qui n'étaient pas lues.</summary>
+        [Theory]
+        [InlineData("Regarde, Adam, cette pizza est coupée en 2.")]
+        [InlineData("Regarde : la pizza est coupée en 2.")]
+        [InlineData("Sur le dessin, on voit 4 parts.")]
+        [InlineData("Tu vois bien sur le dessin que la pizza a 4 parts.")]
+        [InlineData("Regarde sur le dessin : 3 parts sont coloriées.")]
+        [InlineData("Regarde les parts coloriées.")]
+        [InlineData("Compte les parts sur la pizza du tableau.")]
+        [InlineData("Sur la pizza dessinée, combien de parts ?")]
+        public void Les_formes_de_Nora_ajoutees(string message)
+        {
+            Assert.NotNull(Fait("[ARDOISE]\n1/2 = la moitié\n[/ARDOISE]", message));
+        }
+
+        /// <summary>Point 4 : les fausses alertes.</summary>
+        [Theory]
+        [InlineData("Regarde la bande numérique : 78, 79, 80.")]
+        [InlineData("Regarde bien la bande numérique au tableau.")]
+        [InlineData("Voici le schéma de la phrase : sujet, verbe, complément.")]
+        [InlineData("Regarde la tablette de chocolat que tu as chez toi.")]
+        [InlineData("Regarde sur le dessin de ton cahier.")]
+        [InlineData("Imagine une pizza coupée en 4. Regarde : chaque part est un quart.")]
+        public void Les_fausses_alertes_corrigees(string message)
+        {
+            Assert.Null(Fait("[ARDOISE]\n1/2 = la moitié\n[/ARDOISE]", message));
+        }
+
+        [Fact]
+        public void Une_droite_graduee_au_tableau_est_un_dessin()
+        {
+            const string droite = "Place 700.\n[ARDOISE]\n0          500        1000\n|----------|----------|\n[/ARDOISE]";
+            Assert.Null(Fait(droite, "Regarde bien le dessin : la flèche montre 700."));
+            Assert.True(LecteurFigure.DessinAuTableau([droite.Replace("\n", "\r\n")]));
+            // Contre-épreuve : les mêmes nombres sans la règle ne sont pas un dessin.
+            Assert.NotNull(Fait("[ARDOISE]\n0 500 1000\n[/ARDOISE]", "Regarde bien le dessin : la flèche montre 700."));
+        }
+
+        /// <summary>Point 5 : le rappel de chaque tour de géométrie retrouve sa taille d'avant (fractions hors rappel).</summary>
+        [Fact]
+        public void Le_rappel_de_chaque_tour_ne_grossit_pas()
+        {
+            Assert.DoesNotContain("disque partagé", LecteurFigure.Rappel);
+            Assert.EndsWith("polygone ABCDE", LecteurFigure.Syntaxe);
+        }
+
+        /// <summary>Point 6 : hors maths, la clé proposée vient de la liste des planches donnée au professeur.</summary>
+        [Fact]
+        public void Hors_maths_la_cle_vient_de_la_liste_des_planches()
+        {
+            var fait = LecteurFigure.FaitDessinAbsent(["Regarde ce schéma du cœur."], enMaths: false, imagesALEcran: false);
+            Assert.Contains("« LES PLANCHES QUE TU PEUX AFFICHER »", fait);
+            Assert.Contains("jamais une clé absente de cette liste", fait);
         }
 
         [Theory]

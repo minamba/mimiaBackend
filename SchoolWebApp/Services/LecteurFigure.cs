@@ -65,8 +65,15 @@ namespace SchoolWebApp.Api.Services
             + "demi-droite [AB) | perpendiculaire à (AB) passant par C : (d) | parallèle à (AB) passant par C : (d') | "
             + "intersection de (d) et (AB) : H | milieu de [AB] : I | cercle de centre O de rayon 3 cm | cercle de centre O passant par A | "
             + "symétrique de M par rapport à (d) : M' | symétrique de M par rapport à O : N | triangle ABC [rectangle en A | isocèle en A | équilatéral] | "
-            + "triangle ABC de côtés AB = 5, BC = 4, AC = 3 | rectangle ABCD de longueur 5 et de largeur 3 | carré ABCD de côté 4 | polygone ABCDE | "
-            + SyntaxeFractions;
+            + "triangle ABC de côtés AB = 5, BC = 4, AC = 3 | rectangle ABCD de longueur 5 et de largeur 3 | carré ABCD de côté 4 | polygone ABCDE";
+
+        /// <summary>
+        /// La syntaxe COMPLÈTE, fractions comprises : seulement dans les faits rares (figure incomprise). Le rappel de
+        /// CHAQUE tour de géométrie garde la syntaxe d'avant (<see cref="Syntaxe"/>) : il est hors cache, 30 jetons de plus
+        /// à chaque tour coûtaient pour rien — les fractions sont déjà dans le prompt de maths (en cache) et dans le fait
+        /// du dessin absent (CORRIGER d'Ismail #79, point 5).
+        /// </summary>
+        public const string SyntaxeComplete = Syntaxe + " | " + SyntaxeFractions;
 
         /// <summary>
         /// Les fractions que l'écran sait tracer (signalement #79) : un disque (pizza, gâteau) ou un rectangle (tablette,
@@ -88,7 +95,7 @@ namespace SchoolWebApp.Api.Services
             + " de ton dernier bloc [FIGURE] — "
             + string.Join(" ; ", lignes.Select(l => $"« {l} »"))
             + ". L'élève voit donc une figure incomplète. Dans ta réponse, récris TOUT le bloc [ARDOISE][FIGURE] … [/FIGURE][/ARDOISE] "
-            + "avec uniquement ces formes : " + Syntaxe + ". Ce qui ne s'exprime pas ainsi, dis-le en mots dans ta bulle. "
+            + "avec uniquement ces formes : " + SyntaxeComplete + ". Ce qui ne s'exprime pas ainsi, dis-le en mots dans ta bulle. "
             + "N'en parle pas à l'élève : corrige, c'est tout.]";
 
         // ------------------------------------------------------------------ le dessin annoncé, absent du tableau
@@ -109,25 +116,43 @@ namespace SchoolWebApp.Api.Services
         /// ton exercice », « ce triangle sur ton cahier ») ; les maths qui n'ont rien d'un dessin (« l'image de 3 par f »,
         /// « l'image par la fonction », « le carré de 5 »). « Parts », « morceaux » et « formes » ne comptent qu'avec un
         /// démonstratif (« ces parts ») : « voici la part de chacun » (division) et « la bonne forme » ne montrent rien.
+        ///
+        /// CORRIGER d'Ismail (04/12/2026) — formes ajoutées : « Regarde, Adam, cette pizza », « Regarde : la pizza est
+        /// coupée », « Sur le dessin, on voit », « Regarde sur le dessin : », « Regarde les parts coloriées », « les parts
+        /// sur la pizza du tableau », « la pizza dessinée ». Plus lues : la bande NUMÉRIQUE (une suite de nombres, pas un
+        /// dessin), « le schéma de la phrase », ce qui est chez l'élève (« la tablette de chocolat que tu as chez toi »).
         /// </summary>
         [GeneratedRegex(
-            @"(?<!\p{L})(?:regarde|regardez|observe|observez|vois|voici|voila)(?:\s+(?:bien|attentivement|encore|donc))?\s+"
+            @"(?<!\p{L})(?:regarde|regardez|observe|observez|vois|voici|voila)(?:\s*,\s*\p{L}+\s*,)?(?:\s+(?:bien|attentivement|encore|donc))?(?:\s*:\s*|\s+)"
             + @"(?:(?:ce|cet|cette|ces|la|le|les|l'|mon|ma|mes)\s*(?:(?:belle|beau|grosse|gros|petite|petit|grande|grand)\s+)?"
             + @"(?:pizzas?|gateaux?|tartes?|galettes?|crepes?|tablettes?|bandes?|disques?|ronds?|cercles?|carres?|rectangles?|triangles?"
             + @"|dessins?|schemas?|illustrations?|images?)"
             + @"|(?:ce|cet|cette|ces)\s+(?:(?:belle|beau|grosse|gros|petite|petit|grande|grand)\s+)?(?:formes?|parts?|morceaux?))(?!\p{L})"
-            + @"(?!\s+(?:(?:de|du|des|par)\s+|d')(?:-?\d|[a-z](?!\p{L})|(?:ton|ta|tes)(?!\p{L})|l'enonce|l'exercice|la photo|la fonction))"
-            + @"(?!\s+par(?!\p{L}))(?!\s+(?:sur|dans|de|du)\s+(?:ton|ta|tes)(?!\p{L}))"
-            + @"|(?<!\p{L})(?:le|ce|du|l')\s*(?:dessins?|schemas?|illustrations?|images?)\s+(?:au|du|sur le)\s+tableau(?!\p{L})")]
+            + Exclusions
+            + @"|(?<!\p{L})(?:sur|dans)\s+(?:le|ce|mon|la|cette|ma)\s+(?:dessins?|schemas?|illustrations?|images?|pizzas?|gateaux?|tartes?)(?!\p{L})"
+            + Exclusions
+            + @"|(?<!\p{L})(?:la|les|ces|cette)\s+parts?\s+(?:coloriee|colorie|coloree|grisee|hachuree)s?(?!\p{L})"
+            + Exclusions
+            + @"|(?<!\p{L})(?:pizzas?|gateaux?|tartes?|galettes?|tablettes?|disques?|cercles?|dessins?|schemas?|illustrations?|images?)"
+            + @"\s+(?:(?:dessinee?s?|tracee?s?)(?!\p{L})(?:\s+(?:au|du|sur le)\s+tableau)?|(?:au|du|sur le)\s+tableau)(?!\p{L})")]
         private static partial Regex RenvoiAUnDessin();
 
-        /// <summary>Les mots d'une vraie image d'écran (français, anglais : l'image d'un mot, d'une syllabe).</summary>
-        [GeneratedRegex(@"(?<!\p{L})(?:dessins?|images?|illustrations?)(?!\p{L})")]
-        private static partial Regex MotDImage();
+        /// <summary>
+        /// Ce qui suit le mot et dit que ce n'est pas un dessin du tableau : le sien (ton, ta, tes ; sur ton cahier), son
+        /// énoncé, une fonction (« l'image de 3 par f »), une bande NUMÉRIQUE, le schéma d'une PHRASE, une chose de chez lui.
+        /// </summary>
+        private const string Exclusions =
+            @"(?!\s+(?:(?:de|du|des|par)\s+|d')(?:-?\d|[a-z](?!\p{L})|(?:ton|ta|tes)(?!\p{L})|l'enonce|l'exercice|la photo|la fonction|la phrase|phrases?(?!\p{L})))"
+            + @"(?!\s+par(?!\p{L}))(?!\s+(?:sur|dans|de|du)\s+(?:ton|ta|tes)(?!\p{L}))"
+            + @"(?!\s+numeriques?(?!\p{L}))"
+            + @"(?![^.!?\n]*(?:chez (?:toi|vous)|a la maison|dans ta cuisine))";
 
         /// <summary>
-        /// En français et en anglais, l'écran montre de vraies images HORS du tableau (ImageAuTableau, LectureDImage) :
-        /// « regarde l'image », « le dessin » peuvent y renvoyer, on ne les lit donc pas comme un dessin absent.
+        /// En français et en anglais, l'écran montre de vraies images HORS du tableau (ImageAuTableau, LectureDImage :
+        /// la pizza 🍕 de la banque des sons, le gâteau des mots illustrés, « pizza, cake, circle, square, triangle » en
+        /// anglais), posées par des messages techniques que l'historique filtré ne montre pas. On ne peut pas savoir ici
+        /// si « regarde ce gâteau » renvoie à l'une d'elles : dans ces deux matières, PAS DE FAIT DU TOUT (CORRIGER
+        /// d'Ismail #79, point 1 — une contradiction d'une vraie image est pire qu'un renvoi manqué).
         /// </summary>
         public static bool ImagesALEcran(string? matiereCode) =>
             string.Equals(matiereCode, "FRANCAIS", StringComparison.OrdinalIgnoreCase)
@@ -139,6 +164,13 @@ namespace SchoolWebApp.Api.Services
             return new string(decompose.Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
                 != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
         }
+
+        /// <summary>
+        /// La règle d'une droite graduée au tableau (« |----|----| »), que le code redessine (signalement #77, voir
+        /// <see cref="DroiteGraduee"/>, même motif) : c'est un dessin, « regarde bien le dessin » y renvoie à bon droit.
+        /// </summary>
+        [GeneratedRegex(@"^[ ]*[|+├┼┤](?:[-─_]+[|+├┼┤])+[ ]*\r?$", RegexOptions.Multiline)]
+        private static partial Regex RegleDeDroiteGraduee();
 
         /// <summary>
         /// Le tableau porte-t-il un dessin ? Même lecture que l'écran : le dernier message du professeur qui a une ardoise
@@ -158,7 +190,8 @@ namespace SchoolWebApp.Api.Services
                         var corps = a.Groups[1].Value;
                         return corps.Contains("[FIGURE]", StringComparison.OrdinalIgnoreCase)
                             || corps.Contains("<svg", StringComparison.OrdinalIgnoreCase)
-                            || corps.TrimStart().StartsWith("SCHEMA:", StringComparison.OrdinalIgnoreCase);
+                            || corps.TrimStart().StartsWith("SCHEMA:", StringComparison.OrdinalIgnoreCase)
+                            || RegleDeDroiteGraduee().IsMatch(corps);
                     });
                 }
                 if (texte.Contains("[TABLEAU_EFFACE]", StringComparison.Ordinal)) return false;
@@ -178,21 +211,20 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         public static string? FaitDessinAbsent(IReadOnlyList<string?> messagesDuProf, bool enMaths = true, bool imagesALEcran = false)
         {
-            if (messagesDuProf.Count == 0) return null;
+            if (imagesALEcran || messagesDuProf.Count == 0) return null;
             var dernier = messagesDuProf[^1];
             if (string.IsNullOrWhiteSpace(dernier)) return null;
 
             var horsTableau = Normaliser(Ardoises().Replace(dernier, " "));
-            var renvoi = RenvoiAUnDessin().Matches(horsTableau)
-                .FirstOrDefault(m => !imagesALEcran || !MotDImage().IsMatch(m.Value));
-            if (renvoi is null || DessinAuTableau(messagesDuProf)) return null;
+            var renvoi = RenvoiAUnDessin().Match(horsTableau);
+            if (!renvoi.Success || DessinAuTableau(messagesDuProf)) return null;
 
             var commentLeMontrer = enMaths
                 ? "trace-le dans CE message : [ARDOISE] [FIGURE] … [/FIGURE] [/ARDOISE], une instruction par ligne — une fraction : "
                     + "« disque partagé en 2 parts égales, 1 coloriée » (pizza, gâteau) ou « rectangle partagé en 4 parts égales, "
                     + "1 coloriée » (tablette, bande), de 2 à 12 parts ; une figure de géométrie : les formes habituelles du bloc [FIGURE]"
-                : "remets dans CE message un schéma de la bibliothèque par sa clé ([ARDOISE] SCHEMA:la-cle [/ARDOISE]) s'il en "
-                    + "existe un qui convient";
+                : "remets dans CE message une planche de ta liste « LES PLANCHES QUE TU PEUX AFFICHER » par sa clé "
+                    + "([ARDOISE] SCHEMA:la-cle [/ARDOISE]), seulement si elle y figure et convient — jamais une clé absente de cette liste";
 
             return "[Fait pour ce tour, vérifié par l'application, qui l'emporte sur tes souvenirs — LE TABLEAU NE MONTRE AUCUN "
                 + $"DESSIN. Ton dernier message renvoyait l'élève à un dessin (« {renvoi.Value} »), mais le tableau n'affiche que du "
