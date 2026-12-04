@@ -31,6 +31,9 @@ namespace SchoolWebApp.Api.Services
         private bool _accueil;
         // D12 v2 : une [DICTEE] ouverte dans un morceau précédent du flux (texte du prof, jamais réécrit à l'accueil).
         private bool _dansDictee;
+        // #127 : un [ES] ouvert dans une phrase précédente du flux ; la phrase précédente du paragraphe parlait de SA phrase.
+        private bool _dansEs;
+        private bool _saPhrase;
         // Audit espagnol 2 (D10) : formes gardées SANS exiger EnCorrection (« yo me », « me ducho » : jamais utiles tant que
         // le ✗ du pronom attend), leur remplacement dans une question / balise / au tableau (« yo __ »), et le ✗ de pronom
         // en attente (pour reconnaître la série « tú te…, él se… »).
@@ -239,6 +242,48 @@ namespace SchoolWebApp.Api.Services
             return true;
         }
 
+        /// <summary>
+        /// #127 : mots qui n'existent qu'en français (« tu », « le », « me », « de », « que », « en », « a » écartés : ils sont
+        /// aussi espagnols, « mira tu frase », « ¿qué le falta? »).
+        /// </summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:je|j['’]|il|ils|elle|elles|n['’]|pas|les|des|du|est|c['’]est|mon|ma|mes|ton|ta|tes|sa|ses|sur|avec|pour|dans|"
+            + @"ai|as|suis|comment|quoi|et|qui|ce|cette|ces|donc|mais|ou|où|au|aux|on|nous|vous|très|aussi|puis|quand|car|sans|chez|"
+            + @"leur|leurs|mot|mots|phrase|regarde|écris|écrit|bon|bonne|bravo|oui|non|alors|voici|voilà|encore|toi|moi)(?!\p{L})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex MotSeulementFrancais();
+
+        [GeneratedRegex(@"\[(?<f>/)?ES\]", RegexOptions.IgnoreCase)]
+        private static partial Regex BaliseEs();
+
+        /// <summary>#127 : un [ES] reste-t-il ouvert à la fin de cette phrase ?</summary>
+        private static bool EsOuvertApres(string phrase, bool ouvert)
+        {
+            foreach (Match b in BaliseEs().Matches(phrase)) ouvert = !b.Groups["f"].Success;
+            return ouvert;
+        }
+
+        /// <summary>
+        /// #127 : la forme juste est-elle dite EN ESPAGNOL par le professeur ? Oui si chacune de ses occurrences est dans un
+        /// [ES]…[/ES], ou si la phrase (balises ôtées) n'a aucun mot seulement français (<see cref="MotSeulementFrancais"/>).
+        /// « Je te la redis : [ES]Mi padre habla español…[/ES] » : oui ; « "Hablo un poco español" avec le ñ » : non.
+        /// </summary>
+        internal static bool PhraseEspagnole(string phrase, string juste, bool esAuDebut = false)
+        {
+            var texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
+            if (!MotSeulementFrancais().IsMatch(texte) && texte.IndexOfAny(['à', 'è', 'ê', 'ç', 'ù', 'À']) < 0) return true;
+            var balises = BaliseEs().Matches(phrase);
+            var occurrences = MotEntier(juste).Matches(phrase);
+            if (occurrences.Count == 0) return false;
+            foreach (Match m in occurrences)
+            {
+                var dedans = esAuDebut;
+                foreach (Match b in balises)
+                    if (b.Index < m.Index) dedans = !b.Groups["f"].Success;
+                if (!dedans) return false;
+            }
+            return true;
+        }
+
         /// <summary>Une [DICTEE] reste-t-elle ouverte à la fin de cette phrase ?</summary>
         private static bool DicteeOuverteApres(string phrase, bool ouverte)
         {
@@ -421,19 +466,35 @@ namespace SchoolWebApp.Api.Services
             // EnCorrection et SA phrase restent appliqués : « Escucha: se escribe « película » », « Répète après moi : [ES]
             // <sa phrase corrigée> » ou « Escucha: yo me ducho » donneraient la réponse.
             var ecoute = PassageAEcouter(phrase);
+            // #127 : la règle INVERSÉE ne réécrit jamais une phrase ESPAGNOLE du professeur (dans un [ES], ou sans mot-outil
+            // français) : « [ES]Mi padre habla español y francés.[/ES] » (modèle à répéter) ou « …una pregunta en español
+            // falta un signo » gardaient « espanol » tapé par l'élève, une faute écrite par le prof. Seule exception : la
+            // phrase espagnole qui parle de SA phrase ou de son écriture (D12 : « te quedó una palabrita por corregir: tu padre
+            // que comió », « Una pista…: el acento », « Volvemos a la frase de… »), et la suite de ce paragraphe, pour un mot
+            // NON courant. Un exemple ou une conversation en espagnol (« Ayer comió bien tu padre, ¿verdad? ») passe tel quel.
+            // Les phrases françaises gardent la règle inversée.
+            var esAuDebut = _dansEs;
+            _dansEs = EsOuvertApres(phrase, _dansEs);
+            var saPhrase = ParleDeSaPhrase().IsMatch(phrase) || ParleDEcriture(phrase)
+                || Regex.IsMatch(phrase, @"(?<!\p{L})(?:pistas?|(?:la|esta|tu)\s+frase)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            var suiteSaPhrase = saPhrase || _saPhrase;
+            _saPhrase = suiteSaPhrase && !phrase.TrimEnd(' ', '\t').EndsWith("\n\n");
+            bool Inversee((string Tape, string Juste, string Indice) g) =>
+                !ecoute && !dictee && (!PhraseEspagnole(phrase, g.Juste, esAuDebut) || (suiteSaPhrase && !MotsCourants.Contains(g.Juste)));
             var presents = _gardes.Where(g => Present(phrase, g.Juste)).ToList();
             foreach (var g in presents)
             {
                 if (_toujours.Contains(g.Juste) || EnCorrection(phrase, g.Tape, g.Juste, _textesEleve)) trouves.Add(g);
                 // Audit espagnol 2 (D12) + #95 lot 15 : la forme juste d'un mot en attente sort même reformulée.
-                else if (!ecoute && !dictee && !MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
+                else if (!Inversee(g)) continue;
+                else if (!MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
                 // #95 lot 15 : un mot courant (« está », « sábado ») CITÉ dans une phrase française (« pour sábado et… »), ou
                 // dans SA phrase reprise corrigée de PLUSIEURS mots (« Mi madre está cansada » après « esta cansado »).
                 // #95 v2 (🟠 2 d'Omar) : règle inversée pour les mots courants aussi : gardé dès que la phrase PARLE D'ÉCRITURE
                 // (« Compte les syllabes de sábado », « Mira sábado: ¿dónde cae el acento? »), qu'il est cité seul (« ¿Y
                 // sábado? ») ou à côté d'une forme juste NON courante en attente (« sábado y película »). Libre en conversation, même à côté
                 // d'un autre mot courant (« hoy está así pero mañana… »).
-                else if (!ecoute && !dictee && (CiteEnFrancais(phrase, g.Juste) || ParleDEcriture(phrase)
+                else if ((CiteEnFrancais(phrase, g.Juste) || ParleDEcriture(phrase)
                     || RegardeLeMot(phrase, g.Juste) || CiteSeul(phrase, presents)
                     || presents.Any(a => !string.IsNullOrEmpty(a.Juste) && !MotsCourants.Contains(a.Juste))
                     || EnCorrection(SansLesAutres(phrase, presents, g), g.Tape, g.Juste, _textesEleve))) { trouves.Add(g); accueilSeul++; }

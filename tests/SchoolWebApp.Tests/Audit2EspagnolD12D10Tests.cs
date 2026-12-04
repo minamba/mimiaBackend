@@ -62,11 +62,12 @@ namespace SchoolWebApp.Tests
         [Fact]
         public void D12_hors_accueil_la_regle_inversee_vaut_aussi()
         {
-            // #95 KO lot 15 (cause profonde) : la règle inversée vaut AUSSI pendant la séance. « comió » en attente ne sort
-            // plus, même dans un exemple (il donnait la réponse) : la forme tapée est remise, la phrase gardée.
+            // #95 KO lot 15 (cause profonde) : la règle inversée vaut AUSSI pendant la séance, dans une phrase FRANÇAISE.
             var garde = FormeJusteGarde.Pour(FilD12, "No sé.")!;
+            Assert.Equal("Regarde cet exemple : Ana comio una manzana.", Filtrer(garde, "Regarde cet exemple : Ana comió una manzana."));
+            // #127 (règle figée par le coordinateur) : un exemple ESPAGNOL du professeur n'est plus réécrit avec la forme tapée.
             const string s = "Mira este ejemplo: Ana comió una manzana.";
-            Assert.Equal("Mira este ejemplo: Ana comio una manzana.", Filtrer(garde, s));
+            Assert.Equal(s, Filtrer(FormeJusteGarde.Pour(FilD12, "No sé.")!, s));
         }
 
         [Theory]
@@ -143,18 +144,12 @@ namespace SchoolWebApp.Tests
         [InlineData("¡Hola Hugo! La última vez te quedó una palabrita por corregir. Era sobre tu padre, que comió en casa.")]
         [InlineData("¡Hola Hugo! Volvemos a la frase de tu padre que comió en casa.")]
         [InlineData("¡Hola Hugo! Una pista sobre tu padre que comió en casa: el acento.")]
-        [InlineData("¡Hola Hugo! Ayer comió bien tu padre, ¿verdad?")]
         // Les mêmes dans un [ES] (Lucía parle souvent en [ES] en Seconde) : un [ES] seul n'est pas une écoute.
         [InlineData("[ES]¡Hola Hugo! La última vez te quedó una palabrita por corregir. Era sobre tu padre, que comió en casa.[/ES]")]
         [InlineData("[ES]¡Hola Hugo! Volvemos a la frase de tu padre que comió en casa.[/ES]")]
         [InlineData("[ES]Una pista sobre tu padre que comió en casa: el acento.[/ES]")]
-        [InlineData("[ES]Ayer comió bien tu padre, ¿verdad?[/ES]")]
         // Écoute annoncée PUIS retour à sa phrase : l'écoute s'arrête.
         [InlineData("Escucha bien. La última vez te quedó una palabrita por corregir. Era sobre tu padre, que comió en casa.")]
-        // « je t'écoute » n'annonce pas d'écoute.
-        [InlineData("Je t'écoute ! Era sobre tu padre, que comió en casa.")]
-        // Par ejemplo : pas une écoute (exempté en v2, gardé en v3).
-        [InlineData("Por ejemplo: «Ana comió una manzana». ¿Y tú?")]
         public void D12v3_accueil_reformulations_gardees_meme_dans_un_ES(string s)
         {
             foreach (var taille in new[] { 1, 7, 5000 })
@@ -163,6 +158,19 @@ namespace SchoolWebApp.Tests
                 Assert.DoesNotContain("comió", sortie);
                 Assert.Contains("comio", sortie);
             }
+        }
+
+        [Theory]
+        // #127 (règle figée par le coordinateur, 04/12) : la règle inversée ne réécrit plus une phrase ESPAGNOLE du professeur
+        // qui ne parle ni de SA phrase ni d'écriture (conversation, exemple) : ces cas étaient gardés en D12 v3.
+        [InlineData("¡Hola Hugo! Ayer comió bien tu padre, ¿verdad?")]
+        [InlineData("[ES]Ayer comió bien tu padre, ¿verdad?[/ES]")]
+        [InlineData("Je t'écoute ! Era sobre tu padre, que comió en casa.")]
+        [InlineData("Por ejemplo: «Ana comió una manzana». ¿Y tú?")]
+        public void S127_accueil_conversation_ou_exemple_en_espagnol_intact(string s)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 })
+                Assert.Equal(s, Filtrer(FormeJusteGarde.Pour(FilD12, null, accueil: true)!, s, taille));
         }
 
         [Theory]
