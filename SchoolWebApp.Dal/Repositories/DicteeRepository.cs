@@ -936,14 +936,17 @@ namespace SchoolWebApp.Dal.Repositories
         /// <summary>
         /// Ce qu'un message de l'élève porte de réellement écrit, une fois
         /// le marqueur technique de dictée au cahier retiré — ou null s'il ne
-        /// reste rien d'assez substantiel pour être une copie.
+        /// reste rien (copie vide).
         ///
-        /// LE SEUIL EST DÉLIBÉRÉMENT COURT : mieux vaut archiver une copie un
-        /// peu courte que n'archiver aucune dictée du tout, ce que le bloc
-        /// [DICTEE_CORRIGEE] de la vraie correction viendra remplacer de
-        /// toute façon dès qu'elle a lieu.
+        /// #135 : PLUS AUCUN SEUIL DE LONGUEUR. Il n'est appelé que sur une copie
+        /// que l'écran a MARQUÉE comme rendue au clavier : c'est le marqueur qui
+        /// prouve que c'est une copie, pas sa longueur. L'ancien seuil (15
+        /// caractères, hérité du temps où l'on devinait la copie parmi les
+        /// messages) jetait les copies courtes d'une dictée de mots — « lou ra
+        /// dent » (11) : la dictée quittée pendant sa correction n'était jamais
+        /// archivée, et la reprise n'avait aucune ligne pour redemander « rat ».
         /// </summary>
-        private static string? TexteUtile(string? contenu)
+        internal static string? TexteUtile(string? contenu)
         {
             if (string.IsNullOrWhiteSpace(contenu)) return null;
 
@@ -951,7 +954,7 @@ namespace SchoolWebApp.Dal.Repositories
                 contenu, @"\n?\[DICTÉE AU (?:CAHIER|CLAVIER)[^\]]*\]$", string.Empty,
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
 
-            return sansMarqueur.Length >= 15 ? sansMarqueur : null;
+            return sansMarqueur.Length > 0 ? sansMarqueur : null;
         }
 
         public async Task<IEnumerable<DicteeEleve>> GetParMatiereAsync(
