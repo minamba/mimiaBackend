@@ -139,16 +139,34 @@ namespace SchoolWebApp.Api.Controllers
             // UN MESSAGE ENVOYÉ DEUX FOIS APRÈS UNE COUPURE (#128) : un nouvel essai du même envoi rejoue la réponse déjà
             // produite (ou attend la fin du premier essai s'il tourne encore) — rien d'enregistré, rien de payé deux
             // fois. Avant le quota : le rejeu ne coûte rien, et le 1er essai a pu consommer la dernière minute.
+            //
+            // TOUT ce que le finally doit couvrir est déclaré AVANT l'inscription (contrôle d'Ismail, #128) : entre
+            // « je suis le premier » et le try, plus aucune instruction ne peut lever, donc jamais d'entrée « en_cours »
+            // orpheline qui ferait attendre puis échouer tous les essais suivants.
+            var termine = false;
+            var texte = new StringBuilder();
+
+            // UNE LECTURE TAPÉE EST JUGÉE AU SERVEUR (signalement #49) : son verdict part AVANT la réponse, pour que la
+            // bulle de l'élève dise « Bonne lecture » ou « On réessaie » comme au micro. Seulement si la vérification
+            // des syllabes est allumée, comme le jugement du micro (EcouteController). Il part même si la réponse échoue :
+            // le message de l'élève est déjà enregistré avec lui.
+            var verdict = new VerdictDuTour();
+            var verdictEnvoye = false;
+
             var envoi = EnvoisIdempotents.Valide(model.EnvoiId) ? CleEnvoi(model.EnvoiId!) : null;
             if (envoi is not null)
             {
-                var premier = Envois.Inscrire(id, envoi);
-                if (premier is not null)
+                // COURSE PERDUE (contrôle d'Ismail, #128) : si le premier essai échoue pendant que DEUX essais l'attendent,
+                // un seul gagne la réinscription ; le perdant ne génère JAMAIS sans protection, il revient attendre le
+                // gagnant (et rejouera sa réponse). Attente totale bornée par AttenteMaxPremierEssai.
+                var limite = DateTime.UtcNow + AttenteMaxPremierEssai;
+                Task<EnvoisIdempotents.Reponse?>? premier;
+                while ((premier = Envois.Inscrire(id, envoi)) is not null)
                 {
                     EnvoisIdempotents.Reponse? dejaProduite;
                     try
                     {
-                        dejaProduite = await AttendrePremierEssaiAsync(premier);
+                        dejaProduite = await AttendrePremierEssaiAsync(premier, limite - DateTime.UtcNow);
                     }
                     catch (TimeoutException)
                     {
@@ -169,20 +187,10 @@ namespace SchoolWebApp.Api.Controllers
                         return;
                     }
 
-                    // Le premier essai a échoué : celui-ci reprend la main (il s'inscrit à son tour).
-                    if (Envois.Inscrire(id, envoi) is not null) envoi = null;
+                    // Le premier essai a échoué : on retente l'inscription (gagnée → on génère ; perdue → on attend le
+                    // nouveau premier).
                 }
             }
-
-            var termine = false;
-            var texte = new StringBuilder();
-
-            // UNE LECTURE TAPÉE EST JUGÉE AU SERVEUR (signalement #49) : son verdict part AVANT la réponse, pour que la
-            // bulle de l'élève dise « Bonne lecture » ou « On réessaie » comme au micro. Seulement si la vérification
-            // des syllabes est allumée, comme le jugement du micro (EcouteController). Il part même si la réponse échoue :
-            // le message de l'élève est déjà enregistré avec lui.
-            var verdict = new VerdictDuTour();
-            var verdictEnvoye = false;
 
             try
             {
@@ -266,18 +274,23 @@ namespace SchoolWebApp.Api.Controllers
         internal static TimeSpan AttenteMaxPremierEssai { get; set; } = TimeSpan.FromSeconds(90);
 
         /// <summary>L'envoi est rangé sous son auteur : un identifiant d'un autre compte ne rejoue jamais rien.</summary>
-        private string CleEnvoi(string envoiId)
+        private string? CleEnvoi(string envoiId)
         {
             var auteur = User?.FindFirst("sub")?.Value
                 ?? User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
-                ?? User?.Identity?.Name
-                ?? string.Empty;
-            return $"{auteur}|{envoiId}";
+                ?? User?.Identity?.Name;
+            // [Authorize] + AutoriseEleve sur le contrôleur : la session Élève porte « sub » = compte du parent
+            // (AuthentificationEleve). Sans auteur (impossible en pratique), pas de rejeu : jamais de clé partagée.
+            return string.IsNullOrWhiteSpace(auteur) ? null : $"{auteur}|{envoiId}";
         }
 
         /// <summary>Rend la réponse du premier essai, <c>null</c> s'il a échoué ; lève TimeoutException s'il tourne encore.</summary>
-        private async Task<EnvoisIdempotents.Reponse?> AttendrePremierEssaiAsync(Task<EnvoisIdempotents.Reponse?> premier) =>
-            await premier.WaitAsync(AttenteMaxPremierEssai, HttpContext.RequestAborted);
+        private async Task<EnvoisIdempotents.Reponse?> AttendrePremierEssaiAsync(
+            Task<EnvoisIdempotents.Reponse?> premier, TimeSpan reste)
+        {
+            if (reste <= TimeSpan.Zero) throw new TimeoutException();
+            return await premier.WaitAsync(reste, HttpContext.RequestAborted);
+        }
 
         /// <summary>Rejoue une réponse déjà produite, dans le même format qu'un flux ordinaire : verdict, texte, fin.</summary>
         private async Task RejouerAsync(EnvoisIdempotents.Reponse reponse)
@@ -308,7 +321,10 @@ namespace SchoolWebApp.Api.Controllers
         {
             if (!EnvoisIdempotents.Valide(envoiId)) return BadRequest();
 
-            var etat = Envois.EtatDe(id, CleEnvoi(envoiId)) switch
+            var cle = CleEnvoi(envoiId);
+            if (cle is null) return Ok(new { etat = "inconnu" });
+
+            var etat = Envois.EtatDe(id, cle) switch
             {
                 EnvoisIdempotents.Etat.Fini => "fini",
                 EnvoisIdempotents.Etat.EnCours => "en_cours",

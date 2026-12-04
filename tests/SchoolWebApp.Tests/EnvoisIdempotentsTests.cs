@@ -113,7 +113,7 @@ namespace SchoolWebApp.Tests
                     .Returns(() => Reponse());
             }
 
-            private async IAsyncEnumerable<string> Reponse()
+            public async IAsyncEnumerable<string> Reponse()
             {
                 Interlocked.Increment(ref Generations);
                 yield return "Oui, exactement, Adam ! ";
@@ -236,6 +236,83 @@ namespace SchoolWebApp.Tests
             Assert.Equal(1, banc.Generations);
             Assert.Equal(EnvoisIdempotents.Etat.Fini,
                 ConversationsController.Envois.EtatDe(68, "eleve-1|envoi-1"));
+        });
+
+        // ---- Contrôle d'Ismail (#128, corriger-1) ----
+
+        private static async IAsyncEnumerable<string> EchoueApres(Task declencheur)
+        {
+            yield return "début ";
+            await declencheur;
+            throw new InvalidOperationException("modèle indisponible");
+        }
+
+        [Fact]
+        public Task Course_perdue_le_perdant_attend_le_gagnant_et_rejoue_jamais_deux_generations() => AvecRegistreNeuf(async () =>
+        {
+            var banc = new Banc();
+            var echec = new TaskCompletionSource();
+            var appels = 0;
+            banc.Builder.Setup(b => b.StreamReponseAsync(
+                    It.IsAny<int>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<int>>(), It.IsAny<int?>(),
+                    It.IsAny<string?>(), It.IsAny<bool?>(), It.IsAny<CancellationToken>(),
+                    It.IsAny<IReadOnlyList<string>?>(), It.IsAny<VerdictDuTour?>(), It.IsAny<bool>()))
+                .Returns(() => Interlocked.Increment(ref appels) == 1 ? EchoueApres(echec.Task) : BancReponse(banc));
+
+            var premier = banc.PosterAsync("envoi-c");
+            await Task.Delay(100);
+            var deuxieme = banc.PosterAsync("envoi-c");
+            var troisieme = banc.PosterAsync("envoi-c");
+            await Task.Delay(100);
+            Assert.False(deuxieme.IsCompleted);
+            Assert.False(troisieme.IsCompleted);
+
+            echec.SetResult(); // le 1er échoue : les deux qui l'attendaient se disputent la réinscription
+            var (p, d, t) = (await premier, await deuxieme, await troisieme);
+
+            Assert.Contains("\"type\":\"erreur\"", p);
+            Assert.Equal(1, banc.Generations); // UNE seule génération après l'échec, jamais deux
+            Assert.Equal("Oui, exactement, Adam ! « Mi padre es alto ».", Texte(d));
+            Assert.Equal(Texte(d), Texte(t));
+            Assert.EndsWith("data: {\"type\":\"fin\"}\n\n", d);
+            Assert.EndsWith("data: {\"type\":\"fin\"}\n\n", t);
+        });
+
+        private static IAsyncEnumerable<string> BancReponse(Banc banc) => banc.Reponse();
+
+        [Fact]
+        public Task Le_battement_tourne_pendant_qu_un_essai_attend_le_premier() => AvecRegistreNeuf(async () =>
+        {
+            var periode = ConversationsController.BattementPeriode;
+            ConversationsController.BattementPeriode = TimeSpan.FromMilliseconds(50);
+            try
+            {
+                var banc = new Banc { Bloquer = new TaskCompletionSource() };
+                var premier = banc.PosterAsync("envoi-b");
+                await Task.Delay(50);
+                var second = banc.PosterAsync("envoi-b");
+                await Task.Delay(400); // le second attend : le battement doit garder SA connexion vivante
+                banc.Bloquer.SetResult();
+                await premier;
+                var s = await second;
+
+                var avantLaReponse = s[..s.IndexOf("data: ", StringComparison.Ordinal)];
+                Assert.Contains(": ping", avantLaReponse); // des « : ping » sont partis PENDANT l'attente
+                Assert.Equal(1, banc.Generations);
+            }
+            finally
+            {
+                ConversationsController.BattementPeriode = periode;
+            }
+        });
+
+        [Fact]
+        public Task Sans_auteur_aucun_rejeu_jamais_de_cle_partagee() => AvecRegistreNeuf(async () =>
+        {
+            var banc = new Banc();
+            await banc.PosterAsync("envoi-1", auteur: "");
+            await banc.PosterAsync("envoi-1", auteur: "");
+            Assert.Equal(2, banc.Generations);
         });
     }
 }
