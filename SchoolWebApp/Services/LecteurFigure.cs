@@ -121,6 +121,11 @@ namespace SchoolWebApp.Api.Services
         /// coupée », « Sur le dessin, on voit », « Regarde sur le dessin : », « Regarde les parts coloriées », « les parts
         /// sur la pizza du tableau », « la pizza dessinée ». Plus lues : la bande NUMÉRIQUE (une suite de nombres, pas un
         /// dessin), « le schéma de la phrase », ce qui est chez l'élève (« la tablette de chocolat que tu as chez toi »).
+        ///
+        /// CORRIGER n°2 d'Ismail (04/12/2026) : « sur / dans le gâteau, la pizza, la tarte » n'est plus un renvoi (« 12 bougies
+        /// sur le gâteau », « dans ce gâteau, il y a 3 œufs ») ; seuls « sur / dans le dessin, le schéma, l'illustration,
+        /// l'image » le restent. Et « sur / dans ton, ta, tes » plus loin dans la phrase désigne ce qui est à l'élève
+        /// (« les parts coloriées en bleu sur ton cahier »).
         /// </summary>
         [GeneratedRegex(
             @"(?<!\p{L})(?:regarde|regardez|observe|observez|vois|voici|voila)(?:\s*,\s*\p{L}+\s*,)?(?:\s+(?:bien|attentivement|encore|donc))?(?:\s*:\s*|\s+)"
@@ -129,7 +134,7 @@ namespace SchoolWebApp.Api.Services
             + @"|dessins?|schemas?|illustrations?|images?)"
             + @"|(?:ce|cet|cette|ces)\s+(?:(?:belle|beau|grosse|gros|petite|petit|grande|grand)\s+)?(?:formes?|parts?|morceaux?))(?!\p{L})"
             + Exclusions
-            + @"|(?<!\p{L})(?:sur|dans)\s+(?:le|ce|mon|la|cette|ma)\s+(?:dessins?|schemas?|illustrations?|images?|pizzas?|gateaux?|tartes?)(?!\p{L})"
+            + @"|(?<!\p{L})(?:sur|dans)\s+(?:le|ce|mon|la|cette|ma)\s+(?:dessins?|schemas?|illustrations?|images?)(?!\p{L})"
             + Exclusions
             + @"|(?<!\p{L})(?:la|les|ces|cette)\s+parts?\s+(?:coloriee|colorie|coloree|grisee|hachuree)s?(?!\p{L})"
             + Exclusions
@@ -145,7 +150,8 @@ namespace SchoolWebApp.Api.Services
             @"(?!\s+(?:(?:de|du|des|par)\s+|d')(?:-?\d|[a-z](?!\p{L})|(?:ton|ta|tes)(?!\p{L})|l'enonce|l'exercice|la photo|la fonction|la phrase|phrases?(?!\p{L})))"
             + @"(?!\s+par(?!\p{L}))(?!\s+(?:sur|dans|de|du)\s+(?:ton|ta|tes)(?!\p{L}))"
             + @"(?!\s+numeriques?(?!\p{L}))"
-            + @"(?![^.!?\n]*(?:chez (?:toi|vous)|a la maison|dans ta cuisine))";
+            + @"(?![^.!?\n]*(?:chez (?:toi|vous)|a la maison|dans ta cuisine))"
+            + @"(?![^.!?\n]*(?<!\p{L})(?:sur|dans)\s+(?:ton|ta|tes)(?!\p{L}))";
 
         /// <summary>
         /// En français et en anglais, l'écran montre de vraies images HORS du tableau (ImageAuTableau, LectureDImage :

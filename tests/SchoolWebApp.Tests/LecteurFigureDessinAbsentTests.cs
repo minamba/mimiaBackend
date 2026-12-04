@@ -194,6 +194,14 @@ namespace SchoolWebApp.Tests
         [InlineData("Regarde la tablette de chocolat que tu as chez toi.")]
         [InlineData("Regarde sur le dessin de ton cahier.")]
         [InlineData("Imagine une pizza coupée en 4. Regarde : chaque part est un quart.")]
+        // CORRIGER n°2 d'Ismail : « sur / dans » + gâteau, pizza, tarte n'est pas un renvoi à un dessin.
+        [InlineData("Maman a mis 12 bougies sur le gâteau.")]
+        [InlineData("Sur la pizza, il y a 8 olives.")]
+        [InlineData("Dans la tarte, on a coupé 6 parts.")]
+        [InlineData("Dans ce gâteau, il y a 3 œufs.")]
+        [InlineData("Combien de parts sur ce gâteau d'anniversaire ?")]
+        // « sur ton cahier » plus loin dans la phrase : c'est celui de l'élève.
+        [InlineData("Colorie les parts coloriées en bleu sur ton cahier.")]
         public void Les_fausses_alertes_corrigees(string message)
         {
             Assert.Null(Fait("[ARDOISE]\n1/2 = la moitié\n[/ARDOISE]", message));
