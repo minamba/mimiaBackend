@@ -166,5 +166,22 @@ namespace SchoolWebApp.Tests
             Assert.Contains("Subscribe", meta.Corps);
             Assert.True(reperes.Supprime);
         }
+
+        [Fact]
+        public async Task Le_StartTrial_porte_toujours_l_identifiant_essai_parent_quel_que_soit_le_chemin()
+        {
+            // Contrôle d'Ismail (04/12/2026) : /abonnements/essai et le repère passent par le MÊME EssaiOuvertAsync, donc le
+            // même event_id « essai-<parent> » : si les deux partent avant l'écriture d'EssaiEnvoyeLe, Meta dédoublonne.
+            var (s1, meta1, _) = Monter(Repere());
+            var (s2, meta2, _) = Monter(Repere());
+            await Task.WhenAll(s1.EssaiOuvertAsync(7), s2.EssaiOuvertAsync(7));
+
+            foreach (var corps in new[] { meta1.Corps!, meta2.Corps! })
+            {
+                Assert.Contains("\"event_id\":\"essai-7\"", corps);
+                foreach (var interdit in new[] { "\"em\"", "\"ph\"", "\"fn\"", "\"ln\"", "client_ip_address", "external_id", "@" })
+                    Assert.DoesNotContain(interdit, corps);
+            }
+        }
     }
 }

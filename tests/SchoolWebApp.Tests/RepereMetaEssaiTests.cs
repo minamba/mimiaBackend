@@ -79,6 +79,37 @@ namespace SchoolWebApp.Tests
             }
         }
 
+        [Fact]
+        public async Task Le_perdant_detache_tout_ce_que_sa_sauvegarde_ratee_devait_inserer()
+        {
+            // Contrôle d'Ismail (04/12/2026) : pas seulement la fiche. Tout ce qui partait dans la même sauvegarde est
+            // retiré du contexte, sinon la suite de la requête le réinsérerait (fuite, ou 2e essai).
+            var identifiant = $"test-course-{Guid.NewGuid():N}";
+            var accroche = $"test-course-{Guid.NewGuid():N}";
+            await using var c1 = NouveauContexte();
+            await using var c2 = NouveauContexte();
+            try
+            {
+                await new ParentRepository(c1).AjouterSiAbsentAsync(new Parent { IdentityUserId = identifiant });
+
+                // Une autre entité en attente dans le contexte perdant, partie dans la même sauvegarde ratée.
+                c2.Parents.Add(new SchoolWebApp.Dal.Entities.Parent { IdentityUserId = accroche, DateCreation = DateTime.UtcNow });
+                var (_, cree) = await new ParentRepository(c2).AjouterSiAbsentAsync(new Parent { IdentityUserId = identifiant });
+
+                Assert.False(cree);
+                Assert.Empty(c2.ChangeTracker.Entries().Where(e => e.State == EntityState.Added));
+                Assert.Equal(0, await c2.SaveChangesAsync());
+                await using var lecture = NouveauContexte();
+                Assert.Equal(1, await lecture.Parents.CountAsync(p => p.IdentityUserId == identifiant));
+                Assert.Equal(0, await lecture.Parents.CountAsync(p => p.IdentityUserId == accroche));
+            }
+            finally
+            {
+                await using var nettoyage = NouveauContexte();
+                await nettoyage.Parents.Where(p => p.IdentityUserId == identifiant || p.IdentityUserId == accroche).ExecuteDeleteAsync();
+            }
+        }
+
         // ------------------------------------------------------------------ 2. le repère qui arrive après l'essai
 
         private static (RepereMetaController Controleur, Mock<IConversionsMetaService> Conversions, Mock<IAbonnementRepository> Abonnements)

@@ -141,10 +141,12 @@ namespace SchoolWebApp.Dal.Repositories
             }
             catch (DbUpdateException)
             {
-                // Une autre requête l'a créée entre notre lecture et notre écriture (index unique). On retire NOTRE fiche
-                // du contexte — sinon la prochaine sauvegarde de cette requête retenterait l'insertion et échouerait encore —
-                // puis on relit celle qui a gagné.
-                _context.Entry(entity).State = EntityState.Detached;
+                // Une autre requête l'a créée entre notre lecture et notre écriture (index unique). On retire du contexte
+                // TOUT ce que cette sauvegarde ratée devait insérer (notre fiche ET tout ce qui y serait accroché ou en
+                // attente) — sinon la prochaine sauvegarde de cette requête retenterait l'insertion et échouerait encore,
+                // ou créerait un 2e essai — puis on relit celle qui a gagné.
+                foreach (var ajoutee in _context.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+                    ajoutee.State = EntityState.Detached;
                 var gagnante = await _context.Parents.AsNoTracking()
                     .FirstOrDefaultAsync(p => p.IdentityUserId == model.IdentityUserId);
                 if (gagnante is null) throw;
