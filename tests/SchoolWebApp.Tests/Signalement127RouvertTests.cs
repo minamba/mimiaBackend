@@ -204,5 +204,43 @@ namespace SchoolWebApp.Tests
             var fait = FaitDuTour("Compra manzanas y pan.", micro: false, niveau: niveau, ecoute: ecoute) ?? string.Empty;
             Assert.DoesNotContain("TOUTES en français", fait);
         }
+
+        // ------------------------------------------------------------ CORRIGER Ismail #127 (sonde ismail-v1)
+
+        [Theory]
+        // Seule l'occurrence fautive est remise juste : le démonstratif « esta » reste intact.
+        [InlineData("[ES]Esta casa esta limpia.[/ES]", "[ES]Esta casa está limpia.[/ES]")]
+        // « mi madre … cansada » reprend SA phrase (« Mi madre esta cansada hoy ») : #95 v3, forme tapée remise ; le démonstratif reste « Esta ».
+        [InlineData("[ES]Esta mañana mi madre esta cansada.[/ES]", "[ES]Esta mañana mi madre esta cansada.[/ES]")]
+        [InlineData("[ES]Esta mañana mi abuela esta cansada.[/ES]", "[ES]Esta mañana mi abuela está cansada.[/ES]")]
+        [InlineData("[ES]Mira esta foto: mi hermano esta en la playa.[/ES]", "[ES]Mira esta foto: mi hermano está en la playa.[/ES]")]
+        [InlineData("[ES]Esta semana mi padre esta muy ocupado.[/ES]", "[ES]Esta semana mi padre está muy ocupado.[/ES]")]
+        [InlineData("[ES]Mi hermano esta aquí y esta chica también.[/ES]", "[ES]Mi hermano está aquí y esta chica también.[/ES]")]
+        public void Seule_l_occurrence_fautive_est_remise_juste(string sortie, string attendu)
+        {
+            foreach (var t in Tailles)
+                Assert.Equal(attendu, Filtrer(FormeJusteGarde.Pour(FilAdam, ReponseRepetition)!, sortie, t));
+        }
+
+        [Theory]
+        // Une vraie correction qui demande de commencer par la forme juste reste gardée (donnerait la réponse).
+        [InlineData("Réécris ta phrase en commençant par « Está ».")]
+        [InlineData("Corrige ta phrase en commençant par \"está\".")]
+        [InlineData("Reescribe tu frase empezando por \"está\".")]
+        public void Accueil_vraie_correction_pour_commencer_reste_gardee(string s)
+        {
+            foreach (var t in Tailles)
+                Assert.DoesNotContain("está", Filtrer(FormeJusteGarde.Pour(FilAdam, null, accueil: true)!, s, t), StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void Fait_rebati_sans_entendu_connu_reste_neutre()
+        {
+            var fait = PrononciationEnLangue.FaitPourLeProfesseur(new VerdictSon("Mi madre está en casa.", string.Empty, false), "es", entenduConnu: false);
+            Assert.DoesNotContain("rien de clair", fait);
+            Assert.Contains("n'était pas encore juste. ", fait);
+            // Contre-épreuve : un vrai verdict sans rien entendu garde sa mention.
+            Assert.Contains("(rien de clair entendu)", PrononciationEnLangue.FaitPourLeProfesseur(new VerdictSon("Mi madre está en casa.", string.Empty, false), "es"));
+        }
     }
 }

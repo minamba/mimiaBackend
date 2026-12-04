@@ -658,7 +658,9 @@ namespace SchoolWebApp.Api.Services.Voix
         private static partial Regex VerdictDuTexte();
 
         /// <summary>Le fait donné au professeur pour ce tour (jamais persisté).</summary>
-        public static string FaitPourLeProfesseur(VerdictSon verdict, string langue)
+        /// <param name="entenduConnu">false quand le verdict est rebâti du message (#129) : ce que le micro a entendu est inconnu,
+        /// jamais « rien de clair entendu » (CORRIGER Ismail #127).</param>
+        public static string FaitPourLeProfesseur(VerdictSon verdict, string langue, bool entenduConnu = true)
         {
             var etiquette = langue.ToUpperInvariant();
             var francais = Langues.TryGetValue(langue, out var l) ? l.Francais : "la langue";
@@ -667,7 +669,7 @@ namespace SchoolWebApp.Api.Services.Voix
                 ? $"[Fait pour ce tour, qui l'emporte sur le rappel précédent : un outil a écouté la voix de l'élève : il a bien prononcé « {verdict.Attendu} » en {francais}, ce que tu lui as demandé de dire. "
                   + "Son écran affiche déjà « Bonne prononciation » : félicite-le en une phrase, ne le lui fais PAS redire, et passe à la suite. Ne juge pas l'orthographe : il a parlé, il n'a rien écrit. Ne parle jamais de cet outil à l'élève.]"
                 : $"[Fait pour ce tour, qui l'emporte sur le rappel précédent : un outil a écouté la voix de l'élève : sa prononciation de « {verdict.Attendu} » n'était pas encore juste"
-                  + (string.IsNullOrEmpty(verdict.Entendu) ? " (rien de clair entendu)" : $" (entendu : {verdict.Entendu})") + ". "
+                  + (!entenduConnu ? string.Empty : string.IsNullOrEmpty(verdict.Entendu) ? " (rien de clair entendu)" : $" (entendu : {verdict.Entendu})") + ". "
                   + $"Son écran affiche « Mauvaise prononciation ». Ne le gronde pas et ne parle pas d'orthographe : redis le mot toi-même dans sa balise ([{etiquette}]{verdict.Attendu}[/{etiquette}]) et fais-le réessayer, avec encouragement. "
                   + "S'il vient déjà de réessayer deux fois, encourage-le et passe à la suite. Ne parle jamais de cet outil à l'élève.]";
         }

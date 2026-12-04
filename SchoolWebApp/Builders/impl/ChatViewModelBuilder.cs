@@ -5052,7 +5052,7 @@ namespace SchoolWebApp.Api.Builders.impl
                 && Services.Prompts.PromptsPedagogiques.LangueDe(contexte.Conversation.AgentSlug) is { } langueDuVerdict and not "fr")
             {
                 declencheur += "\n\n" + Services.Voix.PrononciationEnLangue.FaitPourLeProfesseur(
-                    new Services.Voix.VerdictSon(verdictLu.Attendu, string.Empty, verdictRecu), langueDuVerdict);
+                    new Services.Voix.VerdictSon(verdictLu.Attendu, string.Empty, verdictRecu), langueDuVerdict, entenduConnu: false);
             }
 
             // LA LECTURE À VOIX HAUTE, À CHAQUE TOUR DE L'EXERCICE — Camara, le 06/11/2026 : « il faut un exercice

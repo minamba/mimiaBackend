@@ -459,7 +459,7 @@ namespace SchoolWebApp.Api.Services
         /// comme d'habitude (SA phrase reprise, correction, phrase qui parle d'écriture : forme tapée remise, comme avant).
         /// Jamais dans une phrase qui cite sa forme (« », ✗) ou parle de sa phrase / d'écriture.
         /// </summary>
-        private string SansFauteDuProfesseur(string phrase, bool esAuDebut)
+        private string SansFauteDuProfesseur(string phrase, bool esAuDebut, HashSet<string> remisJustes)
         {
             if (_gardes.Count == 0 || phrase.Contains('✗') || ParleDeSaPhrase().IsMatch(phrase) || ParleDEcriture(phrase)) return phrase;
             const RegexOptions o = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
@@ -468,10 +468,24 @@ namespace SchoolWebApp.Api.Services
             {
                 if (string.IsNullOrEmpty(juste) || _remplacement.ContainsKey(juste) || !Present(phrase, tape)) continue;
                 if (Regex.IsMatch(texte, $@"[«""“*]\s*{Regex.Escape(tape)}\s*[»""”*]", o) || !PhraseEspagnole(phrase, tape, esAuDebut)) continue;
-                if (!LangueEtrangereAuTour.FautesEspagnol(texte).Any(f => string.Equals(f.Tape, tape, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(f.Juste, juste, StringComparison.OrdinalIgnoreCase))) continue;
+                // CORRIGER Ismail #127 : seule l'occurrence FAUTIVE est remise juste (« Esta casa esta limpia » → « Esta casa
+                // está limpia », jamais « Está casa ») : chaque occurrence est jugée sur sa fenêtre, de la fin de l'occurrence
+                // précédente au début de la suivante (le mot d'avant et ceux d'après, sans l'autre « esta »).
+                var occurrences = MotEntier(tape).Matches(phrase).Cast<Match>().ToList();
+                var fautives = new HashSet<int>();
+                for (var i = 0; i < occurrences.Count; i++)
+                {
+                    var debut = i == 0 ? 0 : occurrences[i - 1].Index + occurrences[i - 1].Length;
+                    var fin = i + 1 < occurrences.Count ? occurrences[i + 1].Index : phrase.Length;
+                    var fenetre = Regex.Replace(phrase[debut..fin], @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
+                    if (LangueEtrangereAuTour.FautesEspagnol(fenetre).Any(f => string.Equals(f.Tape, tape, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(f.Juste, juste, StringComparison.OrdinalIgnoreCase))) fautives.Add(occurrences[i].Index);
+                }
+                if (fautives.Count == 0) continue;
+                remisJustes.Add(tape);
                 phrase = MotEntier(tape).Replace(phrase, m =>
                 {
+                    if (!fautives.Contains(m.Index)) return m.Value;
                     Remplacements++;
                     return char.IsUpper(m.Value[0]) ? char.ToUpper(juste[0]) + juste[1..] : juste;
                 });
@@ -542,7 +556,11 @@ namespace SchoolWebApp.Api.Services
             // NON courant. Un exemple ou une conversation en espagnol (« Ayer comió bien tu padre, ¿verdad? ») passe tel quel.
             // Les phrases françaises gardent la règle inversée.
             var esAuDebut = _dansEs;
-            phrase = SansFauteDuProfesseur(phrase, esAuDebut);
+            // CORRIGER Ismail #127 : les occurrences de la forme tapée laissées par SansFauteDuProfesseur ne sont pas des fautes
+            // (démonstratif « Esta casa está limpia ») : EnCorrection ne les lit pas comme « esta → está ».
+            var remisJustes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            phrase = SansFauteDuProfesseur(phrase, esAuDebut, remisJustes);
+            string Jugee((string Tape, string Juste, string Indice) g) => remisJustes.Contains(g.Tape) ? MotEntier(g.Tape).Replace(phrase, "·") : phrase;
             _dansEs = EsOuvertApres(phrase, _dansEs);
             var saPhrase = ParleDeSaPhrase().IsMatch(phrase) || ParleDEcriture(phrase)
                 || Regex.IsMatch(phrase, @"(?<!\p{L})(?:pistas?|(?:la|esta|tu)\s+frase)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -559,7 +577,7 @@ namespace SchoolWebApp.Api.Services
                     || (MotsCourants.Contains(g.Juste) ? MotRegarde(phrase, g.Juste, presents) : suiteSaPhrase));
             foreach (var g in presents)
             {
-                if (_toujours.Contains(g.Juste) || EnCorrection(phrase, g.Tape, g.Juste, _textesEleve)) trouves.Add(g);
+                if (_toujours.Contains(g.Juste) || EnCorrection(Jugee(g), g.Tape, g.Juste, _textesEleve)) trouves.Add(g);
                 // Audit espagnol 2 (D12) + #95 lot 15 : la forme juste d'un mot en attente sort même reformulée.
                 else if (!Inversee(g)) continue;
                 else if (!MotsCourants.Contains(g.Juste)) { trouves.Add(g); accueilSeul++; }
@@ -572,7 +590,7 @@ namespace SchoolWebApp.Api.Services
                 else if ((CiteEnFrancais(phrase, g.Juste) || ParleDEcriture(phrase)
                     || RegardeLeMot(phrase, g.Juste) || CiteSeul(phrase, presents)
                     || presents.Any(a => !string.IsNullOrEmpty(a.Juste) && !MotsCourants.Contains(a.Juste))
-                    || EnCorrection(SansLesAutres(phrase, presents, g), g.Tape, g.Juste, _textesEleve))) { trouves.Add(g); accueilSeul++; }
+                    || EnCorrection(SansLesAutres(Jugee(g), presents, g), g.Tape, g.Juste, _textesEleve))) { trouves.Add(g); accueilSeul++; }
             }
             // #95 v3 : un passage écouté qui CORRIGE (SA phrase reprise, « se escribe « película » ») garde toutes les formes
             // en attente qu'il contient : « Répète après moi : [ES]El sábado vi una película.[/ES] » ne donne pas « película ».
@@ -751,7 +769,8 @@ namespace SchoolWebApp.Api.Services
                 // tapée remise faisait dire au professeur de commencer par « esta ».
                 if (Regex.IsMatch(cite, $@"^\W*{mot}\W*$", o))
                 {
-                    if (MotPourCommencer().IsMatch(texte[..q.Index])) continue;
+                    // CORRIGER Ismail : « Réécris ta phrase en commençant par « Está » » reste une correction (donne la réponse).
+                    if (MotPourCommencer().IsMatch(texte[..q.Index]) && !VraieCorrection().IsMatch(texte)) continue;
                     return true;
                 }
                 var saForme = Normal(MotEntier(juste).Replace(cite, tape));
@@ -777,6 +796,11 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"(?<!\p{L})(?:(?:en\s+)?commen[cç]\p{L}*\s+par|empie(?:z|c)\p{L}*\s+(?:por|con)|empezando\s+(?:por|con))\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex MotPourCommencer();
+
+        /// <summary>CORRIGER Ismail #127 : la consigne reprend SA phrase (ta phrase, réécris, corrige, tu frase, reescribe, corrige).</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:ta\s+phrase|tu\s+frase|r[ée][ée]cri\p{L}*|reescrib\p{L}*|corrig\p{L}*)(?!\p{L})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex VraieCorrection();
 
         /// <summary>Minuscules, sans ponctuation ni blancs en trop (comparaison d'une citation avec ce qu'il a écrit).</summary>
         private static string Normal(string s) =>
