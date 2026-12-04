@@ -121,6 +121,18 @@ namespace SchoolWebApp.Api.Services
             + @"|(?<!\p{L})(?:le|ce|du|l')\s*(?:dessins?|schemas?|illustrations?|images?)\s+(?:au|du|sur le)\s+tableau(?!\p{L})")]
         private static partial Regex RenvoiAUnDessin();
 
+        /// <summary>Les mots d'une vraie image d'écran (français, anglais : l'image d'un mot, d'une syllabe).</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:dessins?|images?|illustrations?)(?!\p{L})")]
+        private static partial Regex MotDImage();
+
+        /// <summary>
+        /// En français et en anglais, l'écran montre de vraies images HORS du tableau (ImageAuTableau, LectureDImage) :
+        /// « regarde l'image », « le dessin » peuvent y renvoyer, on ne les lit donc pas comme un dessin absent.
+        /// </summary>
+        public static bool ImagesALEcran(string? matiereCode) =>
+            string.Equals(matiereCode, "FRANCAIS", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(matiereCode, "ANGLAIS", StringComparison.OrdinalIgnoreCase);
+
         private static string Normaliser(string texte)
         {
             var decompose = texte.Replace('’', '\'').Replace('‘', '\'').ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
@@ -164,24 +176,29 @@ namespace SchoolWebApp.Api.Services
         /// Le code sait ce que montre le tableau : si le dernier message du professeur (hors tableau) renvoie l'élève à un
         /// dessin et que le tableau n'en porte aucun, le fait du tour le lui dit, avec de quoi le tracer. Null sinon.
         /// </summary>
-        public static string? FaitDessinAbsent(IReadOnlyList<string?> messagesDuProf)
+        public static string? FaitDessinAbsent(IReadOnlyList<string?> messagesDuProf, bool enMaths = true, bool imagesALEcran = false)
         {
             if (messagesDuProf.Count == 0) return null;
             var dernier = messagesDuProf[^1];
             if (string.IsNullOrWhiteSpace(dernier)) return null;
 
             var horsTableau = Normaliser(Ardoises().Replace(dernier, " "));
-            var renvoi = RenvoiAUnDessin().Match(horsTableau);
-            if (!renvoi.Success || DessinAuTableau(messagesDuProf)) return null;
+            var renvoi = RenvoiAUnDessin().Matches(horsTableau)
+                .FirstOrDefault(m => !imagesALEcran || !MotDImage().IsMatch(m.Value));
+            if (renvoi is null || DessinAuTableau(messagesDuProf)) return null;
+
+            var commentLeMontrer = enMaths
+                ? "trace-le dans CE message : [ARDOISE] [FIGURE] … [/FIGURE] [/ARDOISE], une instruction par ligne — une fraction : "
+                    + "« disque partagé en 2 parts égales, 1 coloriée » (pizza, gâteau) ou « rectangle partagé en 4 parts égales, "
+                    + "1 coloriée » (tablette, bande), de 2 à 12 parts ; une figure de géométrie : les formes habituelles du bloc [FIGURE]"
+                : "remets dans CE message un schéma de la bibliothèque par sa clé ([ARDOISE] SCHEMA:la-cle [/ARDOISE]) s'il en "
+                    + "existe un qui convient";
 
             return "[Fait pour ce tour, vérifié par l'application, qui l'emporte sur tes souvenirs — LE TABLEAU NE MONTRE AUCUN "
                 + $"DESSIN. Ton dernier message renvoyait l'élève à un dessin (« {renvoi.Value} »), mais le tableau n'affiche que du "
                 + "texte : l'élève ne voit aucun dessin. Une phrase qui décrit un dessin n'est pas un dessin. Ne lui parle d'aucun "
-                + "dessin, d'aucune image ni d'aucune pizza « à regarder » tant que tu ne l'as pas tracé. Pour le montrer, trace-le "
-                + "dans CE message : [ARDOISE] [FIGURE] … [/FIGURE] [/ARDOISE], une instruction par ligne — une fraction : "
-                + "« disque partagé en 2 parts égales, 1 coloriée » (pizza, gâteau) ou « rectangle partagé en 4 parts égales, "
-                + "1 coloriée » (tablette, bande), de 2 à 12 parts ; une figure de géométrie : les formes habituelles du bloc [FIGURE]. "
-                + "Sinon, dis-le en mots, sans « regarde ». Pas d'excuses longues : une demi-phrase suffit s'il te l'a fait remarquer.]";
+                + "dessin, d'aucune image ni d'aucune pizza « à regarder » tant que tu ne l'as pas tracé. Pour le montrer, "
+                + commentLeMontrer + ". Sinon, dis-le en mots, sans « regarde ». Pas d'excuses longues : une demi-phrase suffit s'il te l'a fait remarquer.]";
         }
     }
 }

@@ -119,5 +119,56 @@ namespace SchoolWebApp.Tests
             Assert.Contains("disque partagé en 4 parts égales, 1 coloriée", LecteurFigure.Rappel);
             Assert.Contains("rectangle partagé en 3 parts égales, 2 coloriées", LecteurFigure.Fait(["ligne"]));
         }
+    
+        // ------------------------------------------------------------------ portée générique (04/12/2026, toutes matières)
+
+        [Fact]
+        public void Hors_maths_le_fait_part_aussi_mais_sans_la_syntaxe_FIGURE()
+        {
+            var fait = LecteurFigure.FaitDessinAbsent(
+                ["Regarde ce schéma du cœur :\n[ARDOISE]\nLe cœur a 4 cavités.\n[/ARDOISE]"], enMaths: false, imagesALEcran: false);
+            Assert.NotNull(fait);
+            Assert.Contains("LE TABLEAU NE MONTRE AUCUN DESSIN", fait);
+            Assert.Contains("SCHEMA:la-cle", fait);
+            Assert.DoesNotContain("[FIGURE]", fait);
+        }
+
+        [Fact]
+        public void Hors_maths_un_schema_de_la_bibliotheque_au_tableau_rien_a_dire()
+        {
+            Assert.Null(LecteurFigure.FaitDessinAbsent(
+                ["Regarde ce schéma :\n[ARDOISE]\nSCHEMA:svt-respiratoire\n[/ARDOISE]"], enMaths: false, imagesALEcran: false));
+        }
+
+        [Theory]
+        [InlineData("Bravo ! Regarde l'image : « jo » comme dans joker.")]
+        [InlineData("Regarde bien le dessin : c'est un chat.")]
+        [InlineData("Observe cette illustration, que vois-tu ?")]
+        public void En_francais_et_en_anglais_l_image_ou_le_dessin_peut_etre_une_vraie_image_d_ecran(string message)
+        {
+            Assert.Null(LecteurFigure.FaitDessinAbsent([message], enMaths: false, imagesALEcran: true));
+            // Contre-épreuve : la même phrase hors français/anglais déclenche.
+            Assert.NotNull(LecteurFigure.FaitDessinAbsent([message], enMaths: false, imagesALEcran: false));
+        }
+
+        [Fact]
+        public void En_francais_une_pizza_ou_un_schema_absents_restent_un_renvoi()
+        {
+            Assert.NotNull(LecteurFigure.FaitDessinAbsent(["Regarde cette pizza : elle a 4 parts."], enMaths: false, imagesALEcran: true));
+            var fait = LecteurFigure.FaitDessinAbsent(["Regarde l'image, puis observe ce schéma."], enMaths: false, imagesALEcran: true);
+            Assert.NotNull(fait);
+            Assert.Contains("« observe ce schema »", fait);
+        }
+
+        [Theory]
+        [InlineData("FRANCAIS", true)]
+        [InlineData("anglais", true)]
+        [InlineData("MATHS", false)]
+        [InlineData("SVT", false)]
+        [InlineData(null, false)]
+        public void Les_matieres_qui_montrent_des_images_a_l_ecran(string? matiere, bool attendu)
+        {
+            Assert.Equal(attendu, LecteurFigure.ImagesALEcran(matiere));
+        }
     }
 }

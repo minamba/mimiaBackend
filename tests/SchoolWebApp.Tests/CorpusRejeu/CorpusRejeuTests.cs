@@ -371,5 +371,24 @@ namespace SchoolWebApp.Tests.CorpusRejeu
                 return Reecrit(m.Texte, passer + fin);
             });
         }
+
+        // ------------------------------------------------------------------ #79 : le dessin annoncé, absent du tableau
+
+        /// <summary>
+        /// #79 (générique, 04/12/2026) : chaque message prof SEUL (son propre tableau) déclenche-t-il le fait « le tableau ne
+        /// montre aucun dessin » ? Résultat : oui/null, en maths, autre matière, français/anglais. Absent avant (la base n'a
+        /// pas la fonction).
+        /// </summary>
+        [Fact]
+        public void DessinAbsent_instantane()
+        {
+            var fait = typeof(LecteurFigure).GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(x => x.Name == "FaitDessinAbsent" && x.GetParameters().Length == 3);
+            object? Lire(Message m, bool maths, bool images) => fait is null ? "absent"
+                : fait.Invoke(null, [new List<string?> { m.Texte }, maths, images]) is null ? null : "oui";
+            Ecrire("LecteurFigure.FaitDessinAbsent.maths.prof", Profs.Value, m => Lire(m, true, false));
+            Ecrire("LecteurFigure.FaitDessinAbsent.autre-matiere.prof", Profs.Value, m => Lire(m, false, false));
+            Ecrire("LecteurFigure.FaitDessinAbsent.francais-anglais.prof", Profs.Value, m => Lire(m, false, true));
+        }
     }
 }
