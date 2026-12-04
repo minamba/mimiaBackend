@@ -197,12 +197,18 @@ namespace SchoolWebApp.Dal.Repositories
         ///    depuis le 18/10/2026 : on ne la regarde pas ;
         ///  - essai_non_commence — aucune formule payante en cours, et pas une seconde de cours consommée, jamais (essai
         ///    ouvert ou pas encore) ;
+        ///  - essai_entame — « essai » ET au moins une seconde de cours consommée (= « essai » moins
+        ///    « essai_non_commence ») ;
+        ///  - essai_termine — un essai FINI : clos (`Resilie`), date de fin passée (anciens essais d'avant le 18/10/2026),
+        ///    ou minutes épuisées sur la période (pot de `vw_ForfaitAbonnement`, ajustements compris, comme le verdict
+        ///    `EssaiEpuise`) — ET aucune formule payante en cours (ceux-là sont dans « Formule … ») ET aucun impayé (ceux-là
+        ///    sont dans « Paiement refusé ») ;
         ///  - sans_enfant — aucun enfant (non archivé) ;
         ///  - paiement_refuse — un abonnement non résilié marqué impayé (`impaye_depuis`) ;
         ///  - inactifs — au moins un enfant déjà venu, et aucun venu depuis 14 jours. Un enfant jamais venu ne compte pas
         ///    ici : c'est « essai pas encore commencé ».
         /// </summary>
-        private static IQueryable<Entities.Parent> FiltrerGroupe(
+        private IQueryable<Entities.Parent> FiltrerGroupe(
             IQueryable<Entities.Parent> requete, string segment, DateTime maintenantUtc)
         {
             if (SegmentDiffusion.CodeFormule(segment) is { } code)
@@ -221,6 +227,20 @@ namespace SchoolWebApp.Dal.Repositories
                 SegmentDiffusion.EssaiNonCommence => requete.Where(p =>
                     !p.Abonnements.Any(a => a.Statut != StatutAbonnement.Resilie && !a.Offre!.EstEssai)
                     && !p.Abonnements.Any(a => a.Consommations.Any(c => c.SecondesConsommees > 0))),
+                SegmentDiffusion.EssaiEntame => requete.Where(p =>
+                    p.Abonnements.Any(a => a.Offre!.EstEssai && a.Statut != StatutAbonnement.Resilie)
+                    && !p.Abonnements.Any(a => a.Statut != StatutAbonnement.Resilie && !a.Offre!.EstEssai)
+                    && p.Abonnements.Any(a => a.Consommations.Any(c => c.SecondesConsommees > 0))),
+                SegmentDiffusion.EssaiTermine => requete.Where(p =>
+                    p.Abonnements.Any(a => a.Offre!.EstEssai
+                        && (a.Statut == StatutAbonnement.Resilie
+                            || (a.DateFin != null && a.DateFin <= maintenantUtc)
+                            || a.Consommations.Where(c => c.PeriodeDebut == a.PeriodeDebut).Sum(c => c.SecondesConsommees)
+                               >= 60 * (_context.ForfaitsAbonnement.Where(f => f.AbonnementId == a.Id)
+                                           .Select(f => (int?)f.MinutesAllouees).FirstOrDefault()
+                                        ?? a.Offre.MinutesPotMensuel)))
+                    && !p.Abonnements.Any(a => a.Statut != StatutAbonnement.Resilie && !a.Offre!.EstEssai)
+                    && !p.Abonnements.Any(a => a.ImpayeDepuis != null && a.Statut != StatutAbonnement.Resilie)),
                 SegmentDiffusion.SansEnfant => requete.Where(p => !p.Eleves.Any(e => e.ArchiveLe == null)),
                 SegmentDiffusion.PaiementRefuse => requete.Where(p =>
                     p.Abonnements.Any(a => a.ImpayeDepuis != null && a.Statut != StatutAbonnement.Resilie)),

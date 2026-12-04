@@ -174,3 +174,122 @@ namespace SchoolWebApp.Tests
         }
     }
 }
+
+namespace SchoolWebApp.Tests
+{
+    using Microsoft.EntityFrameworkCore;
+    using SchoolWebApp.Dal.Entities;
+
+    /// <summary>
+    /// « ESSAI ENTAMÉ » ET « ESSAI TERMINÉ » (Camara, 04/12/2026) : les cas figés de la demande. Essai en cours sans séance
+    /// → aucun des deux ; essai en cours avec une séance → entamé ; essai fini (épuisé, date passée ou clos) sans formule
+    /// → terminé ; essai fini puis formule payante → aucun des deux ; impayé → jamais « terminé ».
+    /// </summary>
+    public class EssaiEntameTermineTests : BaseDeTest
+    {
+        private async Task<int> AbonnerAsync(
+            int parentId, string codeOffre, string statut = StatutAbonnement.Actif, DateTime? dateFin = null,
+            int secondes = 0, DateTime? impayeDepuis = null)
+        {
+            var offre = await Contexte.Offres.AsNoTracking().SingleAsync(o => o.Code == codeOffre);
+            var debut = DateTime.UtcNow.AddDays(-3);
+            var abonnement = new Abonnement
+            {
+                ParentId = parentId, OffreId = offre.Id, DateDebut = debut, DateFin = dateFin, Statut = statut,
+                PeriodeDebut = debut, PeriodeFin = debut.AddMonths(1), ImpayeDepuis = impayeDepuis, DateCreation = debut,
+            };
+            Contexte.Abonnements.Add(abonnement);
+            await Contexte.SaveChangesAsync();
+
+            if (secondes > 0)
+            {
+                var eleve = new Eleve
+                {
+                    ParentId = parentId,
+                    NiveauScolaireId = await Contexte.NiveauxScolaires.Select(n => n.Id).FirstAsync(),
+                    Prenom = "Test",
+                };
+                Contexte.Eleves.Add(eleve);
+                await Contexte.SaveChangesAsync();
+                Contexte.ConsommationsEleves.Add(new ConsommationEleve
+                {
+                    AbonnementId = abonnement.Id, EleveId = eleve.Id, PeriodeDebut = debut,
+                    SecondesConsommees = secondes, DerniereActivite = DateTime.UtcNow,
+                });
+                await Contexte.SaveChangesAsync();
+            }
+
+            return abonnement.Id;
+        }
+
+        private async Task<(bool Entame, bool Termine)> GroupesAsync(int parentId)
+        {
+            var maintenant = DateTime.UtcNow;
+            var entame = await Envois.GetParentsDesGroupesAsync([SegmentDiffusion.EssaiEntame], maintenant);
+            var termine = await Envois.GetParentsDesGroupesAsync([SegmentDiffusion.EssaiTermine], maintenant);
+            return (entame.Contains(parentId), termine.Contains(parentId));
+        }
+
+        [Fact]
+        public void Les_deux_groupes_sont_connus_de_l_ecran()
+        {
+            Assert.Contains(SegmentDiffusion.Fixes, g => g.Code == SegmentDiffusion.EssaiEntame && g.Libelle == "Essai entamé");
+            Assert.Contains(SegmentDiffusion.Fixes, g => g.Code == SegmentDiffusion.EssaiTermine && g.Libelle == "Essai terminé");
+            Assert.Null(ModelesMailController.VerifierSegments("essai_entame,ESSAI_TERMINE", out var groupes));
+            Assert.Equal([SegmentDiffusion.EssaiEntame, SegmentDiffusion.EssaiTermine], groupes);
+        }
+
+        [Fact]
+        public async Task Essai_en_cours_sans_seance_n_est_dans_aucun()
+        {
+            var p = await CreerParentAsync();
+            await AbonnerAsync(p.Id, "ESSAI");
+            Assert.Equal((false, false), await GroupesAsync(p.Id));
+        }
+
+        [Fact]
+        public async Task Essai_en_cours_avec_une_seance_est_entame()
+        {
+            var p = await CreerParentAsync();
+            await AbonnerAsync(p.Id, "ESSAI", secondes: 300);
+            Assert.Equal((true, false), await GroupesAsync(p.Id));
+        }
+
+        [Fact]
+        public async Task Essai_fini_sans_formule_est_termine()
+        {
+            var clos = await CreerParentAsync();
+            await AbonnerAsync(clos.Id, "ESSAI", StatutAbonnement.Resilie, DateTime.UtcNow.AddDays(-1));
+            Assert.True((await GroupesAsync(clos.Id)).Termine);
+
+            var date = await CreerParentAsync();
+            await AbonnerAsync(date.Id, "ESSAI", dateFin: DateTime.UtcNow.AddHours(-1));
+            Assert.True((await GroupesAsync(date.Id)).Termine);
+
+            // Épuisé : tout le pot d'essai consommé, l'abonnement reste « Actif » en base (bascule paresseuse).
+            var epuise = await CreerParentAsync();
+            var pot = await Contexte.Offres.Where(o => o.Code == "ESSAI").Select(o => o.MinutesPotMensuel).SingleAsync();
+            await AbonnerAsync(epuise.Id, "ESSAI", secondes: pot * 60);
+            Assert.True((await GroupesAsync(epuise.Id)).Termine);
+        }
+
+        [Fact]
+        public async Task Essai_fini_puis_formule_payante_n_est_dans_aucun()
+        {
+            var p = await CreerParentAsync();
+            await AbonnerAsync(p.Id, "ESSAI", StatutAbonnement.Resilie, DateTime.UtcNow.AddDays(-1), secondes: 600);
+            await AbonnerAsync(p.Id, "SOLO");
+            Assert.Equal((false, false), await GroupesAsync(p.Id));
+        }
+
+        [Fact]
+        public async Task Un_impaye_n_est_pas_termine_mais_paiement_refuse()
+        {
+            var p = await CreerParentAsync();
+            await AbonnerAsync(p.Id, "ESSAI", StatutAbonnement.Resilie, DateTime.UtcNow.AddDays(-1));
+            await AbonnerAsync(p.Id, "SOLO", impayeDepuis: DateTime.UtcNow.AddDays(-2));
+            Assert.Equal((false, false), await GroupesAsync(p.Id));
+            Assert.Contains(p.Id, await Envois.GetParentsDesGroupesAsync([SegmentDiffusion.PaiementRefuse], DateTime.UtcNow));
+        }
+    }
+}

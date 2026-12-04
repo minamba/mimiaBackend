@@ -228,6 +228,12 @@ namespace SchoolWebApp.Domain.Models
 
         public const string Essai = "essai";
         public const string EssaiNonCommence = "essai_non_commence";
+
+        /// <summary>« En période d'essai » ET au moins une séance faite (Camara, 04/12/2026).</summary>
+        public const string EssaiEntame = "essai_entame";
+
+        /// <summary>Essai fini (date passée, minutes épuisées ou clos) et aucune formule payante en cours (Camara, 04/12/2026).</summary>
+        public const string EssaiTermine = "essai_termine";
         public const string SansEnfant = "sans_enfant";
         public const string PaiementRefuse = "paiement_refuse";
         public const string Inactifs = "inactifs";
@@ -240,6 +246,8 @@ namespace SchoolWebApp.Domain.Models
         [
             (Essai, "En période d’essai"),
             (EssaiNonCommence, "Essai pas encore commencé"),
+            (EssaiEntame, "Essai entamé"),
+            (EssaiTermine, "Essai terminé"),
             (SansEnfant, "Aucun enfant créé"),
             (PaiementRefuse, "Paiement refusé"),
             (Inactifs, $"Enfant pas venu depuis {JoursInactifs} jours ou plus"),
