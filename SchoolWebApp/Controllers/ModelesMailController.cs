@@ -747,6 +747,7 @@ namespace SchoolWebApp.Api.Controllers
 
             // « PAIEMENT REFUSÉ » À LA MAIN (Min's, 04/12/2026) : les 8 variables du courriel automatique, pour CE parent.
             string? avertissement = null;
+            int? parentRefus = null;
             if (!commerciale)
             {
                 var (lues, refusAdresse) = await VariablesRefusAsync(detail, adresse, parents, mailRefus, ct);
@@ -755,6 +756,7 @@ namespace SchoolWebApp.Api.Controllers
                 {
                     foreach (var (cle, valeur) in lues.Variables) variables[cle] = valeur;
                     avertissement = lues.Avertissement;
+                    parentRefus = lues.ParentId;
                 }
             }
 
@@ -782,6 +784,15 @@ namespace SchoolWebApp.Api.Controllers
             // L'adresse n'est pas recopiée dans le résultat affiché : la liste
             // des templates n'a pas à devenir un carnet d'adresses.
             await _modeles.NoterEnvoiAsync(id, DateTime.UtcNow, promotion ? "Promotion envoyée à un parent" : "Envoyé à un parent", ct);
+
+            // LE BADGE « MAIL ENVOYÉ » (Camara, 04/12/2026) : un template « Paiement refusé » envoyé à la main compte comme
+            // le courriel automatique — noté au même journal, la ligne du parent passe à « Mail envoyé ».
+            if (parentRefus is { } parentNote)
+            {
+                var reservation = await envois.ReserverAsync(
+                    CodeModeleMail.PrelevementRefuse, parentNote, $"manuel:{DateTime.UtcNow:yyyyMMddHHmmssfff}", DateTime.UtcNow, ct);
+                if (reservation is { } ligneJournal) await envois.MarquerAsync(ligneJournal, StatutEnvoiAutomatique.Envoye, ct);
+            }
 
             // Une copie dans « Messages envoyés » de sa boîte (17/10/2026).
             var copieDeposee = await boite.Boite.DeposerCopieAsync(
@@ -822,10 +833,10 @@ namespace SchoolWebApp.Api.Controllers
             }
 
             var lues = await refus.VariablesPourParentAsync(parent, ct);
-            return (new VariablesRefusParent(lues.Variables, lues.Avertissement), null);
+            return (new VariablesRefusParent(lues.Variables, lues.Avertissement, parent.Id), null);
         }
 
-        private sealed record VariablesRefusParent(Dictionary<string, ValeurVariable> Variables, string? Avertissement);
+        private sealed record VariablesRefusParent(Dictionary<string, ValeurVariable> Variables, string? Avertissement, int ParentId);
 
         /// <summary>Un bandeau en tête de l'APERÇU seulement (jamais dans le courriel envoyé).</summary>
         private static string AvecBandeau(string html, string message)
