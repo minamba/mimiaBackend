@@ -442,6 +442,19 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
+        /// D11 (cas du coordinateur) : phrase qui VALIDE (« parfait », « bravo », « c'est (tout) bon / juste ») en nommant
+        /// le signe (« avec le ñ », « avec l'accent », « avec la tilde ») ; jamais une question ni une consigne d'écrire.
+        /// </summary>
+        internal static bool ValideLeSigne(string phrase) =>
+            !phrase.Contains('?') && !phrase.Contains('¿')
+            && Regex.IsMatch(phrase, @"(?<!\p{L})avec\s+(?:le\s+ñ|l['’]\s*accent|son\s+accent|ses\s+accents|les\s+accents|la\s+tilde|le\s+tilde)(?!\p{L})",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            && Regex.IsMatch(phrase, @"(?<!\p{L})(?:parfait|bravo|super|exact(?:ement)?|c['’]est\s+(?:tout\s+)?(?:bon|juste|ça)|bien\s+jou[ée]|tr[èe]s\s+bien|impeccable)(?!\p{L})",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            && !Regex.IsMatch(phrase, @"(?<!\p{L})(?:r?[ée]?[ée]cri[st]|r?[ée]?[ée]crire|tape[sz]?|retape|corrige)(?!\p{L})",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>
         /// v2 (CORRIGER d'Omar) : une phrase n'est JAMAIS supprimée et une question n'est JAMAIS retirée. Seule une phrase où
         /// la forme juste sert de CORRECTION du ✗ est touchée (<see cref="EnCorrection"/>) ; « ¿Hablas español en casa? » ou
         /// « ¿Cómo está tu hermano? » passent tels quels. Phrase de correction : 1re fois → indice ; question, balise ou indice
@@ -483,8 +496,12 @@ namespace SchoolWebApp.Api.Services
             _saPhrase = suiteSaPhrase && !phrase.TrimEnd(' ', '\t').EndsWith("\n\n");
             var presents = _gardes.Where(g => Present(phrase, g.Juste)).ToList();
             var reprise = presents.Count > 0 && SaPhraseReprise(phrase, presents);
+            // D11 (cas du coordinateur, 04/12) : une phrase française qui VALIDE en disant « avec le ñ / avec l'accent »
+            // (« Oui, parfait, "Hablo un poco español" avec le ñ, c'est tout bon ! ») montre la forme juste : remettre la
+            // forme tapée y écrivait « espanol » « avec le ñ ». Seulement sans question ni consigne d'écrire (sinon la réponse).
+            var valideLeSigne = ValideLeSigne(phrase);
             bool Inversee((string Tape, string Juste, string Indice) g) =>
-                !ecoute && !dictee && (!PhraseEspagnole(phrase, g.Juste, esAuDebut) || reprise
+                !ecoute && !dictee && !valideLeSigne && (!PhraseEspagnole(phrase, g.Juste, esAuDebut) || reprise
                     || (MotsCourants.Contains(g.Juste) ? MotRegarde(phrase, g.Juste, presents) : suiteSaPhrase));
             foreach (var g in presents)
             {
