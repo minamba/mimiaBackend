@@ -270,7 +270,9 @@ namespace SchoolWebApp.Api.Services
         internal static bool PhraseEspagnole(string phrase, string juste, bool esAuDebut = false)
         {
             var texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
-            if (!MotSeulementFrancais().IsMatch(texte) && texte.IndexOfAny(['à', 'è', 'ê', 'ç', 'ù', 'À']) < 0) return true;
+            // Signes du français aussi : lettres à è ê ç ù, espace avant « ? ! : ; » (« Que penses-tu de sábado ? »), « -tu ».
+            if (!MotSeulementFrancais().IsMatch(texte) && texte.IndexOfAny(['à', 'è', 'ê', 'ç', 'ù', 'À']) < 0
+                && !Regex.IsMatch(texte, @"\p{L}[   ][?!:;]|\p{L}-(?:tu|vous|il|elle|on|je)(?!\p{L})", RegexOptions.IgnoreCase)) return true;
             var balises = BaliseEs().Matches(phrase);
             var occurrences = MotEntier(juste).Matches(phrase);
             if (occurrences.Count == 0) return false;
@@ -479,9 +481,11 @@ namespace SchoolWebApp.Api.Services
                 || Regex.IsMatch(phrase, @"(?<!\p{L})(?:pistas?|(?:la|esta|tu)\s+frase)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             var suiteSaPhrase = saPhrase || _saPhrase;
             _saPhrase = suiteSaPhrase && !phrase.TrimEnd(' ', '\t').EndsWith("\n\n");
-            bool Inversee((string Tape, string Juste, string Indice) g) =>
-                !ecoute && !dictee && (!PhraseEspagnole(phrase, g.Juste, esAuDebut) || (suiteSaPhrase && !MotsCourants.Contains(g.Juste)));
             var presents = _gardes.Where(g => Present(phrase, g.Juste)).ToList();
+            var reprise = presents.Count > 0 && SaPhraseReprise(phrase, presents);
+            bool Inversee((string Tape, string Juste, string Indice) g) =>
+                !ecoute && !dictee && (!PhraseEspagnole(phrase, g.Juste, esAuDebut) || reprise
+                    || (MotsCourants.Contains(g.Juste) ? MotRegarde(phrase, g.Juste, presents) : suiteSaPhrase));
             foreach (var g in presents)
             {
                 if (_toujours.Contains(g.Juste) || EnCorrection(phrase, g.Tape, g.Juste, _textesEleve)) trouves.Add(g);
@@ -552,13 +556,41 @@ namespace SchoolWebApp.Api.Services
         /// #95 v2 (🟠 2 d'Omar) : la phrase parle-t-elle d'ÉCRITURE (accent, tilde, syllabe, lettre, mot, s'écrit, manque,
         /// compte…) ? Petite famille FERMÉE de marqueurs : un mot courant en attente y est gardé.
         /// </summary>
-        [GeneratedRegex(@"(?<!\p{L})(?:acentos?|tildes?|s[íi]labas?|letras?|palabras?|escrib\p{L}*|escrit[oa]s?|esdr[úu]julas?|llevan?|"
-            + @"faltan?|accents?|syllabes?|lettres?|mots?|[ée]cri\p{L}*|manquen?t?|compte[sz]?|compter)(?!\p{L})",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private const string MotsDEcriture = @"acentos?|tildes?|s[íi]labas?|letras?|palabras?|escrib\p{L}*|escrit[oa]s?|esdr[úu]julas?|llevan?|"
+            + @"faltan?|accents?|syllabes?|lettres?|mots?|[ée]cri\p{L}*|manquen?t?|compte[sz]?|compter";
+
+        [GeneratedRegex(@"(?<!\p{L})(?:" + MotsDEcriture + @")(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Ecriture();
 
         internal static bool ParleDEcriture(string phrase) =>
             Ecriture().IsMatch(Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " "));
+
+        /// <summary>
+        /// #127 : dans une phrase espagnole, le mot courant est-il LUI-MÊME regardé (« Mira sábado », « ¿Y sábado? », « la
+        /// palabra sábado », « las sílabas de sábado ») ? « …una pregunta en español falta un signo » : non (le signe manque
+        /// à la question, pas au mot).
+        /// </summary>
+        private static bool MotRegarde(string phrase, string juste, IReadOnlyList<(string Tape, string Juste, string Indice)> presents)
+        {
+            if (RegardeLeMot(phrase, juste) || CiteSeul(phrase, presents)) return true;
+            var texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
+            return Regex.IsMatch(texte, $@"(?<!\p{{L}})(?:{MotsDEcriture})(?:\s+\p{{L}}+){{0,2}}[\s«»""“”*:,]+{Regex.Escape(juste)}(?!\p{{L}})",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+
+        /// <summary>
+        /// #127 : la phrase est-elle SA phrase reprise corrigée (« [ES]El sábado vi una película.[/ES] » après « El sabado vi
+        /// una pelicula. ») ? Formes justes remises comme il les avait tapées, au moins 3 mots, lue dans ce qu'il a écrit.
+        /// </summary>
+        private bool SaPhraseReprise(string phrase, IReadOnlyList<(string Tape, string Juste, string Indice)> presents)
+        {
+            var texte = Regex.Replace(phrase, @"\[/?[A-ZÀ-Ü_]+[^\]]*\]", " ");
+            foreach (var a in presents)
+                if (!string.IsNullOrEmpty(a.Juste)) texte = MotEntier(a.Juste).Replace(texte, a.Tape);
+            var saForme = Normal(texte);
+            return saForme.Split(' ').Length >= 3
+                && _textesEleve.Any(t => (" " + Normal(t) + " ").Contains(" " + saForme + " ", StringComparison.Ordinal));
+        }
 
         /// <summary>
         /// #95 v2 : le mot montré juste après un verbe de regard / de réflexion (« Mira sábado », « Fíjate en sábado »,

@@ -80,7 +80,6 @@ namespace SchoolWebApp.Tests
         [Theory]
         [InlineData("Pense à película : où tombe l'accent ?")]
         [InlineData("Pour película, compte les syllabes.")]
-        [InlineData("Mira este ejemplo: Ana vio una película ayer.")]
         [InlineData("Regarde sábado dans ta phrase.")]
         [InlineData("[ES]El sábado vi una película.[/ES]")]
         [InlineData("Tu as écrit el sábado vi una película, presque.")]
@@ -90,6 +89,15 @@ namespace SchoolWebApp.Tests
             var sortie = Filtrer(garde, s);
             Assert.DoesNotContain("película", sortie);
             Assert.DoesNotContain("sábado", sortie);
+        }
+
+        [Fact]
+        public void S127_exemple_espagnol_du_prof_intact()
+        {
+            // #127 (règle figée par le coordinateur, 04/12) : un exemple ESPAGNOL du professeur n'est plus réécrit avec la
+            // forme tapée (« película » passe) ; gardé jusqu'ici par la règle inversée de #95 lot 15.
+            const string s = "Mira este ejemplo: Ana vio una película ayer.";
+            Assert.Equal(s, Filtrer(FormeJusteGarde.Pour(Fil2de, "No sé.")!, s));
         }
 
         [Theory]
