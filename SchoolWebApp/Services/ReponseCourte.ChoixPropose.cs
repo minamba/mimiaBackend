@@ -14,7 +14,8 @@ namespace SchoolWebApp.Api.Services
     /// dit, et interdit de réclamer autre chose (un nom, une phrase) avant de l'avoir jugée.
     ///
     /// QUAND : la dernière question du professeur (hors tableau) finit par « A ou B ? » ; la réponse courte de l'élève,
-    /// articles retirés, est exactement A ou B (articles retirés). Pas pour « oui ou non » (rien à ajouter, voir #72).
+    /// articles retirés, est exactement A ou B (articles retirés). Pas pour « oui ou non » (rien à ajouter, voir #72), ni
+    /// pour une question sur le choix de l'élève lui-même (« tu veux… ou… ? », « ton cahier ou le clavier ? »).
     /// PORTÉE GÉNÉRIQUE : tous les professeurs, même chemin que <see cref="Rappel"/>.
     /// </summary>
     public static partial class ReponseCourte
@@ -24,6 +25,10 @@ namespace SchoolWebApp.Api.Services
             @"(?<a>(?:[\p{L}'’\-]+\s+){0,2}[\p{L}\-]+)\s*,?\s+ou\s+(?<b>(?:[\p{L}'’\-]+\s+){0,2}[\p{L}\-]+)\s*\?\s*$",
             RegexOptions.IgnoreCase)]
         private static partial Regex ChoixEnFinDeQuestion();
+
+        /// <summary>La question parle de l'élève lui-même (son envie, sa façon de faire) : « tu », « vous », « t'… », « ton… ».</summary>
+        [GeneratedRegex(@"\b(?:tu|vous|toi|te|ton|ta|tes|votre|vos)\b|\bt['’]", RegexOptions.IgnoreCase)]
+        private static partial Regex QuestionALEleve();
 
         /// <summary>Ce qui précède le premier choix sans en faire partie (« c'est », « est-ce », « plutôt »…).</summary>
         private static readonly HashSet<string> AvantLeChoix = new(StringComparer.OrdinalIgnoreCase)
@@ -48,6 +53,9 @@ namespace SchoolWebApp.Api.Services
             if (questions.Count == 0) return null;
             var m = ChoixEnFinDeQuestion().Match(questions[^1].Value);
             if (!m.Success) return null;
+            // Une question à l'élève sur SON choix (« tu l'écris sur ton cahier ou au clavier ? », « tu veux… ou… ? ») n'a
+            // pas de bonne réponse : pas de fait (corpus : 62 questions « A ou B ? », la plupart de ce genre).
+            if (QuestionALEleve().IsMatch(questions[^1].Value)) return null;
 
             var a = Mots(m.Groups["a"].Value);
             // Le 1er choix commence après « c'est », « est-ce »… : on garde les mots de la fin qui ne sont pas de ce genre.

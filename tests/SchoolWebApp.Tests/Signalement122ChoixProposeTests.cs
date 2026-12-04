@@ -37,7 +37,7 @@ namespace SchoolWebApp.Tests
         [Theory]
         [InlineData("Est-ce que le chat dort sur le lit ou sur le tapis ?", "sur le lit")]
         [InlineData("Le chat est noir ou blanc ?", "blanc")]
-        [InlineData("Tu préfères lire ou écrire ?", "lire")]
+        [InlineData("Dis-moi, est-ce que « estudiante » c'est une identité durable ou un état passager ?", "un état passager")]
         public void Autres_questions_fermees(string question, string reponse) =>
             Assert.NotNull(ReponseCourte.FaitChoixPropose(reponse, question));
 
@@ -53,6 +53,10 @@ namespace SchoolWebApp.Tests
         [InlineData("C'est juste, oui ou non ?", "oui")]                    // oui/non : #72, rien à ajouter
         [InlineData("Il est noir ou blanc. Et il dort où ?", "blanc")]      // la DERNIÈRE question n'est pas un choix
         [InlineData("Lis la phrase.", "une fille")]                         // pas de question
+        // Corpus : questions sur le choix de l'élève lui-même (pas de bonne réponse).
+        [InlineData("Tu l'écris sur ton cahier ou au clavier ?", "au clavier")]
+        [InlineData("Tu veux une dictée de mots ou une dictée de phrases ?", "une dictée de mots")]
+        [InlineData("Tu préfères lire ou écrire ?", "lire")]
         public void Pas_de_fait(string question, string reponse) =>
             Assert.Null(ReponseCourte.FaitChoixPropose(reponse, question));
 
