@@ -2145,6 +2145,8 @@ namespace SchoolWebApp.Api.Builders.impl
                 + VerdictPrecedent(preparation, aLArrivee: true)
                 + "Il est venu pour ce contrôle : c'est le sujet de la séance. S'il veut faire autre "
                 + "chose en cours de route, tu le suis sans insister. "
+                // MAIS TOI, TU NE L'EN ÉLOIGNES PAS (conversation 67, espagnol) — voir SujetDuControle.
+                + SujetDuControle.Consigne(controle.Sujet, controle.MatiereLibelle, preparation?.PerimetreConnu == true)
                 + "Dis tout cela AVEC TES MOTS, ne récite pas ce texte. "
                 + $"Quand vous aurez travaillé des notions de ce contrôle, écris "
                 + $"[CONTROLE_NOTIONS] avec controle: {controle.Id}. "
@@ -5075,6 +5077,21 @@ namespace SchoolWebApp.Api.Builders.impl
                 ditAuMicro && sonJusteRecu is null && (pieceJointeIds is null || pieceJointeIds.Count == 0) && !accueil,
                 contexte.Conversation.MatiereCode);
             if (faitDitAuMicro is not null) declencheur += "\n\n" + faitDitAuMicro;
+
+            // DIT PENDANT QUE LE PROFESSEUR RÉPONDAIT (conversation 67, espagnol, 29/11/2026) : la suite d'une réponse
+            // en plusieurs morceaux, arrivée trop vite pour que l'élève ait entendu la réponse du professeur. Sans ce
+            // fait, le modèle la prenait pour une réponse à sa nouvelle question (décalage d'un tour). Voir
+            // SuiteDiteAvantLaReponse. Null (aucun jeton) dans tous les autres cas.
+            var faitSuite = Services.Voix.SuiteDiteAvantLaReponse.Fait(
+                ditAuMicro && sonJusteRecu is null && (pieceJointeIds is null || pieceJointeIds.Count == 0) && !accueil,
+                historique.Select(m => (m.Role ?? string.Empty, (string?)m.Contenu, m.DateCreation)).ToList(),
+                contenu,
+                DateTime.UtcNow);
+            if (faitSuite is not null)
+            {
+                declencheur += "\n\n" + faitSuite;
+                _logger.LogInformation("Suite dite pendant la reponse du professeur (conversation {ConversationId}).", conversationId);
+            }
 
             // LANGUE ÉTRANGÈRE, FAITS DU TOUR (retest KO lot 5, #94 #95 #97 #98) — voir LangueEtrangereAuTour : écrit tapé
             // vérifié (accent, ñ, genre piège, ¿), part de langue due à la classe ou demandée, trous du tableau, « apprendre
