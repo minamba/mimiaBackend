@@ -276,6 +276,10 @@ namespace SchoolWebApp.Api.Services
             // Garanti par le code, en sortie, en dernier. Voir FinPrematureeGarde.
             var finPrematuree = FinPrematureeGarde.Depuis(messageEleve, secondesRestantes, accueil);
 
+            // #126 : le tableau d'une suite ne montre jamais le nombre que le même message demande (« 79, 80, 81, ... » pour
+            // « après 80 » → « 79, 80, ... »). Voir CalculAuTableau.SuiteSansReponseAuTableau.
+            var suiteAuTableau = new CalculAuTableau.SuiteSansReponseAuTableau();
+
             await foreach (var evenement in _client.Messages.CreateStreaming(parameters, cancellationToken: ct))
             {
                 if (evenement.TryPickStart(out var debut))
@@ -293,7 +297,7 @@ namespace SchoolWebApp.Api.Services
                 }
                 else if (evenement.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var bloc))
                 {
-                    var redresse = droite.Passer(bloc.Text);
+                    var redresse = suiteAuTableau.Passer(droite.Passer(bloc.Text));
                     if (phraseJuste is not null) redresse = phraseJuste.Passer(redresse);
                     if (sansCompliment is not null) redresse = sansCompliment.Passer(redresse);
                     if (formeJuste is not null) redresse = formeJuste.Passer(redresse);
@@ -314,6 +318,10 @@ namespace SchoolWebApp.Api.Services
             }
 
             var finDuTableau = droite.Terminer();
+            finDuTableau = suiteAuTableau.Passer(finDuTableau) + suiteAuTableau.Terminer();
+            if (suiteAuTableau.Coupes > 0)
+                _logger.LogInformation("Reponse de la suite retiree du tableau par le code ({Nombre}) (conversation {ConversationId}).",
+                    suiteAuTableau.Coupes, conversation.Id);
             if (phraseJuste is not null)
             {
                 finDuTableau = phraseJuste.Passer(finDuTableau) + phraseJuste.Terminer();
