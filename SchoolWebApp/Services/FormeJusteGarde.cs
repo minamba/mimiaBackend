@@ -437,9 +437,12 @@ namespace SchoolWebApp.Api.Services
             var fin = apres.LastIndexOf("[/", StringComparison.Ordinal);
             if (fin < 0) return apres;
             var ajout = new StringBuilder();
+            // Seulement les lignes de phrase : une forme juste dans le texte d'une ligne ✗ (« no es el verbo correcto aquí »)
+            // n'est pas une phrase montrée comme juste.
+            var phrases = string.Join("\n", avant.Split('\n').Where(l => !l.Contains('✗')));
             foreach (var (tape, juste, indice) in _gardes)
             {
-                if (string.IsNullOrEmpty(juste) || _remplacement.ContainsKey(juste) || !Present(avant, juste)) continue;
+                if (string.IsNullOrEmpty(juste) || _remplacement.ContainsKey(juste) || !Present(phrases, juste)) continue;
                 if (Regex.IsMatch(apres, $@"✗\s*«\s*{Regex.Escape(tape)}\s*»", RegexOptions.IgnoreCase)) continue;
                 ajout.Append($"✗ « {tape} » : {indice.TrimEnd('.', ' ')}\n");
             }
