@@ -511,7 +511,8 @@ namespace SchoolWebApp.Api.Services
 
                 if (stricte)
                 {
-                    var citeLaDictee = ecarts.Any(x => CiteLEcart(dernierProf, x));
+                    var citeLaDictee = ecarts.Any(x => CiteLEcart(dernierProf, x))
+                        || AfficheOuCiteLaDictee(dernierProf, dicte, dicteeId);
                     foreach (var e in ecarts.Where(e => e.Dicte.Length > 0 && !corriges.Contains(e.Numero)))
                     {
                         if ((CiteLEcart(dernierProf, e) && Reecrit(e, m))
@@ -523,7 +524,8 @@ namespace SchoolWebApp.Api.Services
                 }
 
                 var prof = Mots(dernierProf).Select(x => x.Cle).ToList();
-                var parleDeLaDictee = ParleDeCetteDictee(dernierProf, ecarts);
+                var parleDeLaDictee = ParleDeCetteDictee(dernierProf, ecarts)
+                    || AfficheOuCiteLaDictee(dernierProf, dicte, dicteeId);
                 foreach (var e in ecarts.Where(e => e.Dicte.Length > 0 && !corriges.Contains(e.Numero)))
                 {
                     var fautif = Mots(e.Copie).Select(x => x.Cle).ToList();
@@ -565,6 +567,27 @@ namespace SchoolWebApp.Api.Services
             return EntreGuillemets().Matches(prof).Select(g => CleMot(g.Groups[1].Value))
                 .Any(c => c.Length > 0 && (c == fautif || c == juste));
         }
+
+        /// <summary>
+        /// #133 (🟠 d'Ismail, dictée-PHRASE sans numéros) : le tour du prof porte sur CETTE dictée sans citer un écart mot à mot —
+        /// (a) il l'affiche au tableau par son numéro ([DICTEE_AU_TABLEAU]n) ; ou (b) il cite entre « » une suite d'au moins
+        /// 2 mots CONSÉCUTIFS de la dictée (« Réécris toute la phrase : « Le chat dort dans son panier » », « Maintenant
+        /// « dans son panier » »). Une question sans citation (« Quel animal aboie ? ») ou un seul mot hors écart : faux.
+        /// </summary>
+        private static bool AfficheOuCiteLaDictee(string prof, string? dicte, int? dicteeId)
+        {
+            if (dicteeId is int id && LecteurDictee.AuTableau().Matches(prof)
+                    .Any(r => int.TryParse(r.Groups["id"].Value, out var n) && n == id))
+                return true;
+
+            var dictee = Mots(dicte).Select(x => x.Cle).ToList();
+            return GroupeEntreGuillemets().Matches(prof)
+                .Select(g => Mots(g.Groups[1].Value).Select(x => x.Cle).ToList())
+                .Any(g => g.Count >= 2 && Contient(dictee, g));
+        }
+
+        [GeneratedRegex(@"«\s*([^«»]{1,300}?)\s*»")]
+        private static partial Regex GroupeEntreGuillemets();
 
         private static bool CiteLeNumero(string prof, int numero) =>
             Regex.IsMatch(prof, $@"(n°|n\s*°|numéro|numero|erreur)\s*{numero}(?!\d)", RegexOptions.IgnoreCase);

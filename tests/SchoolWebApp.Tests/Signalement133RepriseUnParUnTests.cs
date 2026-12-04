@@ -145,5 +145,57 @@ namespace SchoolWebApp.Tests
             Assert.True(EcartsDictee.ToutCorrigeDansLeFil(dicte, copie, fil));
             Assert.Equal(4, EcartsDictee.DejaCorrigesDansLeFil(dicte, copie, fil).Count);
         }
+
+        // ── Contrôle d'Ismail (G1/G2) : dictée-PHRASE sans numéros, le prof cite la phrase ou un GROUPE de mots ──
+        private const string Phrase = "Le chat dort dans son panier.";
+        private const string CopiePhrase = "lo sa dor";
+        private static readonly (string? Role, string? Contenu) CopieClavier = E(CopiePhrase + "\n[DICTÉE AU CLAVIER : copie]");
+
+        [Fact]
+        public void G1_phrase_entiere_citee_en_bloc_le_fait_du_tour_et_la_cloture_sont_d_accord()
+        {
+            var fil = new List<(string? Role, string? Contenu)>
+            {
+                CopieClavier,
+                P("[TABLEAU_EFFACE]\n[DICTEE_AU_TABLEAU]9[/DICTEE_AU_TABLEAU]\nOn reprend ta dictée. Réécris toute la phrase : « Le chat dort dans son panier »."),
+            };
+            var fait = EcartsDictee.FaitDesCorrigesAuTour(Phrase, CopiePhrase,
+                EcartsDictee.CorrigesAuTour(Phrase, CopiePhrase, fil, Phrase, 9));
+            Assert.Contains("Il n'en reste aucun", fait);
+
+            fil.Add(E(Phrase));
+            fil.Add(P("Bravo, toute ta phrase est juste !"));
+            Assert.True(EcartsDictee.ToutCorrigeDansLeFil(Phrase, CopiePhrase, fil, 9));
+            Assert.Equal(6, EcartsDictee.DejaCorrigesDansLeFil(Phrase, CopiePhrase, fil, 9).Count);
+        }
+
+        [Fact]
+        public void G2_groupe_cite_entre_guillemets_compte_meme_sans_le_tableau_dans_le_message()
+        {
+            (string? Role, string? Contenu)[] fil =
+            [
+                CopieClavier,
+                P("[DICTEE_AU_TABLEAU]9[/DICTEE_AU_TABLEAU]\nCommence par « le chat dort »."),
+                E("le chat dort"),
+                P("Bravo ! Maintenant « dans son panier »."),   // (b) : 3 mots consécutifs de la dictée
+                E("dans son panier"),
+            ];
+            Assert.True(EcartsDictee.ToutCorrigeDansLeFil(Phrase, CopiePhrase, fil, 9));
+            // Sans numéro de reprise, la règle (b) seule suffit aussi.
+            Assert.True(EcartsDictee.ToutCorrigeDansLeFil(Phrase, CopiePhrase,
+                [CopieClavier, P("Réécris « le chat dort dans son panier »."), E(Phrase)]));
+        }
+
+        [Fact]
+        public void Contre_cas_question_sans_citation_ni_tableau_ne_compte_pas()
+        {
+            // N6 d'Ismail : « Quel animal aboie ? » puis les mots dictés → rien de plus que « chat ».
+            var fil = Fil(E("chat"), P("Quel animal aboie ?"), E("noir grand petit lit"));
+            Assert.False(EcartsDictee.ToutCorrigeDansLeFil(Dicte, Copie, fil, dicteeId: 6));
+            Assert.Equal(["chat"], EcartsDictee.DejaCorrigesDansLeFil(Dicte, Copie, fil, 6).Select(e => e.Dicte));
+            // Un seul mot cité hors écart, ou un groupe qui n'est pas dans la dictée : rien.
+            Assert.False(EcartsDictee.ToutCorrigeDansLeFil(Phrase, CopiePhrase,
+                [CopieClavier, P("Écris « le chien dort »."), E(Phrase)]));
+        }
     }
 }
