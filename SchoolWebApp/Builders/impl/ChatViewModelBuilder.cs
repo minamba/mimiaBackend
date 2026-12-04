@@ -925,6 +925,12 @@ namespace SchoolWebApp.Api.Builders.impl
                 var liaisons = francais ? LettresMuettes.FaitDesLiaisons(enAttente.TexteDicte, enAttente.Copie) : null;
                 if (liaisons is not null) rappel += "\n" + liaisons;
 
+                // #131 : et la dernière lettre qui S'ENTEND (« sac » écrit « sa ») — jamais présentée comme muette.
+                var finsSonores = francais
+                    ? LettresMuettes.FaitDesFinsQuiSEntendent(enAttente.TexteDicte, enAttente.Copie)
+                    : null;
+                if (finsSonores is not null) rappel += "\n" + finsSonores;
+
                 // #58 v5 : hors de ces faits, le professeur ne parle d'aucune lettre muette (« Inès », « David »).
                 if (francais) rappel += "\n" + LettresMuettes.Consigne;
 
@@ -2515,8 +2521,11 @@ namespace SchoolWebApp.Api.Builders.impl
             var muettes = francais ? LettresMuettes.Fait(dicte, ecrit) : null;
             var finsMuettes = francais ? LettresMuettes.FaitDesMotsDictes(dicte, ecrit) : null;
             var liaisons = francais ? LettresMuettes.FaitDesLiaisons(dicte, ecrit) : null;
+            // #131 : « sac » écrit « sa » — le « c » s'entend, ce n'est pas une lettre muette.
+            var finsSonores = francais ? LettresMuettes.FaitDesFinsQuiSEntendent(dicte, ecrit) : null;
 
-            var faits = new[] { ecarts, reecriture, sansNumeros, muettes, finsMuettes, liaisons }.OfType<string>().ToList();
+            var faits = new[] { ecarts, reecriture, sansNumeros, muettes, finsMuettes, liaisons, finsSonores }
+                .OfType<string>().ToList();
 
             // #58 v5 : en dernier, la consigne générique — hors de ces faits, aucune lettre n'est dite muette.
             if (faits.Count > 0 && francais) faits.Add(LettresMuettes.Consigne);

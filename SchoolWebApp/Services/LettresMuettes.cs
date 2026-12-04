@@ -776,6 +776,82 @@ namespace SchoolWebApp.Api.Services
             return texte.Append(']').ToString();
         }
 
+        // =====================================================================================================
+        // #131 — LA DERNIÈRE LETTRE QUI S'ENTEND (retest d'Adam, CE1, 04/12/2026). Dictée « sac. nez. pain. », copie
+        // « sa ne pain » : seul « nez » partait en fait (z muet), et le professeur a étendu la règle à toute la copie
+        // (« il manque une lettre à la fin de chaque mot, qu'on n'entend pas ») puis « dans « sac », après le son
+        // « sa », il y a une lettre qu'on n'entend jamais ». Faux : « sac » se dit « sak ». La consigne générique
+        // (« ne dis qu'une lettre est muette que si l'application te l'indique ») ne suffit pas quand un mot muet et
+        // un mot sonore sont oubliés côte à côte : le code dit donc AUSSI, pour les mots sûrs, que la lettre s'entend.
+        // Lexique FERMÉ (comme LexiqueMuet) : seulement des mots dont la consonne finale se prononce sans doute
+        // possible (pas « cahier », pas « fils », pas les verbes en -er / -ir).
+        // =====================================================================================================
+
+        /// <summary>Mot dicté → le son de sa dernière lettre, qui S'ENTEND.</summary>
+        private static readonly Dictionary<string, string> FinSonore = ConstruireFinSonore(
+            ("k", "sac lac bec parc choc truc sec avec bloc roc pic duc coq"),
+            ("l", "bol col sol vol ciel miel sel fil avril cheval journal animal bocal seul poil bal"),
+            ("r", "mur fleur sœur soeur mer fer ver hiver cher car bar jour tour four cour noir soir bonjour amour "
+                + "peur cœur coeur couleur hier fier"),
+            ("f", "chef neuf bœuf boeuf œuf oeuf vif soif bref canif"),
+            ("s", "bus autobus ours cactus tennis maïs"));
+
+        private static Dictionary<string, string> ConstruireFinSonore(params (string Son, string Mots)[] familles)
+        {
+            var table = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (son, mots) in familles)
+            {
+                foreach (var mot in mots.Split(' ', StringSplitOptions.RemoveEmptyEntries)) table[mot] = son;
+            }
+
+            return table;
+        }
+
+        /// <summary>
+        /// Les mots dictés du lexique <see cref="FinSonore"/> que l'élève a écrits SANS leur dernière lettre (« sa »
+        /// pour « sac », « mu » pour « mur ») ou avec une autre fin (« sal » pour « sac ») : (mot, lettre, son, écrit).
+        /// </summary>
+        public static IReadOnlyList<(string Mot, string Lettre, string Son, string Ecrit)> FinsQuiSEntendent(
+            string? dicte, string? copie)
+        {
+            if (string.IsNullOrWhiteSpace(dicte) || string.IsNullOrWhiteSpace(copie)) return [];
+
+            return EcartsDictee.MotsMalEcrits(dicte, copie)
+                .Select(p => (Dicte: p.Dicte.ToLowerInvariant(), Copie: p.Copie.ToLowerInvariant()))
+                .Where(p => FinSonore.ContainsKey(p.Dicte) && p.Dicte != p.Copie && Ressemble(p.Dicte, p.Copie)
+                    && !p.Copie.EndsWith(p.Dicte[^1]))
+                .Select(p => (p.Dicte, p.Dicte[^1].ToString(), FinSonore[p.Dicte], p.Copie))
+                .DistinctBy(f => f.Item1)
+                .Take(12)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Le fait du tour (#131), ou null : pour ces mots-là, la dernière lettre S'ENTEND, ce n'est pas une lettre
+        /// muette. Français seulement, comme <see cref="Fait"/>. Envoyé seulement quand un tel mot est mal écrit.
+        /// </summary>
+        public static string? FaitDesFinsQuiSEntendent(string? dicte, string? copie)
+        {
+            var mots = FinsQuiSEntendent(dicte, copie);
+            if (mots.Count == 0) return null;
+
+            var texte = new StringBuilder("[Vérifié par l'application — DERNIÈRES LETTRES QUI S'ENTENDENT dans des mots "
+                + "dictés qu'il n'a pas écrits juste. Ces lettres-là ne sont PAS muettes : on les entend bien.");
+            foreach (var (mot, lettre, son, ecrit) in mots)
+            {
+                texte.Append("\n- « ").Append(mot).Append(" » : il a écrit « ").Append(ecrit).Append(" » ; le « ")
+                    .Append(lettre).Append(" » final S'ENTEND : on entend « ").Append(son)
+                    .Append(" » à la fin de « ").Append(mot).Append(" ».");
+            }
+
+            texte.Append("\nPour ces mots, ne dis JAMAIS que la lettre est muette, qu'on ne l'entend pas ou qu'elle ne se "
+                + "prononce pas : fais-lui bien écouter la fin du mot, c'est son oreille qui le guide ici. Ne dis pas non "
+                + "plus qu'il manque « une lettre qu'on n'entend pas » à chaque mot : seuls les mots que l'application "
+                + "dit muets en ont une.]");
+
+            return texte.ToString();
+        }
+
         private const string MotDuTexte = @"[\p{L}]+(?:-[\p{L}]+)*";
 
         /// <summary>
