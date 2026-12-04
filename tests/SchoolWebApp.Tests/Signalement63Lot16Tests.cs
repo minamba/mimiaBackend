@@ -78,6 +78,33 @@ namespace SchoolWebApp.Tests
             Assert.Equal(attendu, v?.Jugement);
         }
 
+        // ───────── CORRIGER Ismail : la réponse dite AVANT la question reste jugée, et le bravo mérité reste ─────────
+
+        private const string Prof80 = "[ARDOISE]\n79, 80, ...\n[/ARDOISE]\n\nDis-moi le nombre juste après 80.";
+
+        [Theory]
+        [InlineData("81, et après qu'est-ce qui vient ?", CalculAuTableau.Jugement.Juste)]
+        [InlineData("C'est 81, et après c'est quoi ?", CalculAuTableau.Jugement.Juste)]
+        [InlineData("Je crois que c'est 81 mais c'est quoi après ?", CalculAuTableau.Jugement.Juste)]
+        [InlineData("C'est 82, et après c'est quoi ?", CalculAuTableau.Jugement.Faux)]
+        [InlineData("Quatre-vingt-un, et après qu'est-ce qui vient ?", CalculAuTableau.Jugement.Juste)]
+        public void Ismail_la_reponse_avant_la_question_reste_jugee_et_le_bravo_reste(string eleve, CalculAuTableau.Jugement attendu)
+        {
+            var v = CalculAuTableau.Juger(new[] { Prof80 }, eleve);
+            Assert.Equal(attendu, v?.Jugement);
+            var fait = CalculAuTableau.Fait(new[] { Prof80 }, eleve);
+            Assert.Null(DemandeSansBravoGarde.Depuis(eleve + "\n\n" + fait));
+        }
+
+        [Theory]
+        [InlineData("Après 80, qu'est-ce qui vient ?")]
+        [InlineData("Et juste après 80, c'est quoi ?")]
+        [InlineData("Je voudrais faire la suite après 9, qu'est-ce qui vient après 9 ?")]
+        public void Ismail_contre_cas_le_seul_nombre_de_la_question_reste_une_demande(string eleve)
+        {
+            Assert.Equal(CalculAuTableau.Jugement.Demande, CalculAuTableau.Juger(new[] { Prof80 }, eleve)?.Jugement);
+        }
+
         // ───────── #63 : aucune validation au tour d'une demande (garde de sortie) ─────────
 
         [Theory]

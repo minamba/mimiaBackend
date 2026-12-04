@@ -108,6 +108,28 @@ namespace SchoolWebApp.Api.Services
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
         private static partial Regex QuestionDeLEleve();
 
+        /// <summary>Le premier mot interrogatif d'une <see cref="QuestionDeLEleve"/> (mêmes formes).</summary>
+        [GeneratedRegex(@"(?<!\p{L})(?:qu['’]est[-\s]ce\s+(?:qui|que|qu['’])|c['’\s]?est\s+quoi|quel(?:le)?s?\s+(?:nombre|chiffre|est|vient)|combien|on\s+dit\s+quoi|(?:vient|fait|donne)\s+quoi|quoi\s+(?:apr[eè]s|avant))(?!\p{L})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex MotInterrogatifDeLaQuestion();
+
+        /// <summary>
+        /// #63 rouvert, CORRIGER d'Ismail (04/12/2026) : le texte AVANT le mot interrogatif d'une question de l'élève, quand
+        /// il porte un nombre autre que le N de « après / avant N » (« 81, et après qu'est-ce qui vient ? », « C'est 81, et
+        /// après c'est quoi ? », « Je crois que c'est 81 mais c'est quoi après ? ») : c'est une réponse, elle reste à juger
+        /// (comme la tête de <see cref="DemandeEnTete"/>). null sinon (« Après 80, qu'est-ce qui vient ? », « Je voudrais
+        /// plutôt faire la suite après 9, qu'est-ce qui vient après 9 ? » : toute la phrase est une demande).
+        /// </summary>
+        private static string? ReponseAvantLaQuestion(string phrase)
+        {
+            var m = MotInterrogatifDeLaQuestion().Match(phrase);
+            if (!m.Success) return null;
+            var avant = phrase[..m.Index];
+            var sansReperes = Regex.Replace(EnChiffres(VirgulesQuiSeparent(avant)), @"(?<!\p{L})(?:juste\s+)?(?:apr[eè]s|avant)\s+\d+", " ",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            return Regex.IsMatch(sansReperes, @"\d") ? avant.Trim() : null;
+        }
+
         /// <summary>La phrase d'avant, quand « demande-le-moi » y renvoie : une question qui nomme ce qu'il faut demander
         /// (« Le nombre juste après 80 ? », « Et après 80 ? », « Un calcul avec 80 ? »). v2 : « C'est quoi après 80 ? » et
         /// « Après 80 ? » (un seul mot après « après » / « avant » : « Après 10, c'est 11 ? » reste une réponse).</summary>
@@ -129,13 +151,16 @@ namespace SchoolWebApp.Api.Services
             var gardees = new List<string>();
             var demande = false;
 
-            foreach (var phrase in phrases)
+            foreach (var phraseDuMessage in phrases)
             {
+                var phrase = phraseDuMessage;
                 // #63 rouvert : une QUESTION de l'élève (« qu'est-ce qui vient après 9 ? ») n'est pas une réponse.
                 if (QuestionDeLEleve().IsMatch(phrase) && !phrase.Contains('='))
                 {
                     demande = true;
-                    continue;
+                    // CORRIGER Ismail : la réponse dite AVANT la question (« 81, et après qu'est-ce qui vient ? ») reste à juger.
+                    if (ReponseAvantLaQuestion(phrase) is not { } avant) continue;
+                    phrase = avant;
                 }
 
                 var m = DemandeEnTete().Match(phrase);
