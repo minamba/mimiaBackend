@@ -27,6 +27,11 @@ namespace SchoolWebApp.Api.Services
     /// le CODE répond, sans appeler le modèle : il redonne la question 1 et attend la vraie réponse. Rien n'est noté :
     /// le message ne contient ni « c'est noté » ni question suivante, et la vraie réponse sera la première jugée.
     ///
+    /// CORRIGER Ismail (04/12) : le code n'intervient qu'UNE fois par évaluation (le message suivant va toujours au
+    /// modèle) ; en cours de langue ou sur une question 1 de traduction / conjugaison / texte à compléter, un mot SEUL
+    /// (« go », « vamos », « listo », « vas-y », « on y va », « commencer »…) peut être la réponse : seules les formes
+    /// explicites (« je suis prêt », « I'm ready », « estoy listo », « c'est parti », « on commence ») restent au code.
+    ///
     /// PORTÉE GÉNÉRIQUE : le contrôle est commun à tous les professeurs (consignes et rappel communs).
     /// COÛT : ce tour-là ne fait plus d'appel au modèle (0 jeton au lieu d'un tour complet).
     /// </summary>
@@ -43,9 +48,12 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         /// <param name="historique">Le fil AVANT le message de l'élève, du plus ancien au plus récent (« user » = élève).</param>
         /// <param name="messageEleve">Le message du tour tel que l'agent le reçoit (faits du code « [ … ] » compris).</param>
-        public static string? Reponse(IEnumerable<(string? Role, string? Contenu)> historique, string? messageEleve)
+        /// <param name="matiereCode">Code de la matière de la séance (« ANGLAIS », « ESPAGNOL »…) : en cours de langue, seules
+        /// les formes explicites (« je suis prêt », « I'm ready », « estoy listo »…) sont prises par le code.</param>
+        public static string? Reponse(IEnumerable<(string? Role, string? Contenu)> historique, string? messageEleve, string? matiereCode = null)
         {
-            if (!EstMiseEnRoute(DitParLEleve(messageEleve))) return null;
+            var dit = DitParLEleve(messageEleve);
+            if (!EstMiseEnRoute(dit)) return null;
 
             var fil = historique.Where(m => !string.IsNullOrWhiteSpace(m.Contenu)).ToList();
 
@@ -61,12 +69,13 @@ namespace SchoolWebApp.Api.Services
             }
             if (debut < 0) return null;
 
-            // Depuis : rien d'autre que des mises en route de l'élève et des réponses de ce code.
+            // Depuis : aucun message du professeur (le code n'intervient qu'UNE fois par évaluation : après sa réponse, le
+            // message suivant va toujours au modèle — CORRIGER Ismail, « vamos » répété) et rien d'autre de l'élève que
+            // des mises en route.
             for (var i = debut + 1; i < fil.Count; i++)
             {
                 var (role, contenu) = fil[i];
-                if (role == "user" ? !EstMiseEnRoute(DitParLEleve(contenu)) : !contenu!.TrimStart().StartsWith(Ouverture, StringComparison.Ordinal))
-                    return null;
+                if (role != "user" || !EstMiseEnRoute(DitParLEleve(contenu))) return null;
             }
 
             if (AuCahier(fil, debut)) return null;
@@ -77,6 +86,11 @@ namespace SchoolWebApp.Api.Services
 
             // La question elle-même contient un mot de mise en route : « prêt » peut être la réponse attendue.
             if (MotDeMiseEnRoute().IsMatch(Normaliser(question))) return null;
+
+            // Cours de langue, ou question 1 de traduction / conjugaison / texte à compléter : un mot SEUL (« go »,
+            // « vamos », « listo », « vas-y », « on y va », « commencer »…) peut être LA réponse. Seules les formes
+            // explicites restent au code ; le reste va au modèle.
+            if ((EstCoursDeLangue(matiereCode) || EstQuestionDeLangue(question)) && !EstMiseEnRouteExplicite(dit)) return null;
 
             // Recopiée seulement depuis le texte dit (hors blocs d'écran), et si elle reste courte.
             var dite = QuestionUn(Balise().Replace(Bloc().Replace(fil[debut].Contenu!, " "), " "));
@@ -96,6 +110,30 @@ namespace SchoolWebApp.Api.Services
             if (n.Length == 0 || n.Length > 80) return false;
             return MessageDeMiseEnRoute().IsMatch(n) && MotDeMiseEnRoute().IsMatch(n);
         }
+
+        /// <summary>
+        /// Mise en route EXPLICITE : formes qui ne peuvent pas être la réponse à une question de langue (« je suis prêt(e) »,
+        /// « I'm ready », « estoy listo/a », « c'est parti », « on commence »), avec la politesse seulement. « go », « vamos »,
+        /// « listo », « ok », « vas-y », « on y va », « commencer » seuls : non.
+        /// </summary>
+        public static bool EstMiseEnRouteExplicite(string? dit)
+        {
+            var n = Normaliser(dit);
+            if (n.Length == 0 || n.Length > 80) return false;
+            return MessageExplicite().IsMatch(n) && FormeExplicite().IsMatch(n);
+        }
+
+        /// <summary>Cours de langue (étrangère ou français) : la réponse attendue peut être un simple mot de départ.</summary>
+        public static bool EstCoursDeLangue(string? matiereCode) =>
+            matiereCode?.Trim().ToUpperInvariant() is "ANGLAIS" or "ESPAGNOL" or "ALLEMAND" or "ITALIEN" or "CHINOIS" or "ARABE"
+                or "PORTUGAIS" or "FRANCAIS" or "LATIN";
+
+        /// <summary>
+        /// La question 1 est-elle une traduction, une conjugaison, un texte à compléter ou une question sur un mot (« ___ »,
+        /// traduis, comment dit-on, conjugue, impératif, infinitif, complète, contraire, quel verbe, en anglais/espagnol…) ?
+        /// </summary>
+        public static bool EstQuestionDeLangue(string? question) =>
+            question is not null && (Regex.IsMatch(question, @"_{2,}|…|\.{3}") || QuestionDeLangue().IsMatch(Normaliser(question)));
 
         /// <summary>Le message de l'élève sans les faits du code joints par le builder (paragraphes « [ … »).</summary>
         public static string DitParLEleve(string? message)
@@ -161,7 +199,7 @@ namespace SchoolWebApp.Api.Services
 
         // Les vrais mots de départ (au moins un dans le message, aucun dans la question 1).
         private const string Depart =
-            @"(?:je\s+)?(?:suis|me\s+sens)?\s*(?:fin\s+)?prete?s?|chui\s+prete?|(?:i'?m\s+|i\s+am\s+)?ready|(?:estoy\s+)?listos?|listas?"
+            @"(?:je\s+)?(?:suis|me\s+sens)?\s*(?:fin\s+)?prete?s?|chui\s+prete?|(?:i'?m\s+|i\s+am\s+)?ready|(?:estoy\s+)?list[oa]s?"
             + @"|vas?-?\s?y|allez-?\s?y|allons-?\s?y|on\s+y\s+va|on\s+peut\s+y\s+aller|c'?est\s+parti|let'?s\s+go|go|vamos"
             + @"|(?:on\s+(?:peut\s+)?|tu\s+peux\s+)?commencer?|on\s+commence|(?:tu\s+peux\s+)?lancer?(?:\s+le\s+chrono)?"
             + @"|ok|okay|okey|d'accord|daccord|dac|quand\s+tu\s+veux|je\s+t'ecoute";
@@ -176,6 +214,27 @@ namespace SchoolWebApp.Api.Services
 
         [GeneratedRegex(@"(?<![\w'-])(?:" + Depart + @")(?![\w'-])", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
         private static partial Regex MotDeMiseEnRoute();
+
+        // Les seules formes prises par le code en cours de langue ou sur une question de langue.
+        private const string Explicite =
+            @"(?:je\s+)?suis\s+(?:fin\s+)?prete?s?|chui\s+prete?|i'?m\s+ready|i\s+am\s+ready|estoy\s+list[oa]s?"
+            + @"|c'?est\s+parti|on\s+commence|on\s+peut\s+commencer";
+
+        [GeneratedRegex(@"^(?:(?:" + Explicite + "|" + Politesse + @")(?:\s+|$))+$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+        private static partial Regex MessageExplicite();
+
+        [GeneratedRegex(@"(?<![\w'-])(?:" + Explicite + @")(?![\w'-])", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+        private static partial Regex FormeExplicite();
+
+        // Question de langue, lue sur le texte normalisé (minuscules, sans accents).
+        [GeneratedRegex(@"\b(?:tradui\w*|traduction|translat\w*|comment\s+(?:dit-on|dit\s+on|on\s+dit|se\s+dit)|how\s+do\s+(?:you|we)\s+say"
+            + @"|como\s+se\s+dice|conjug\w*|imperatif\w*|imperative|infinitif\w*|infinitive|infinitivo|participe|subjonctif|complete\w*|fill\s+in"
+            + @"|contraire|synonyme|antonyme|opposite|verbe|verb|verbo|forme\s+de\s+base|base\s+form|past\s+simple|preterit\w*"
+            + @"|quel\s+mot|which\s+word|what\s+word|que\s+palabra"
+            + @"|en\s+(?:anglais|espagnol|allemand|italien|francais|chinois|arabe|portugais|latin|ingles|espanol|aleman|frances)"
+            + @"|in\s+(?:english|spanish|german|italian|french)|al\s+(?:ingles|espanol|frances))\b",
+            RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+        private static partial Regex QuestionDeLangue();
 
         // Phrases d'invitation du top départ, retirées de la question 1 (lues sur le texte normalisé).
         [GeneratedRegex(@"\bprete?s?\b|\bdis-moi\s+quand\b|\bquand\s+tu\s+veux\b|\breponds?\s+directement\b|\bbon\s+courage\b|\bc'?est\s+parti\b|\bchrono\b|\bje\s+ne\s+(?:t'aide|vais\s+plus)|\bplus\s+d'indice|\bon\s+commence\b|\bon\s+y\s+va\b",RegexOptions.CultureInvariant)]

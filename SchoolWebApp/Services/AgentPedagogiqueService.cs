@@ -158,7 +158,7 @@ namespace SchoolWebApp.Api.Services
             // Retest #68 (KO 1, 24/11) : « Je suis prêt. » juste après la question 1 et [DEBUT_EVALUATION] n'est pas la
             // réponse à la question 1. Le code répond (question 1 redonnée), sans appel au modèle. Voir MiseEnRouteEvaluation.
             if (accueil == TypeAccueil.Aucun
-                && MiseEnRouteEvaluation.Reponse(historique.Select(m => ((string?)m.Role, (string?)m.Contenu)), messageEleve)
+                && MiseEnRouteEvaluation.Reponse(historique.Select(m => ((string?)m.Role, (string?)m.Contenu)), messageEleve, conversation.MatiereCode)
                     is string miseEnRoute)
             {
                 _logger.LogInformation("Mise en route avant la question 1 du controle : reponse du code, sans modele (conversation {ConversationId}).",

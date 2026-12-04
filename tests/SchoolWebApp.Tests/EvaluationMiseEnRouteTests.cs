@@ -129,11 +129,13 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
-        public void Deuxieme_mise_en_route_apres_la_reponse_du_code_encore_le_code()
+        public void Deuxieme_mise_en_route_apres_la_reponse_du_code_le_modele()
         {
+            // CORRIGER Ismail (04/12) : le code n'intervient qu'UNE fois par évaluation.
             var code = MiseEnRouteEvaluation.Reponse(FilAdam, "Je suis prêt.")!;
             (string?, string?)[] fil = [.. FilAdam, E("Je suis prêt."), P(code)];
-            Assert.NotNull(MiseEnRouteEvaluation.Reponse(fil, Tour("ok vas-y")));
+            Assert.Null(MiseEnRouteEvaluation.Reponse(fil, Tour("ok vas-y")));
+            Assert.Null(MiseEnRouteEvaluation.Reponse(fil, Tour("Je suis prêt.")));
             // La vraie réponse ensuite : le modèle reprend la main.
             Assert.Null(MiseEnRouteEvaluation.Reponse(fil, Tour("0,59 mol/L")));
         }
