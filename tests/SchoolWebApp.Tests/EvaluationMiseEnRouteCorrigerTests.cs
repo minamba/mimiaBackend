@@ -237,5 +237,21 @@ namespace SchoolWebApp.Tests
             catch (Exception e) { erreur = e; /* le faux modèle répond 500 : seul compte le fait qu'il ait été appelé */ }
             Assert.True(modele.Appels >= 1, "le modèle aurait dû être appelé hors TypeAccueil.Aucun ; " + erreur);
         }
+
+        [Fact]
+        public async Task RepondreAsync_cours_d_espagnol_vamos_seul_va_au_modele()
+        {
+            // La matière de la conversation est bien transmise : « vamos » seul peut être la réponse en espagnol.
+            var (agent, modele) = Agent();
+            var bilan = new TaskCompletionSource<BilanTour>();
+            Exception? erreur = null;
+            try
+            {
+                await foreach (var _ in agent.RepondreAsync(new Eleve(), new Conversation { MatiereCode = "ESPAGNOL" }, Historique(),
+                                   Tour("vamos"), bilan)) { }
+            }
+            catch (Exception e) { erreur = e; }
+            Assert.True(modele.Appels >= 1, "en cours d'espagnol, « vamos » seul doit aller au modèle ; " + erreur);
+        }
     }
 }
