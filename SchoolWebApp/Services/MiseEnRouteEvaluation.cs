@@ -123,10 +123,23 @@ namespace SchoolWebApp.Api.Services
             return MessageExplicite().IsMatch(n) && FormeExplicite().IsMatch(n);
         }
 
-        /// <summary>Cours de langue (étrangère ou français) : la réponse attendue peut être un simple mot de départ.</summary>
-        public static bool EstCoursDeLangue(string? matiereCode) =>
-            matiereCode?.Trim().ToUpperInvariant() is "ANGLAIS" or "ESPAGNOL" or "ALLEMAND" or "ITALIEN" or "CHINOIS" or "ARABE"
-                or "PORTUGAIS" or "FRANCAIS" or "LATIN";
+        /// <summary>
+        /// Cours de langue (étrangère, ancienne ou français) : la réponse attendue peut être un simple mot de départ.
+        /// Codes réels de la table Matiere (04/12/2026) : ANGLAIS, ESPAGNOL, FRANCAIS, AMC (LLCER anglais monde
+        /// contemporain), toute spécialité LLCER_… (langues étrangères) ou LLCA_… (latin, grec), et toutes les matières
+        /// des langues vivantes à interrupteur (<see cref="SchoolWebApp.Domain.Models.LanguesVivantes"/> : ALLEMAND,
+        /// LLCER_ALLEMAND, ITALIEN, LLCER_ITALIEN, CHINOIS, ARABE, JAPONAIS…), pour qu'une langue allumée plus tard
+        /// soit couverte sans retoucher cette liste.
+        /// </summary>
+        public static bool EstCoursDeLangue(string? matiereCode)
+        {
+            var code = matiereCode?.Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(code)) return false;
+            return code is "ANGLAIS" or "ESPAGNOL" or "FRANCAIS" or "AMC"
+                || code.StartsWith("LLCER_", StringComparison.Ordinal)
+                || code.StartsWith("LLCA_", StringComparison.Ordinal)
+                || SchoolWebApp.Domain.Models.LanguesVivantes.Toutes.Any(l => l.Matieres.Contains(code, StringComparer.OrdinalIgnoreCase));
+        }
 
         /// <summary>
         /// La question 1 est-elle une traduction, une conjugaison, un texte à compléter ou une question sur un mot (« ___ »,
