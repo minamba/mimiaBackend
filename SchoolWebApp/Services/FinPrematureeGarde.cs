@@ -35,12 +35,28 @@ namespace SchoolWebApp.Api.Services
             @"\b(?:on|je)\s+(?:va\s+)?(?:s['’]\s*)?arr[eê]te(?:r)?\b|\bon\s+(?:va\s+)?s['’]\s*arr[eê]ter?\b"
             + @"|\b[àa]\s+bient[oô]t\b|\bau\s+revoir\b|\b[àa]\s+la\s+prochaine\b|\bpour\s+aujourd['’]\s*hui\b"
             + @"|\bc['’]\s*est\s+(?:tout|fini|termin[ée])\b|\bfin\s+de\s+(?:la|notre|cette)\s+s[ée]ance\b"
-            + @"|\bon\s+se\s+(?:retrouve|revoit|dit)\b|\bbonne\s+(?:soir[ée]e|journ[ée]e|nuit|fin\s+de\s+journ[ée]e)\b",
+            + @"|\bon\s+se\s+(?:retrouve|revoit|dit)\b|\bbonne\s+(?:soir[ée]e|journ[ée]e|nuit|fin\s+de\s+journ[ée]e)\b"
+            // Les langues des cours (corpus : « ¡Se acabó el tiempo, Adam! … ¡Hasta pronto! », « Hasta la próxima »).
+            + @"|\bhasta\s+(?:pronto|luego|ma[ñn]ana|la\s+pr[oó]xima)\b|\badi[oó]s\b|\bnos\s+vemos\b|\bse\s+acab[oó]\b"
+            + @"|\bgood\s*bye\b|\bsee\s+you\b|\btime\s+is\s+up\b|\bthat['’]?s\s+all\s+for\s+today\b"
+            + @"|\bauf\s+wiedersehen\b|\bbis\s+(?:bald|morgen|zum\s+n[äa]chsten)\b|\btsch[üu]ss\b"
+            + @"|\barrivederci\b|\ba\s+presto\b|\bci\s+vediamo\b|再见",
             RegexOptions.IgnoreCase)]
         private static partial Regex Conclut();
 
         [GeneratedRegex(@"\[(?:FICHE|RAPPORT|FIN_SEANCE)\]")]
         private static partial Regex BlocDeFin();
+
+        /// <summary>Un bloc d'archive (compréhension orale, dictée, évaluation…) : il garde le travail fait, il reste.</summary>
+        [GeneratedRegex(@"\[(?<nom>[A-Z_]{4,})\][\s\S]*?\[/\k<nom>\]")]
+        private static partial Regex BlocDArchive();
+
+        /// <summary>Les blocs d'archive du texte retenu, sauf la fiche et le bilan de fin (écrits à la vraie fin).</summary>
+        public static IEnumerable<string> BlocsAGarder(string retenu) =>
+            BlocDArchive().Matches(retenu)
+                .Where(m => BalisesMalEcrites.Connues.Contains(m.Groups["nom"].Value)
+                    && m.Groups["nom"].Value is not ("FICHE" or "RAPPORT"))
+                .Select(m => m.Value);
 
         /// <summary>L'élève demande à partir ou à arrêter : sa clôture est voulue.</summary>
         [GeneratedRegex(@"\barr[eê]t|\bstop\b|\bj['’]\s*ai\s+fini\b|\bje\s+(?:dois|vais|veux)\s+(?:partir|y\s+aller|m['’]en\s+aller)\b|\bfini\s+pour\s+aujourd",
@@ -92,6 +108,12 @@ namespace SchoolWebApp.Api.Services
                     // Les blancs qui précèdent la conclusion sont déjà partis ; la relance prend sa place.
                     Noter(sortie);
                     var separateur = _rienEnvoye || char.IsWhiteSpace(_finEnvoyee) ? string.Empty : "\n\n";
+                    // Les blocs d'archive (invisibles) restent, avant la relance : le travail fait est archivé.
+                    foreach (var bloc in BlocsAGarder(retenu))
+                    {
+                        sortie.Append(separateur).Append(bloc).Append("\n\n");
+                        separateur = string.Empty;
+                    }
                     return sortie.Append(separateur).Append(Relance).ToString();
                 }
 

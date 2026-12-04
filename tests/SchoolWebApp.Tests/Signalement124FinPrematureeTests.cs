@@ -71,6 +71,36 @@ namespace SchoolWebApp.Tests
             Assert.Equal("Bien lu !\n" + FinPrematureeGarde.Relance, Passer(f, "Bien lu !\n[FIN_SEANCE]", 3));
         }
 
+        // Corpus (revues/corpus/messages-prof-balises.json, espagnol 3e) : adieux EN ESPAGNOL + bloc d'archive avant le bilan.
+        private const string Espagnol =
+            "[ES]Hasta la próxima, Adam. ¡Buen trabajo hoy con el pretérito indefinido![/ES]\n\n[COMPREHENSION_ORALE]\nlangue: es\n"
+            + "passage:\nCuando era niño, iba a la playa todos los veranos.\nreponse:\nIl n'a pas répondu.\n[/COMPREHENSION_ORALE]\n\n"
+            + "[RAPPORT]\nremarque: ok\n[/RAPPORT]\n\n[FIN_SEANCE]";
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void Corpus_espagnol_adieux_retires_archive_gardee(int taille)
+        {
+            var f = FinPrematureeGarde.Depuis("Pedro olvidó su mochila.", 600, TypeAccueil.Aucun)!;
+            var sortie = Passer(f, Espagnol, taille);
+            Assert.DoesNotContain("Hasta", sortie);
+            Assert.DoesNotContain("[RAPPORT]", sortie);
+            Assert.DoesNotContain("[FIN_SEANCE]", sortie);
+            Assert.StartsWith("[COMPREHENSION_ORALE]\nlangue: es", sortie);
+            Assert.Contains("[/COMPREHENSION_ORALE]\n\n" + FinPrematureeGarde.Relance, sortie);
+        }
+
+        [Theory]
+        [InlineData("Repeat after me: [EN]See you later![/EN] Your turn!")]
+        [InlineData("Répète : [ES]¡Hasta luego![/ES] À toi !")]
+        public void Vocabulaire_d_adieu_sans_fin_de_seance_rien_ne_change(string texte)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 })
+                Assert.Equal(texte, Passer(FinPrematureeGarde.Depuis("ok", 600, TypeAccueil.Aucun)!, texte, taille));
+        }
+
         [Theory]
         [InlineData(60)]
         [InlineData(120)]
