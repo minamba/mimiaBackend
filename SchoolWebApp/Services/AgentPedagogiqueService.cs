@@ -272,6 +272,10 @@ namespace SchoolWebApp.Api.Services
             // jamais d'approbation : le code répond toujours par le comptage (voir ProcheDe.Garde).
             var procheGarde = conversation.AgentSlug == "agent-maths" ? ProcheDe.Garde.Depuis(messageEleve, dernierDuProf) : null;
 
+            // #124 (lot 16) : pas de clôture ([FIN_SEANCE], adieux, bilan) tant qu'il reste du temps et que l'élève ne part pas.
+            // Garanti par le code, en sortie, en dernier. Voir FinPrematureeGarde.
+            var finPrematuree = FinPrematureeGarde.Depuis(messageEleve, secondesRestantes, accueil);
+
             await foreach (var evenement in _client.Messages.CreateStreaming(parameters, cancellationToken: ct))
             {
                 if (evenement.TryPickStart(out var debut))
@@ -298,6 +302,7 @@ namespace SchoolWebApp.Api.Services
                     if (garde is not null) redresse = garde.Passer(redresse);
                     if (procheGarde is not null) redresse = procheGarde.Passer(redresse);
                     if (sansAnglais is not null) redresse = sansAnglais.Passer(redresse);
+                    if (finPrematuree is not null) redresse = finPrematuree.Passer(redresse);
                     if (redresse.Length == 0) continue;
                     texte.Append(redresse);
                     yield return new FragmentReponse(redresse);
@@ -351,6 +356,13 @@ namespace SchoolWebApp.Api.Services
                 if (sansAnglais.Remplacements > 0)
                     _logger.LogInformation("Anglais dans la consigne remplace par le code ({Nombre}) (conversation {ConversationId}).",
                         sansAnglais.Remplacements, conversation.Id);
+            }
+            if (finPrematuree is not null)
+            {
+                finDuTableau = finPrematuree.Passer(finDuTableau) + finPrematuree.Terminer();
+                if (finPrematuree.Remplacee)
+                    _logger.LogInformation("Cloture prematuree remplacee par le code ({Secondes} s restantes) (conversation {ConversationId}).",
+                        secondesRestantes, conversation.Id);
             }
             if (proche is { Corrigees: > 0 })
             {
