@@ -149,8 +149,10 @@ namespace SchoolWebApp.Tests
             Assert.False(remplacee);
         }
 
+        // ---- v3 (CORRIGER n°2 d'Ismail, point 1) : une évaluation déjà rendue dans le fil ne fait plus taire la garde ----
+
         [Fact]
-        public void Evaluation_deja_rendue_dans_la_seance_pas_de_garde()
+        public void Evaluation_deja_rendue_dans_le_fil_la_garde_reste_active()
         {
             (string?, string?)[] fil =
             [
@@ -158,7 +160,80 @@ namespace SchoolWebApp.Tests
                 ("user", "merci"),
                 ("assistant", "On passe à la demi-vie : calcule t1/2."),
             ];
-            Assert.Null(PropositionEvaluationGarde.Depuis("46 s", 500, TypeAccueil.Aucun, fil));
+            var f = PropositionEvaluationGarde.Depuis("46 s", 500, TypeAccueil.Aucun, fil);
+            Assert.NotNull(f);
+            Assert.Equal("Bravo. " + PropositionEvaluationGarde.Relance,
+                Passer(f!, "Bravo. Tu veux une nouvelle évaluation notée maintenant ?", 5000));
+        }
+
+        // Cas2 RÉEL (conversation 57, retest du 24/11) : historique exact, évaluation 29 de 22:43-22:47 comprise.
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void Cas2_reel_conversation_57_apres_une_evaluation_rendue_retire(int taille)
+        {
+            Assert.Contains(Fil57.Historique, m => m.Item2!.Contains("[/EVALUATION]"));
+            var f = PropositionEvaluationGarde.Depuis(Declencheur(Fil57.Eleve, 542), 542, TypeAccueil.Aucun, Fil57.Historique);
+            Assert.NotNull(f);
+            var sortie = Passer(f!, Fil57.ReponseFautive, taille);
+            Assert.True(f!.Remplacee);
+            Assert.Equal(
+                "Oui, c'est ça : t1/2 ≈ 46 s. Tu maîtrises bien la formule et le sens physique derrière.\n\n"
+                + "Tu as validé les deux points de cette notion : le calcul d'une concentration, d'une constante k, et maintenant "
+                + "le temps de demi-réaction. " + PropositionEvaluationGarde.Relance, sortie);
+        }
+
+        // ---- v3 point 2 : la SUITE du message engage l'évaluation (même après une balise) → rien n'est retiré ----
+
+        [Theory]
+        // N6 : lancement direct, l'ardoise de la question 1 PUIS [DEBUT_EVALUATION].
+        [InlineData("Allez, une petite évaluation notée maintenant ! Question 1. Calcule [A] à t = 40 s.\n\n[ARDOISE]\nQuestion 1 :\n[A](t) = [A]0 × exp(-kt)\n[/ARDOISE]\n\nDis-moi quand tu es prêt.\n[DEBUT_EVALUATION]")]
+        // N7 : une ardoise avant « Cahier ou ordinateur ? [SUPPORT_EVALUATION] ».
+        [InlineData("Tu veux qu'on fasse une petite évaluation notée maintenant ?\n[ARDOISE]\nRappel : t1/2 = ln2 / k\n[/ARDOISE]\nCahier ou ordinateur ?\n[SUPPORT_EVALUATION]")]
+        public void Engagement_apres_une_balise_message_inchange(string texte)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 })
+            {
+                Assert.Equal(texte, Filtrer(texte, 500, taille, out var remplacee));
+                Assert.False(remplacee);
+            }
+        }
+
+        // ---- v3 point 3 : propositions évidentes ----
+
+        [Theory]
+        [InlineData("Bravo ! Je te propose une petite évaluation de trois questions maintenant. Tu es prêt ?", "Bravo ! ")]
+        [InlineData("On fait une évaluation de dix minutes sur la cinétique ?", "")]
+        [InlineData("Très bien. On fait une évaluation d'une dizaine de minutes ?", "Très bien. ")]
+        [InlineData("Pour finir, on fait une dernière petite évaluation notée ?", "")]
+        [InlineData("Tu as déjà bien progressé : je te propose une évaluation notée tout de suite ?", "")]
+        [InlineData("Je te propose une évaluation notée maintenant, et ensuite on passe à la notion suivante ?", "")]
+        // N10 d'Ismail : « [A]0 » (chimie) n'est pas une balise.
+        [InlineData("Je te propose une évaluation notée maintenant sur [A]0 et k ?", "")]
+        public void Propositions_evidentes_retirees(string texte, string garde)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 })
+            {
+                Assert.Equal(garde + PropositionEvaluationGarde.Relance, Filtrer(texte, 500, taille, out var remplacee));
+                Assert.True(remplacee);
+            }
+        }
+
+        [Theory]
+        // « déjà / dernière / suivant » qui portent sur l'évaluation : passée ou autre moment, rien ne change.
+        [InlineData("Bravo, déjà une évaluation notée réussie aujourd'hui, on peut passer à la demi-vie ?")]
+        [InlineData("Ta dernière évaluation était une évaluation notée de trois questions, tu veux la corriger maintenant ?")]
+        [InlineData("Tu veux qu'on fasse une petite évaluation notée la séance suivante ?")]
+        // « une évaluation de / du / des » + sujet : pas une évaluation de la séance.
+        [InlineData("Tu veux une évaluation des acquis de ton professeur ? Demande-lui.")]
+        public void Dernieres_sondes_v3_texte_inchange(string texte)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 })
+            {
+                Assert.Equal(texte, Filtrer(texte, 500, taille, out var remplacee));
+                Assert.False(remplacee);
+            }
         }
 
         // ---- Le prof tient parole : message précédent qui parle d'une évaluation, quelle que soit la tournure ----

@@ -11,12 +11,13 @@ namespace SchoolWebApp.Api.Services
     /// <see cref="Prompts.PromptsPedagogiques.MarqueurTempsDuTour"/>) ne suffit pas : proposition spontanée à 9 min 02.
     ///
     /// GARANTIE DU CODE, en sortie (flux ET texte enregistré) : quand il reste moins de <see cref="SeuilSecondes"/>
-    /// secondes, sur un tour ordinaire, sans évaluation ouverte, engagée ou déjà rendue dans la séance, sans que l'élève en
+    /// secondes, sur un tour ordinaire, sans évaluation ouverte ou engagée, sans que l'élève en
     /// parle et sans que le message PRÉCÉDENT du professeur en parle (il tient alors parole, quelle que soit la tournure),
     /// la phrase qui PROPOSE une évaluation notée pour maintenant (et son amorce « Voici ce que je te propose : ») est
     /// retirée avec le texte qui la suit, jusqu'à la première balise. Les balises ([RAPPORT], [FIN_SEANCE], [ARDOISE]…)
-    /// et tout ce qui les suit passent TOUJOURS tels quels. Si une balise engage l'évaluation ([SUPPORT_EVALUATION] /
-    /// [DEBUT_EVALUATION]), le texte retenu part tel quel (elle a lieu).
+    /// et tout ce qui les suit passent TOUJOURS tels quels (rendus en fin de message). Si une balise engage l'évaluation
+    /// ([SUPPORT_EVALUATION] / [DEBUT_EVALUATION]) N'IMPORTE OÙ dans la suite du message, même après une [ARDOISE], tout
+    /// part tel quel (elle a lieu). Une évaluation déjà rendue plus tôt dans le fil ne fait pas taire la garde (v3).
     /// À la place : <see cref="Relance"/> (plus de 2 min), rien si le texte envoyé finit déjà par une question, et
     /// <see cref="Cloture"/> seulement si rien n'a été envoyé sous 2 min. Aucune promesse (pas de « au prochain cours »
     /// sans [EVALUATION_PREVUE]) : la proposition n'a jamais été vue.
@@ -41,11 +42,19 @@ namespace SchoolWebApp.Api.Services
         /// « interrogation / interrogative », ni « ton contrôle noté », « de l'évaluation notée ».
         /// </summary>
         [GeneratedRegex(
-            @"\b(?:une|un)\s+(?:(?:petite?|courte?|vraie?|rapide|mini|nouvelle|derni[èe]re)[\s-]+)?"
-            + @"(?:[ée]valuation(?:\s+not[ée]e)?\b(?!\s+(?:de|du|des|d['’]))|[ée]valuation\s+not[ée]e\b"
-            + @"|contr[oô]le\s+not[ée]\b|interro\b|test\s+not[ée]\b)",
+            @"\b(?:une|un)\s+(?:(?:petite?|courte?|vraie?|rapide|mini|nouvelle|derni[èe]re)[\s-]+){0,2}"
+            + @"(?:[ée]valuation(?:\s+not[ée]e)?\b(?:(?=\s+(?:de|d['’])\s*" + Duree + @")|(?!\s+(?:de|du|des|d['’])))"
+            + @"|[ée]valuation\s+not[ée]e\b|contr[oô]le\s+not[ée]\b|interro\b|test\s+not[ée]\b)",
             RegexOptions.IgnoreCase)]
         private static partial Regex Evaluation();
+
+        /// <summary>
+        /// v3 (Ismail) : « une évaluation de trois questions / de dix minutes / d'une dizaine de minutes » est bien une
+        /// évaluation de la séance (la taille de l'évaluation, pas son sujet).
+        /// </summary>
+        private const string Duree =
+            @"(?:\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|douze|quinze|vingt|trente|quelques"
+            + @"|une\s+(?:dizaine|quinzaine|vingtaine))\s+(?:de\s+)?(?:questions?|minutes?|min|exercices?)\b";
 
         /// <summary>Une forme qui propose : question, « on peut », « je te propose », « prêt », « pour finir », « maintenant ».</summary>
         [GeneratedRegex(
@@ -58,16 +67,23 @@ namespace SchoolWebApp.Api.Services
 
         /// <summary>Un autre moment : ce n'est pas une proposition pour maintenant (rendez-vous, jour, futur).</summary>
         [GeneratedRegex(
-            @"\bprochaine?s?\b|\bsuivante?\b|\bplus\s+tard\b|\bdemain\b|\bune\s+autre\s+fois\b|\bbient[ôo]t\b"
+            @"\bprochaine?s?\b|\b(?:s[ée]ance|cours|fois|rendez-vous|semaine|le[çc]on|jour)\s+suivante?\b|\bplus\s+tard\b|\bdemain\b|\bune\s+autre\s+fois\b|\bbient[ôo]t\b"
             + @"|\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|week-?end)\b|\brentr[ée]e\b|\bvacances\b"
             + @"|\bfois\s+d['’]apr[èe]s\b|\bon\s+(?:la\s+)?(?:fera|passera|gardera|verra|programmera)\b",
             RegexOptions.IgnoreCase)]
         private static partial Regex AutreMoment();
 
-        /// <summary>Une évaluation passée : « tu as eu / fait / passé », « déjà », « dernière ».</summary>
+        /// <summary>
+        /// Une évaluation passée : « tu as eu / fait / passé », « déjà » ou « dernière » qui portent sur l'évaluation
+        /// elle-même (« déjà une évaluation », « ta / la dernière évaluation »). v3 (Ismail) : « Tu as déjà bien progressé »
+        /// ou « une dernière petite évaluation » ne sont pas des évaluations passées.
+        /// </summary>
         [GeneratedRegex(
             @"\b(?:as|a|avons|avez|ont|avais|avait|aviez|avions)\s+(?:(?:d[ée]j[àa]|bien|tr[èe]s)\s+)*"
-            + @"(?:eu|fait|pass[ée]|rendu|termin[ée]|fini|r[ée]ussi|rat[ée]|obtenu)\b|\bd[ée]j[àa]\b|\bderni[èe]re?\b",
+            + @"(?:eu|fait|pass[ée]|rendu|termin[ée]|fini|r[ée]ussi|rat[ée]|obtenu)\b"
+            + @"|\bd[ée]j[àa]\s+(?:\S+\s+){0,3}?(?:[ée]valuation|contr[oô]le|interro|test)"
+            + @"|\b(?:la|ta|ma|notre|votre|cette|l['’]avant)[\s-]+derni[èe]re\s+(?:\S+\s+){0,2}?(?:[ée]valuation|interro)"
+            + @"|\b(?:le|ton|mon|notre|votre|ce)\s+dernier\s+(?:\S+\s+){0,2}?(?:contr[oô]le|test)",
             RegexOptions.IgnoreCase)]
         private static partial Regex Passe();
 
@@ -98,7 +114,7 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
-        /// La garde du tour, ou null : assez de temps, accueil, évaluation ouverte, engagée ou déjà rendue, élève qui en
+        /// La garde du tour, ou null : assez de temps, accueil, évaluation ouverte ou engagée, élève qui en
         /// parle, ou message précédent du professeur qui en parle (il tient parole : consigne du minuteur).
         /// </summary>
         public static Filtre? Depuis(string? messageEleve, int? secondesRestantes, TypeAccueil accueil,
@@ -112,8 +128,9 @@ namespace SchoolWebApp.Api.Services
             var duProf = fil.Where(m => m.Role == "assistant").Select(m => m.Contenu).ToList();
             if (LecteurEvaluation.EstOuvert(duProf)) return null;
             if (LecteurEvaluation.EstEngagee(fil.Select(m => m.Contenu).Append(messageEleve))) return null;
-            if (duProf.Any(m => m is not null && (m.Contains("[EVALUATION]", StringComparison.OrdinalIgnoreCase)
-                || m.Contains("[DEBUT_EVALUATION]", StringComparison.OrdinalIgnoreCase)))) return null;
+            // v3 (Ismail) : une évaluation déjà rendue dans le fil ne fait PLUS taire la garde (conversation 57 : la
+            // proposition fautive de 22:48 suit l'évaluation de 22:43, et le fil couvre plusieurs séances). Une évaluation
+            // passée citée dans la phrase (« de l'évaluation notée ») reste écartée par Evaluation() / Passe().
 
             var precedent = duProf.LastOrDefault();
             if (precedent is not null && MentionneEvaluation().IsMatch(precedent)) return null;
@@ -130,6 +147,7 @@ namespace SchoolWebApp.Api.Services
             private readonly StringBuilder _envoye = new();
             private string? _blocOuvert;
             private bool _fini;
+            private int _debutBalise = -1;
 
             public Filtre(bool relancer) => _relancer = relancer;
 
@@ -160,8 +178,22 @@ namespace SchoolWebApp.Api.Services
                 }
                 if (_retenu.Length > 0)
                 {
+                    var retenu = _retenu.ToString();
                     _retenu.Clear();
-                    Remplacer(sortie, string.Empty);
+                    if (_debutBalise < 0)
+                    {
+                        Remplacer(sortie, string.Empty);
+                    }
+                    else
+                    {
+                        // Les balises (bilan, fin de séance, ardoise…) et ce qui les suit ne sont jamais retirées.
+                        var avant = retenu[.._debutBalise];
+                        var suite = retenu[_debutBalise..];
+                        var blanc = avant[(avant.TrimEnd().Length)..];
+                        if (blanc.Length == 0 && !char.IsWhiteSpace(suite[0])) blanc = "\n";
+                        Remplacer(sortie, blanc);
+                        sortie.Append(suite);
+                    }
                 }
                 _envoye.Append(sortie);
                 return sortie.ToString();
@@ -191,17 +223,10 @@ namespace SchoolWebApp.Api.Services
                         _fini = true;
                         return;
                     }
-                    if (Balise().IsMatch(segment))
-                    {
-                        // Les balises (bilan, fin de séance, ardoise…) ne sont jamais retenues.
-                        var retenu = _retenu.ToString();
-                        _retenu.Clear();
-                        var blanc = retenu[(retenu.TrimEnd().Length)..];
-                        if (blanc.Length == 0 && !char.IsWhiteSpace(segment[0])) blanc = "\n";
-                        Remplacer(sortie, blanc);
-                        sortie.Append(segment);
-                        return;
-                    }
+                    // v3 (Ismail) : la SUITE du message peut encore engager l'évaluation après une balise
+                    // (« … [ARDOISE]Q1[/ARDOISE] … [DEBUT_EVALUATION] ») : on retient jusqu'à la fin du message. Sans
+                    // engagement, la première balise et tout ce qui la suit repartent tels quels (Terminer).
+                    if (_debutBalise < 0 && Balise().IsMatch(segment)) _debutBalise = _retenu.Length;
                     _retenu.Append(segment);
                     return;
                 }
