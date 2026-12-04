@@ -728,12 +728,15 @@ namespace SchoolWebApp.Api.Controllers
         /// rester des dizaines de secondes sans un octet : le navigateur ne peut alors pas distinguer « il réfléchit »
         /// de « la connexion est morte », et une connexion morte sans fermeture figeait la séance pour toujours.
         /// Un commentaire SSE (« : ping », ignoré par le lecteur du front, qui ne lit que les lignes « data: ») part
-        /// toutes les <see cref="BattementSecondes"/> secondes : le front juge la connexion morte après 40 s de
-        /// silence complet (chatApi.js, FLUX_MUET_MS). Aucun jeton du modèle, quelques octets par battement.
+        /// toutes les <see cref="BattementSecondes"/> secondes : le front affiche « &lt;Prof&gt; revient… » après 5 s de
+        /// silence complet et juge la connexion morte après 10 s (chatApi.js, FLUX_LENT_MS / FLUX_MUET_MS).
+        /// DÉLAIS COURTS (Min's, 04/12/2026 : « 40 secondes c'est beaucoup trop, les gens vont quitter ») : un
+        /// battement toutes les 2 s, pour que 5 s sans un octet veuillent vraiment dire « réseau en panne ».
+        /// Aucun jeton du modèle, 8 octets par battement.
         /// </summary>
         internal static TimeSpan BattementPeriode { get; set; } = TimeSpan.FromSeconds(BattementSecondes);
 
-        internal const int BattementSecondes = 10;
+        internal const int BattementSecondes = 2;
 
         private static readonly byte[] Battement = Encoding.UTF8.GetBytes(": ping\n\n");
 

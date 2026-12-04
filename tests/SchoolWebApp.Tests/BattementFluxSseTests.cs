@@ -24,6 +24,18 @@ namespace SchoolWebApp.Tests
     {
         private static T Sans<T>() where T : class => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
 
+        /// <summary>
+        /// DÉLAIS COURTS (Min's, 04/12/2026) : le front affiche « Le professeur revient… » après 5 s sans un octet. Le
+        /// battement doit donc partir au moins deux fois dans cette fenêtre, sinon une simple réflexion du modèle
+        /// afficherait le bandeau.
+        /// </summary>
+        [Fact]
+        public void Le_battement_part_toutes_les_2_secondes()
+        {
+            Assert.Equal(2, ConversationsController.BattementSecondes);
+            Assert.True(ConversationsController.BattementSecondes * 2 < 5);
+        }
+
         [Fact]
         public async Task Le_battement_part_pendant_le_silence_et_s_arrete_a_la_fin_de_l_action()
         {
