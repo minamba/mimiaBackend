@@ -274,6 +274,16 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public async Task Essai_epuise_non_clos_est_termine_et_pas_entame()
+        {
+            // Le cas du parent 52 (30/30 min) : essai « Actif » en base, pot consommé → « terminé » SEULEMENT.
+            var p = await CreerParentAsync();
+            var pot = await Contexte.Offres.Where(o => o.Code == "ESSAI").Select(o => o.MinutesPotMensuel).SingleAsync();
+            await AbonnerAsync(p.Id, "ESSAI", secondes: pot * 60);
+            Assert.Equal((false, true), await GroupesAsync(p.Id));
+        }
+
+        [Fact]
         public async Task Essai_fini_puis_formule_payante_n_est_dans_aucun()
         {
             var p = await CreerParentAsync();
