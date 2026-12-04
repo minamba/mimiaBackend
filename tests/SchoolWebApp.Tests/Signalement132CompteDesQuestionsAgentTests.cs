@@ -89,13 +89,13 @@ namespace SchoolWebApp.Tests
             return (service, handler);
         }
 
-        private static async Task<string> CorpsEnvoye(List<DomainMessage> historique, string message)
+        private static async Task<string> CorpsEnvoye(List<DomainMessage> historique, string message, TypeAccueil accueil = TypeAccueil.Aucun)
         {
             var (agent, modele) = Agent();
             try
             {
                 await foreach (var _ in agent.RepondreAsync(new Eleve(), new Conversation { MatiereCode = "PHYSIQUE_CHIMIE" },
-                                   historique, message, new TaskCompletionSource<BilanTour>())) { }
+                                   historique, message, new TaskCompletionSource<BilanTour>(), accueil: accueil)) { }
             }
             catch (Exception) { /* le faux modèle répond 500 : seul compte ce qui lui a été envoyé */ }
             Assert.NotEmpty(modele.Corps);
@@ -120,6 +120,18 @@ namespace SchoolWebApp.Tests
             var corps = await CorpsEnvoye(Fil57(), "v = k × [A] = 0,025 × 0,60 = 0,015 mol·L⁻¹·s⁻¹\n\n" + PromptsPedagogiques.MarqueurEvaluationEnCours());
             Assert.Contains("QUESTIONS DE CE CONTRÔLE", corps);
             Assert.Contains("la prochaine est la question 4", corps);
+        }
+
+        // CORRIGER Ismail (point 1) : sur une relance du minuteur (« il faut clôturer », « il est parti, conclus »),
+        // « Pas de note avant sa réponse à la question 4 » contredirait l'ordre de noter → aucun fait ; en tour normal, le fait part.
+        [Theory]
+        [InlineData(TypeAccueil.ClotureForcee, false)]
+        [InlineData(TypeAccueil.DepartAnticipe, false)]
+        [InlineData(TypeAccueil.Aucun, true)]
+        public async Task Fil57_le_fait_ne_part_que_sur_un_vrai_tour_de_l_eleve(TypeAccueil accueil, bool attendu)
+        {
+            var corps = await CorpsEnvoye(Fil57(), "v = k × [A] = 0,025 × 0,60 = 0,015 mol·L⁻¹·s⁻¹\n\n" + PromptsPedagogiques.MarqueurEvaluationEnCours(), accueil);
+            Assert.Equal(attendu, corps.Contains("QUESTIONS DE CE CONTRÔLE"));
         }
 
         [Fact]

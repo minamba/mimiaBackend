@@ -122,5 +122,18 @@ namespace SchoolWebApp.Tests
             ];
             Assert.Null(CompteDesQuestions.Fait(fil));
         }
+
+        // CORRIGER Ismail (point 3) : un numéro posé plus grand que le nombre annoncé = le compte n'est plus sûr → silence.
+        [Fact]
+        public void Numero_superieur_a_l_annonce_aucun_fait()
+        {
+            (string?, string?)[] fil =
+            [
+                P("C'est une évaluation de trois questions.\nQuestion 1. Calcule 6 × 7.\n[DEBUT_EVALUATION]"),
+                E("42"),
+                P("C'est noté.\nQuestion 4. Calcule 8 × 9."),
+            ];
+            Assert.Null(CompteDesQuestions.Fait(fil));
+        }
     }
 }

@@ -206,7 +206,11 @@ namespace SchoolWebApp.Api.Services
                         : null)
                     // #132 : « 4 sur 4 » après 3 questions (question 1 redonnée par le code comptée deux fois). Pendant un
                     // contrôle ouvert, le serveur compte les questions annoncées et les numéros déjà posés.
-                    + CompteDesQuestions.Fait(historique.Select(m => ((string?)m.Role, (string?)m.Contenu))),
+                    // CORRIGER Ismail : seulement sur un vrai tour de l'élève (accueil Aucun), jamais sur une relance du
+                    // minuteur (ClotureForcee, FinSeance, DepartAnticipe…) où « pas de note » contredirait l'ordre de clôturer.
+                    + (accueil == TypeAccueil.Aucun
+                        ? CompteDesQuestions.Fait(historique.Select(m => ((string?)m.Role, (string?)m.Contenu)))
+                        : null),
                 piecesHistorique,
                 pointage);
 
