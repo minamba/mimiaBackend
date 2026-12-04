@@ -58,25 +58,65 @@ namespace SchoolWebApp.Api.Services
         }
 
         /// <summary>
-        /// Le texte libre (blocs d'archive et tableau retirés, balises de voix gardées pour leur texte) finit-il par
-        /// une question ? « ¿Te acuerdas?[/ES] » compte.
+        /// Une question ou une activité ATTEND-elle encore l'élève ? (CORRIGER Ismail #120 : regarder seulement la
+        /// fin du texte laissait passer « Tu peux le redire ? [ES]carro[/ES] », « ¿Qué hizo…? Dime en español… »,
+        /// « Combien… ? Prends ton temps », « ?! », une question suivie d'un emoji, d'un « » » insécable, en gras,
+        /// ou suivie d'une figure / d'un son à écouter : 28 messages du corpus d'Adam, finis sans bilan.)
+        ///
+        /// Oui dès que : (1) un « ? » ou un « ¿ » reste dans le texte libre — tableau et blocs d'archive retirés, texte
+        /// des balises de voix GARDÉ ; ou (2) il reste un bloc qui n'est ni une archive ni une balise de voix
+        /// ([FIGURE], [A_ECOUTER], [EXERCICE], [DICTEE]…) : un exercice posé attend sa réponse. Dans le doute, c'est
+        /// « oui » : l'annonce normale repart (au pire un 2e au revoir, jamais une fin muette sur une question).
         /// </summary>
         internal static bool FinitParUneQuestion(string? contenu)
         {
             if (string.IsNullOrWhiteSpace(contenu)) return false;
 
-            var texte = BlocsFermes().Replace(contenu, " ");
-            texte = Balises().Replace(texte, " ").TrimEnd();
-            texte = texte.TrimEnd('»', '"', '”', ' ', '\n', '\r', '\t', ')');
+            var texte = BlocsArchive().Replace(contenu, " ");
 
-            return texte.EndsWith('?');
+            foreach (Match balise in Balises().Matches(texte))
+            {
+                var nom = balise.Groups["nom"].Value;
+                if (!EstUneVoix(nom) && !Archives.Contains(nom)) return true;
+            }
+
+            return Balises().Replace(texte, " ").IndexOfAny(['?', '¿']) >= 0;
         }
 
-        // Blocs dont le contenu n'est pas dit : tableau, fiche, compte rendu, archives…
-        [GeneratedRegex(@"\[(ARDOISE|FICHE|RAPPORT|COMPREHENSION_ORALE|EXPRESSION_ORALE|DICTEE_CORRIGEE|EVALUATION|EVALUATION_PREVUE|DICTEE|NOTE)\b[^\]]*\].*?\[/\1\]", RegexOptions.Singleline)]
-        private static partial Regex BlocsFermes();
+        /// <summary>
+        /// #120 (6c) : un tour SILENCIEUX ne garde pas le texte des balises de voix (« [ES]¡Hasta pronto![/ES] ») —
+        /// c'est du texte libre, il s'afficherait à l'élève au retour.
+        /// </summary>
+        internal static string SansBlocsDeVoix(string contenu) =>
+            LignesVides().Replace(BlocsDeVoix().Replace(contenu, string.Empty), "\n\n").Trim();
 
-        [GeneratedRegex(@"\[/?[A-Z][A-Z_]*(?::[^\]]*)?\]")]
+        /// <summary>Balise de voix : langue sur deux lettres ([ES], [EN], [DE]…) ou [VOIX].</summary>
+        private static bool EstUneVoix(string nom) => nom.Length == 2 || nom == "VOIX";
+
+        /// <summary>
+        /// Archives et marqueurs qui n'attendent rien de l'élève : tableau, fiche, comptes rendus, notes, fin de
+        /// séance. [DICTEE] n'en fait PAS partie : c'est une dictée lancée, elle attend la copie.
+        /// </summary>
+        private static readonly HashSet<string> Archives =
+        [
+            "ARDOISE", "FICHE", "RAPPORT", "RAPPORT_ORIENTATION", "NOTE",
+            "COMPREHENSION_ORALE", "COMPREHENSION_SUPPRIMEE", "EXPRESSION_ORALE", "EXPRESSION_ECRITE",
+            "DICTEE_CORRIGEE", "DICTEE_SUPPRIMEE", "DICTEE_ABANDONNEE",
+            "EVALUATION", "EVALUATION_PREVUE", "EVALUATION_CORRIGEE", "EVALUATION_ABANDONNEE", "CONTROLE_RESULTAT",
+            "FIN_SEANCE", "TABLEAU_EFFACE", "ALERTE_ADULTE",
+        ];
+
+        // Blocs d'archive fermés, retirés avec leur contenu (une question écrite au tableau n'est pas posée à voix haute).
+        [GeneratedRegex(@"\[(ARDOISE|FICHE|RAPPORT|RAPPORT_ORIENTATION|NOTE|COMPREHENSION_ORALE|EXPRESSION_ORALE|EXPRESSION_ECRITE|DICTEE_CORRIGEE|EVALUATION|EVALUATION_PREVUE|EVALUATION_CORRIGEE|CONTROLE_RESULTAT)\b[^\]]*\].*?\[/\1\]", RegexOptions.Singleline)]
+        private static partial Regex BlocsArchive();
+
+        [GeneratedRegex(@"\[/?(?<nom>[A-Z][A-Z_]*)\b[^\]\n]*\]")]
         private static partial Regex Balises();
+
+        [GeneratedRegex(@"\[(?<l>[A-Z]{2}|VOIX)\].*?\[/\k<l>\]", RegexOptions.Singleline)]
+        private static partial Regex BlocsDeVoix();
+
+        [GeneratedRegex(@"(?:[ \t\r]*\n){3,}")]
+        private static partial Regex LignesVides();
     }
 }

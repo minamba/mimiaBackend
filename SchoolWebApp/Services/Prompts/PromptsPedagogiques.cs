@@ -2502,13 +2502,13 @@ namespace SchoolWebApp.Api.Services.Prompts
             une question de plus — elle resterait sans correction et l'élève
             partirait sur une incertitude. Ce message-ci est le bilan : deux ou
             trois phrases, ce que vous avez travaillé avec un point PRÉCIS où
-            il a progressé, puis ce que vous ferez la prochaine fois. Tu ne dis
-            pas encore au revoir. S'il est au milieu d'un calcul, laisse-le le
+            il a progressé, puis ce que vous ferez la prochaine fois, et un
+            au revoir court. S'il est au milieu d'un calcul, laisse-le le
             terminer d'abord.
 
             **Trente secondes ou moins.** C'est la fin. Salue-le et conclus.
 
-            Tant que le minuteur affiche plus de trente secondes, « on n'a plus
+            Avant la dernière minute et demie, « on n'a plus
             le temps », « on va s'arrêter là pour aujourd'hui » et « à bientôt »
             sont INTERDITS — même si l'exercice vient de se terminer, même si la
             notion est acquise, même si tu as reporté une évaluation.
@@ -3334,7 +3334,7 @@ namespace SchoolWebApp.Api.Services.Prompts
                     "Trop court pour une question de plus : elle resterait sans "
                     + "correction. Fais le bilan en deux ou trois phrases — ce que "
                     + "vous avez travaillé, un point PRÉCIS où il a progressé, ce "
-                    + "que vous ferez la prochaine fois. Ne dis pas encore au revoir.\n"
+                    + "que vous ferez la prochaine fois. Finis par un au revoir court.\n"
 
                     // « NE DIS PAS AU REVOIR » NE SUFFISAIT PAS : IL FAUT NOMMER
                     // LA BALISE.

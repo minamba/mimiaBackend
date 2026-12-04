@@ -5848,6 +5848,9 @@ namespace SchoolWebApp.Api.Builders.impl
                 {
                     contenuPersiste = SansTexteLibre(contenuPersiste);
 
+                    // #120 (6c) : le texte d'une balise de voix est du texte libre, il ne reste pas dans un tour silencieux.
+                    if (annonce == TypeAccueil.FinSeanceSilencieuse) contenuPersiste = BilanDejaFait.SansBlocsDeVoix(contenuPersiste);
+
                     // Fin silencieuse sans aucun bloc : pas une phrase ne reste (elle s'afficherait au retour).
                     if (annonce == TypeAccueil.FinSeanceSilencieuse && !BlocsArchive().IsMatch(contenuPersiste))
                     {
