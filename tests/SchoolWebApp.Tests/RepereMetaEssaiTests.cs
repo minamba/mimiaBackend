@@ -205,7 +205,38 @@ namespace SchoolWebApp.Tests
             var (c, conversions, abonnements) = Controleur(null, reperes, ClaimsInscription);
 
             Assert.IsType<NoContentResult>(await c.Enregistrer(Requete(), abonnements.Object, conversions.Object, default));
-            reperes.Verify(r => r.EnregistrerAsync(4242, Fbp, null, "Mozilla/5.0 test", It.IsAny<CancellationToken>()), Times.Once);
+            // Le _fbp et le navigateur sont ceux du navigateur ; il n'a pas de _fbc → celui de l'inscription (voir plus bas).
+            reperes.Verify(r => r.EnregistrerAsync(4242, Fbp, FbcInscription, "Mozilla/5.0 test", It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task Navigateur_avec_fbp_sans_fbc_le_fbc_de_l_inscription_est_repris_sinon_le_sien_gagne()
+        {
+            // Retour d'Ismail (04/12/2026) : sans cela, le clic de la pub (fbc) est perdu dès que le 2e navigateur a son _fbp.
+            var reperes = new Mock<IRepereMetaRepository>();
+            var (c, conversions, abonnements) = Controleur(null, reperes, ClaimsInscription);
+            await c.Enregistrer(Requete(), abonnements.Object, conversions.Object, default);
+            reperes.Verify(r => r.EnregistrerAsync(4242, Fbp, FbcInscription, "Mozilla/5.0 test", It.IsAny<CancellationToken>()), Times.Once);
+
+            // Le navigateur a son propre _fbc : il passe avant celui du jeton.
+            const string FbcNavigateur = "fb.1.1796092107402.IwAR_nav-456";
+            var reperes2 = new Mock<IRepereMetaRepository>();
+            var (c2, conv2, abo2) = Controleur(null, reperes2, ClaimsInscription);
+            await c2.Enregistrer(new(Fbp, FbcNavigateur, "Mozilla/5.0 test"), abo2.Object, conv2.Object, default);
+            reperes2.Verify(r => r.EnregistrerAsync(4242, Fbp, FbcNavigateur, "Mozilla/5.0 test", It.IsAny<CancellationToken>()), Times.Once);
+
+            // Pas de claims (compte d'avant la MEP) ou fbc du jeton mal formé : aucun fbc, rien d'inventé.
+            foreach (var claims in new[]
+            {
+                Array.Empty<(string, string)>(),
+                new[] { (ConversionsMeta.ClaimFbp, FbpInscription), (ConversionsMeta.ClaimFbc, "fb.1.1.<script>"), (ConversionsMeta.ClaimNavigateur, "Mozilla") },
+            })
+            {
+                var reperes3 = new Mock<IRepereMetaRepository>();
+                var (c3, conv3, abo3) = Controleur(null, reperes3, claims);
+                await c3.Enregistrer(Requete(), abo3.Object, conv3.Object, default);
+                reperes3.Verify(r => r.EnregistrerAsync(4242, Fbp, null, "Mozilla/5.0 test", It.IsAny<CancellationToken>()), Times.Once);
+            }
         }
 
         [Fact]

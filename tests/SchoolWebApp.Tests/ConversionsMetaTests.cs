@@ -168,6 +168,27 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public async Task Le_serveur_envoie_reellement_event_name_StartTrial_identique_au_navigateur()
+        {
+            // Retour d'Ismail (04/12/2026) : Meta ne dédoublonne que si event_name ET event_id sont identiques des deux
+            // côtés. Le navigateur envoie fbq('track', 'StartTrial', {}, { eventID: 'essai-<parent>' }) (metaPixel.js,
+            // signalerEssai) : on lit ici le corps RÉELLEMENT posté à Meta, et on compare à la chaîne écrite en dur
+            // (pas à la constante : la changer seule doit faire échouer ce test).
+            var (service, meta, _) = Monter(Repere());
+            await service.EssaiOuvertAsync(7);
+
+            Assert.Equal(1, meta.Appels);
+            using var doc = System.Text.Json.JsonDocument.Parse(meta.Corps!);
+            var donnees = doc.RootElement.GetProperty("data");
+            Assert.Equal(1, donnees.GetArrayLength());
+            var evenement = donnees[0];
+            Assert.Equal("StartTrial", evenement.GetProperty("event_name").GetString());
+            Assert.Equal("essai-7", evenement.GetProperty("event_id").GetString());
+            Assert.Equal("essai-7", ConversionsMeta.IdentifiantEssai(7)); // celui rendu au navigateur (evenementEssai)
+            Assert.Equal("website", evenement.GetProperty("action_source").GetString());
+        }
+
+        [Fact]
         public async Task Le_StartTrial_porte_toujours_l_identifiant_essai_parent_quel_que_soit_le_chemin()
         {
             // Contrôle d'Ismail (04/12/2026) : /abonnements/essai et le repère passent par le MÊME EssaiOuvertAsync, donc le

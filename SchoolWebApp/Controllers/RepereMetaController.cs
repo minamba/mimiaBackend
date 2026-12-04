@@ -88,12 +88,20 @@ namespace SchoolWebApp.Api.Controllers
         /// </summary>
         private (string? Fbp, string? Fbc, string? Navigateur, string Origine) RepereRetenu(RepereRequest requete)
         {
-            var navigateur = ConversionsMeta.Navigateur(requete.Navigateur);
-            if (ConversionsMeta.FbpValide(requete.Fbp) && ConversionsMeta.FbcValide(requete.Fbc) && navigateur is not null)
-                return (requete.Fbp, string.IsNullOrWhiteSpace(requete.Fbc) ? null : requete.Fbc, navigateur, "navigateur");
-
             var fbpJeton = User?.FindFirst(ConversionsMeta.ClaimFbp)?.Value;
             var fbcJeton = User?.FindFirst(ConversionsMeta.ClaimFbc)?.Value;
+
+            var navigateur = ConversionsMeta.Navigateur(requete.Navigateur);
+            if (ConversionsMeta.FbpValide(requete.Fbp) && ConversionsMeta.FbcValide(requete.Fbc) && navigateur is not null)
+            {
+                // RETOUR ISMAIL (04/12/2026) : ce navigateur a son propre `_fbp` mais pas de `_fbc` (clic de la pub fait dans
+                // le navigateur de l'inscription) → on reprend le `fbc` du jeton, sinon le clic publicitaire est perdu.
+                var fbc = !string.IsNullOrWhiteSpace(requete.Fbc) ? requete.Fbc
+                    : ConversionsMeta.FbcValide(fbcJeton) && !string.IsNullOrWhiteSpace(fbcJeton) ? fbcJeton
+                    : null;
+                return (requete.Fbp, fbc, navigateur, "navigateur");
+            }
+
             var navigateurJeton = ConversionsMeta.Navigateur(User?.FindFirst(ConversionsMeta.ClaimNavigateur)?.Value);
             if (ConversionsMeta.FbpValide(fbpJeton) && ConversionsMeta.FbcValide(fbcJeton) && navigateurJeton is not null)
                 return (fbpJeton, string.IsNullOrWhiteSpace(fbcJeton) ? null : fbcJeton, navigateurJeton, "inscription");
