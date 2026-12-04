@@ -155,6 +155,19 @@ namespace SchoolWebApp.Api.Services
             bool enExerciceDeSons = false,
             [EnumeratorCancellation] CancellationToken ct = default)
         {
+            // Retest #68 (KO 1, 24/11) : « Je suis prêt. » juste après la question 1 et [DEBUT_EVALUATION] n'est pas la
+            // réponse à la question 1. Le code répond (question 1 redonnée), sans appel au modèle. Voir MiseEnRouteEvaluation.
+            if (accueil == TypeAccueil.Aucun
+                && MiseEnRouteEvaluation.Reponse(historique.Select(m => ((string?)m.Role, (string?)m.Contenu)), messageEleve)
+                    is string miseEnRoute)
+            {
+                _logger.LogInformation("Mise en route avant la question 1 du controle : reponse du code, sans modele (conversation {ConversationId}).",
+                    conversation.Id);
+                yield return new FragmentReponse(miseEnRoute);
+                bilan.TrySetResult(new BilanTour(miseEnRoute, _options.Modele(tache), 0, 0, 0, 0, null));
+                yield break;
+            }
+
             // LES EXERCICES DE LANGUE QUI CONCERNENT CE TOUR — leurs consignes
             // complètes ne partent que s'ils sont demandés, proposés ou en cours.
             // Voir `DetecteurExercicesLangue`.
