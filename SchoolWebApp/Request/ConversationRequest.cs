@@ -115,6 +115,13 @@ namespace SchoolWebApp.Api.Request
         /// tapée se juge sur l'orthographe (« yama » pour « llama » reste faux). Voir <c>ReponseDiteAuMicro</c>.
         /// </summary>
         public bool? DitAuMicro { get; set; }
+
+        /// <summary>
+        /// IDENTIFIANT D'ENVOI (#128, 04/12/2026) : tiré au hasard par l'écran pour ce message et RÉUTILISÉ par tout
+        /// nouvel essai du même message (coupure réseau, « Relancer »). Un 2e POST avec le même identifiant rejoue la
+        /// réponse déjà produite au lieu d'enregistrer et de payer le message une 2e fois. Voir EnvoisIdempotents.
+        /// </summary>
+        public string? EnvoiId { get; set; }
     }
 
     /// <summary>

@@ -136,7 +136,46 @@ namespace SchoolWebApp.Api.Controllers
                 return;
             }
 
-            if (await QuotaEpuiseAsync(id)) return;
+            // UN MESSAGE ENVOYÉ DEUX FOIS APRÈS UNE COUPURE (#128) : un nouvel essai du même envoi rejoue la réponse déjà
+            // produite (ou attend la fin du premier essai s'il tourne encore) — rien d'enregistré, rien de payé deux
+            // fois. Avant le quota : le rejeu ne coûte rien, et le 1er essai a pu consommer la dernière minute.
+            var envoi = EnvoisIdempotents.Valide(model.EnvoiId) ? CleEnvoi(model.EnvoiId!) : null;
+            if (envoi is not null)
+            {
+                var premier = Envois.Inscrire(id, envoi);
+                if (premier is not null)
+                {
+                    EnvoisIdempotents.Reponse? dejaProduite;
+                    try
+                    {
+                        dejaProduite = await AttendrePremierEssaiAsync(premier);
+                    }
+                    catch (TimeoutException)
+                    {
+                        // Toujours en cours : ne surtout pas générer une 2e réponse en parallèle.
+                        await EcrireEvenementAsync(new { type = "erreur", message = "La connexion a été interrompue, veuillez réessayer." });
+                        return;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return; // l'élève est parti pendant l'attente
+                    }
+
+                    if (dejaProduite is not null)
+                    {
+                        _logger.LogInformation(
+                            "Envoi deja traite : reponse rejouee sans appel au modele (conversation {ConversationId}).", id);
+                        await RejouerAsync(dejaProduite);
+                        return;
+                    }
+
+                    // Le premier essai a échoué : celui-ci reprend la main (il s'inscrit à son tour).
+                    if (Envois.Inscrire(id, envoi) is not null) envoi = null;
+                }
+            }
+
+            var termine = false;
+            var texte = new StringBuilder();
 
             // UNE LECTURE TAPÉE EST JUGÉE AU SERVEUR (signalement #49) : son verdict part AVANT la réponse, pour que la
             // bulle de l'élève dise « Bonne lecture » ou « On réessaie » comme au micro. Seulement si la vérification
@@ -147,6 +186,8 @@ namespace SchoolWebApp.Api.Controllers
 
             try
             {
+                if (await QuotaEpuiseAsync(id)) return;
+
                 var reglages = HttpContext.RequestServices.GetRequiredService<SchoolWebApp.Domain.Repositories.IReglageRepository>();
                 verdict = new VerdictDuTour
                 {
@@ -165,7 +206,17 @@ namespace SchoolWebApp.Api.Controllers
                         await EcrireEvenementAsync(new { type = "verdict", sonJuste = verdict.SonJuste, contenu = verdict.Contenu });
                     }
 
+                    texte.Append(fragment);
                     await EcrireEvenementAsync(new { type = "delta", texte = fragment });
+                }
+
+                // La réponse est complète et enregistrée par le builder : un nouvel essai du même envoi la rejouera,
+                // même si ce flux-ci ne parvient jamais au navigateur (réseau coupé pendant la génération).
+                if (envoi is not null)
+                {
+                    Envois.Terminer(id, envoi, new EnvoisIdempotents.Reponse(
+                        texte.ToString(), verdict.Pose, verdict.SonJuste, verdict.Contenu));
+                    termine = true;
                 }
 
                 if (verdict.Pose && !verdictEnvoye)
@@ -195,6 +246,75 @@ namespace SchoolWebApp.Api.Controllers
 
                 await EcrireEvenementAsync(new { type = "erreur", message = "Une erreur est survenue, veuillez réessayer." });
             }
+            finally
+            {
+                // Quota refusé, erreur, interruption : rien à rejouer, l'essai suivant générera.
+                if (envoi is not null && !termine) Envois.Abandonner(id, envoi);
+            }
+        }
+
+        /// <summary>
+        /// Les envois récents et leur réponse (#128). Une seule instance de l'API : en mémoire, partagé par toutes les
+        /// requêtes. Modifiable pour les tests.
+        /// </summary>
+        internal static EnvoisIdempotents Envois { get; set; } = new();
+
+        /// <summary>
+        /// Le premier essai encore en cours est attendu au plus ce temps (le battement garde la connexion vivante) ;
+        /// au-delà, ce nouvel essai abandonne sans rien générer : l'écran relira l'historique.
+        /// </summary>
+        internal static TimeSpan AttenteMaxPremierEssai { get; set; } = TimeSpan.FromSeconds(90);
+
+        /// <summary>L'envoi est rangé sous son auteur : un identifiant d'un autre compte ne rejoue jamais rien.</summary>
+        private string CleEnvoi(string envoiId)
+        {
+            var auteur = User?.FindFirst("sub")?.Value
+                ?? User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? User?.Identity?.Name
+                ?? string.Empty;
+            return $"{auteur}|{envoiId}";
+        }
+
+        /// <summary>Rend la réponse du premier essai, <c>null</c> s'il a échoué ; lève TimeoutException s'il tourne encore.</summary>
+        private async Task<EnvoisIdempotents.Reponse?> AttendrePremierEssaiAsync(Task<EnvoisIdempotents.Reponse?> premier) =>
+            await premier.WaitAsync(AttenteMaxPremierEssai, HttpContext.RequestAborted);
+
+        /// <summary>Rejoue une réponse déjà produite, dans le même format qu'un flux ordinaire : verdict, texte, fin.</summary>
+        private async Task RejouerAsync(EnvoisIdempotents.Reponse reponse)
+        {
+            if (reponse.VerdictPose)
+            {
+                await EcrireEvenementAsync(new { type = "verdict", sonJuste = reponse.SonJuste, contenu = reponse.VerdictContenu });
+            }
+
+            if (!string.IsNullOrEmpty(reponse.Texte))
+            {
+                await EcrireEvenementAsync(new { type = "delta", texte = reponse.Texte });
+            }
+
+            await EcrireEvenementAsync(new { type = "fin" });
+        }
+
+        /// <summary>
+        /// LA RELECTURE AU RETOUR DU RÉSEAU (#128). L'écran demande si le serveur a fini la réponse de cet envoi :
+        /// « fini » → il recharge l'historique (aucun appel au modèle) ; « en_cours » → son nouvel essai attendra et
+        /// rejouera ; « inconnu » → le message n'est jamais arrivé (ou l'API a redémarré) : nouvel essai normal.
+        /// Avant ce point, l'écran comptait les réponses de l'historique, or celui-ci ne renvoie que les 30 derniers
+        /// messages : dans une séance longue, la réponse produite pendant la coupure n'était jamais reconnue.
+        /// </summary>
+        [HttpGet("{id:int}/envois/{envoiId}")]
+        [SwaggerResponse(200, "État de l'envoi : fini, en_cours ou inconnu.")]
+        public IActionResult EtatEnvoi(int id, string envoiId)
+        {
+            if (!EnvoisIdempotents.Valide(envoiId)) return BadRequest();
+
+            var etat = Envois.EtatDe(id, CleEnvoi(envoiId)) switch
+            {
+                EnvoisIdempotents.Etat.Fini => "fini",
+                EnvoisIdempotents.Etat.EnCours => "en_cours",
+                _ => "inconnu",
+            };
+            return Ok(new { etat });
         }
 
         /// <summary>
