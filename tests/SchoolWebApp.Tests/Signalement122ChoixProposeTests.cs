@@ -57,8 +57,31 @@ namespace SchoolWebApp.Tests
         [InlineData("Tu l'écris sur ton cahier ou au clavier ?", "au clavier")]
         [InlineData("Tu veux une dictée de mots ou une dictée de phrases ?", "une dictée de mots")]
         [InlineData("Tu préfères lire ou écrire ?", "lire")]
+        // CORRIGER d'Ismail : les choix d'activité restent exclus (corpus122).
+        [InlineData("Tu veux continuer l'histoire, ou faire autre chose ?", "faire autre chose")]
+        [InlineData("On continue avec les solides, ou tu veux faire autre chose ?", "tu veux faire autre chose")]
+        [InlineData("Tu veux essayer avec tes doigts ou des petits objets ?", "des petits objets")]
+        [InlineData("Tu les écris sur ton cahier ou au clavier ?", "au clavier")]
+        [InlineData("Vous voulez une dictée de mots ou une dictée de phrases ?", "une dictée de phrases")]
+        [InlineData("Ça te dit de lire ou d'écrire ?", "lire")]
+        [InlineData("Tu as envie de jouer ou de lire ?", "jouer")]
+        [InlineData("On passe à un jeu ou à une dictée ?", "une dictée")]
         public void Pas_de_fait(string question, string reponse) =>
             Assert.Null(ReponseCourte.FaitChoixPropose(reponse, question));
+
+        // CORRIGER d'Ismail (#122) : « à ton avis / selon toi / d'après toi / ça te dit » devant une question de
+        // CONNAISSANCE ne l'excluent plus (cas exacts du corpus122 + variantes).
+        [Theory]
+        [InlineData("Un ballon de foot, à ton avis, il est dur ou mou ?", "mou")]
+        [InlineData("Pour l'instant, dis-moi : une pierre, à ton avis, elle est dure ou molle ?", "molle")]
+        [InlineData("À ton avis, à travers une vitre, est-ce qu'on voit ou pas ?", "pas")]
+        [InlineData("Qu'est-ce que ça te dit sur le verbe à utiliser, ser ou estar ?", "estar")]
+        [InlineData("Quand tu le prononces, sur quelle syllabe ta voix insiste le plus fort, la première ou la dernière ?", "la dernière")]
+        [InlineData("Selon toi, le chat est noir ou blanc ?", "blanc")]
+        [InlineData("D'après toi, il est content ou triste ?", "triste")]
+        [InlineData("À votre avis, c'est vivant ou pas vivant ?", "pas vivant")]
+        public void Question_de_connaissance_avec_tu_ton_te(string question, string reponse) =>
+            Assert.NotNull(ReponseCourte.FaitChoixPropose(reponse, question));
 
         [Fact]
         public void Le_choix_ecrit_au_tableau_ne_compte_pas()

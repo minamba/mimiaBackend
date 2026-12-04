@@ -26,8 +26,20 @@ namespace SchoolWebApp.Api.Services
             RegexOptions.IgnoreCase)]
         private static partial Regex ChoixEnFinDeQuestion();
 
-        /// <summary>La question parle de l'élève lui-même (son envie, sa façon de faire) : « tu », « vous », « t'… », « ton… ».</summary>
-        [GeneratedRegex(@"\b(?:tu|vous|toi|te|ton|ta|tes|votre|vos)\b|\bt['’]", RegexOptions.IgnoreCase)]
+        /// <summary>
+        /// La question propose un CHOIX D'ACTIVITÉ à l'élève (son envie, sa façon de faire) : « tu veux… », « tu préfères… »,
+        /// « tu l'écris sur ton cahier ou au clavier ? », « … ou autre chose ? ». Pas de bonne réponse : pas de fait.
+        /// #122 (CORRIGER d'Ismail) : un simple « tu / ton / te » ne suffit plus — « Un ballon de foot, à ton avis, il est
+        /// dur ou mou ? », « Qu'est-ce que ça te dit sur le verbe, ser ou estar ? » sont des questions de CONNAISSANCE.
+        /// </summary>
+        [GeneratedRegex(
+            @"\b(?:tu|vous)\s+(?:veux|voudrais|voulez|voudriez|pr[ée]f[èe]res|pr[ée]f[ée]rez|aimerais|aimeriez|choisis|choisissez"
+            + @"|as\s+envie|avez\s+envie|as\s+(?:une\s+)?autre|avez\s+(?:une\s+)?autre)\b"
+            + @"|\b(?:tu|vous)\s+(?:l['’]\s*|les\s+|la\s+|le\s+)?[ée]cri(?:s|vez)\b|\b(?:cahier|clavier)\b"
+            + @"|\bautre\s+chose\b|\bquelque\s+chose\s+d['’]\s*autre\b|\b(?:une\s+)?autre\s+(?:id[ée]e|question)\b"
+            + @"|\bon\s+(?:passe|continue|reprend|enchaîne|enchaine|termine|fait|la\s+laisse|le\s+laisse|change)\b"
+            + @"|(?<!que\s)\b[çc]a\s+te\s+dit\s+(?:de|d['’])|\bje\s+te\s+propose\b",
+            RegexOptions.IgnoreCase)]
         private static partial Regex QuestionALEleve();
 
         /// <summary>Ce qui précède le premier choix sans en faire partie (« c'est », « est-ce », « plutôt »…).</summary>
@@ -53,8 +65,9 @@ namespace SchoolWebApp.Api.Services
             if (questions.Count == 0) return null;
             var m = ChoixEnFinDeQuestion().Match(questions[^1].Value);
             if (!m.Success) return null;
-            // Une question à l'élève sur SON choix (« tu l'écris sur ton cahier ou au clavier ? », « tu veux… ou… ? ») n'a
-            // pas de bonne réponse : pas de fait (corpus : 62 questions « A ou B ? », la plupart de ce genre).
+            // Une question à l'élève sur SON choix d'activité (« tu l'écris sur ton cahier ou au clavier ? », « tu veux… ou… ? »)
+            // n'a pas de bonne réponse : pas de fait (corpus : 62 questions « A ou B ? », la plupart de ce genre). « À ton avis »,
+            // « selon toi », « ça te dit… » devant une question de connaissance ne l'excluent pas (#122, CORRIGER d'Ismail).
             if (QuestionALEleve().IsMatch(questions[^1].Value)) return null;
 
             var a = Mots(m.Groups["a"].Value);
