@@ -159,6 +159,23 @@ namespace SchoolWebApp.Tests
                 P("C'est parti, commence par la question 1 au tableau, bon courage. [DEBUT_EVALUATION]"),
             ];
             Assert.Null(MiseEnRouteEvaluation.Reponse(dit, "ok"));
+
+            // Cas qui ISOLE la garde du cahier : top départ qui pose la question 1 seule, comme à l'ordinateur.
+            (string?, string?)[] isole =
+            [
+                E("[ÉVALUATION AU CAHIER — l'élève a cliqué sur « Mon cahier ».]"),
+                P("Question 1 : calcule la constante k de la réaction. [DEBUT_EVALUATION]"),
+            ];
+            Assert.Null(MiseEnRouteEvaluation.Reponse(isole, "ok"));
+            (string?, string?)[] isoleDit = [E("cahier"), P("Question 1 : calcule la constante k de la réaction. [DEBUT_EVALUATION]")];
+            Assert.Null(MiseEnRouteEvaluation.Reponse(isoleDit, "ok"));
+            // Même top départ après le clic « L'ordinateur » : le code répond.
+            (string?, string?)[] ordi =
+            [
+                E("[ÉVALUATION À L'ORDINATEUR — l'élève a cliqué sur « L'ordinateur ».]"),
+                P("Question 1 : calcule la constante k de la réaction. [DEBUT_EVALUATION]"),
+            ];
+            Assert.NotNull(MiseEnRouteEvaluation.Reponse(ordi, "ok"));
         }
 
         [Fact]
