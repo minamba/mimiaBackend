@@ -4329,6 +4329,14 @@ namespace SchoolWebApp.Api.Builders.impl
             // le 04/10/2026, « je t'entends plus » a suffi pour que le passage
             // entier parte au tableau, malgré la consigne de l'exercice.
             if (ecoutesOuvertes.Count > 0) declencheur += "\n\n" + EcouteAuTableau.Rappel;
+            // D11 (espagnol) : la langue de la question de compréhension suit la classe, et passe avant le fait « LANGUE DE
+            // CE MESSAGE » (qui, sinon, demandait les questions en espagnol à une 5e qui écrit en espagnol). Envoyé pendant
+            // une écoute ouverte ET au tour où elle se lance (consigne d'écoute chargée), jamais ailleurs (≈ 110 jetons).
+            if (LangueEtrangereAuTour.RappelQuestionDeComprehension(contexte.Conversation.AgentSlug, contexte.Eleve.NiveauCode)
+                    is { } questionComprehension
+                && (ecoutesOuvertes.Count > 0
+                    || DetecteurExercicesLangue.Concernes(historique, contenu).Contains(PromptsPedagogiques.ExerciceLangue.Ecoute)))
+                declencheur += "\n\n" + questionComprehension;
 
             var correctionDictee = LecteurDictee.EtatCorrection(
                 historique.Where(m => m.Role == "assistant").Select(m => m.Contenu));

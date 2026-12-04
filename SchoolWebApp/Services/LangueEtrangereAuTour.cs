@@ -30,6 +30,51 @@ namespace SchoolWebApp.Api.Services
         public static string? NomDeLaLangueDu(string? agentSlug) =>
             PromptsPedagogiques.LangueDe(agentSlug) is { } l && l != "fr" ? NomDeLaLangue.GetValueOrDefault(l, "la langue") : null;
 
+        // ------------------------------------------------------------------ compréhension orale : langue de la question (D11)
+
+        /// <summary>
+        /// D11 (audit espagnol 2, tranché par Min's le 04/12/2026) : la langue de la QUESTION de compréhension orale suit la
+        /// classe, en espagnol seulement. 5e (et avant) : en français. 4e : en espagnol simple, redonnée en français s'il
+        /// bloque. 3e (et lycée) : en espagnol. À tous les niveaux, sa réponse est acceptée en français OU en espagnol.
+        /// Remplace, pour l'espagnol, la puce « QUESTIONNE APRÈS, EN FRANÇAIS » de la consigne d'écoute (commune aux
+        /// langues) ; null = règle commune inchangée (autre langue, ou classe inconnue).
+        /// La question en espagnol part dans sa PROPRE balise [ES] avec « Según el texto » / « Dime lo que has entendido » :
+        /// sans ces mots, l'écran (ardoise.js, QUESTION_SUR_L_ECOUTE) la cache comme une suite du passage lu.
+        /// </summary>
+        public static string? QuestionDeComprehension(string? agentSlug, string? niveau)
+        {
+            if (PromptsPedagogiques.LangueDe(agentSlug) != "es") return null;
+            var rang = RangDeClasse(niveau);
+            if (rang == 0) return null;
+            var classe = rang switch
+            {
+                6 => "6e", 7 => "5e", 8 => "4e", 9 => "3e", 10 => "seconde", 11 => "première", _ => "terminale",
+            };
+            const string BaliseQuestion = "dans sa PROPRE balise [ES], juste après le passage, en commençant par "
+                + "« Según el texto, … » ou « Dime lo que has entendido » (sans ces mots, l'écran la cache comme une suite "
+                + "du passage)";
+            var question = rang <= 7
+                ? $"QUESTIONNE APRÈS, EN FRANÇAIS (il est en {classe}). Ta question de compréhension est en français, hors "
+                    + "de la balise [ES] : il débute, une question en espagnol testerait deux choses à la fois."
+                : rang == 8
+                    ? $"QUESTIONNE APRÈS, EN ESPAGNOL SIMPLE (il est en {classe}). Une question courte, avec des mots qu'il "
+                        + $"connaît, {BaliseQuestion}. S'il bloque sur la question (il ne la comprend pas, répond à côté ou "
+                        + "te le dit), redonne-la EN FRANÇAIS."
+                    : $"QUESTIONNE APRÈS, EN ESPAGNOL (il est en {classe}), {BaliseQuestion}. S'il ne la comprend pas, "
+                        + "redis-la plus simplement, en espagnol.";
+            return question + " SA RÉPONSE EST ACCEPTÉE EN FRANÇAIS OU EN ESPAGNOL, au choix : tu juges ce qu'il a "
+                + "compris, jamais la langue de sa réponse, et tu ne lui demandes pas de répondre dans l'autre langue.";
+        }
+
+        /// <summary>
+        /// Le rappel du tour pendant une écoute ouverte (D11), ou null : la langue de la question passe avant le fait
+        /// « LANGUE DE CE MESSAGE » (qui demande les questions dans la langue dès la 3e, ou quand il écrit en espagnol).
+        /// </summary>
+        public static string? RappelQuestionDeComprehension(string? agentSlug, string? niveau) =>
+            QuestionDeComprehension(agentSlug, niveau) is { } regle
+                ? $"[QUESTION DE COMPRÉHENSION — {regle} Pour cette question, cette règle passe avant « LANGUE DE CE MESSAGE ».]"
+                : null;
+
         // ------------------------------------------------------------------ orthographe (espagnol)
 
         /// <summary>

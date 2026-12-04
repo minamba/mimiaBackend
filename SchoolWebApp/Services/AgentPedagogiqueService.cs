@@ -535,7 +535,7 @@ namespace SchoolWebApp.Api.Services
             // payés plein tarif à chaque tour — dix fois le prix.
             // LA LISTE DES MOTS VÉRIFIÉS, SEULEMENT PENDANT UN EXERCICE DE SONS OU DE SYLLABES : dans ce
             // bloc à la demande, et non dans le profil, le prompt des autres cours ne change pas d'un mot.
-            var consignesExercices = PromptsPedagogiques.ExercicesLangue(conversation.AgentSlug, exercices)
+            var consignesExercices = PromptsPedagogiques.ExercicesLangue(conversation.AgentSlug, exercices, eleve.NiveauCode)
                 + (enExerciceDeSons ? await MotsVerifiesAsync(eleve, conversation, ct) : string.Empty);
             var avecExercices = consignesExercices.Length > 0;
 

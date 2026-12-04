@@ -4929,7 +4929,7 @@ namespace SchoolWebApp.Api.Services.Prompts
         /// identiques présentées dans un ordre différent produiraient deux textes
         /// différents — donc une réécriture complète du bloc pour rien.
         /// </summary>
-        public static string ExercicesLangue(string? agentSlug, IReadOnlyCollection<ExerciceLangue> exercices)
+        public static string ExercicesLangue(string? agentSlug, IReadOnlyCollection<ExerciceLangue> exercices, string? niveau = null)
         {
             if (exercices.Count == 0
                 || agentSlug is null
@@ -4941,7 +4941,15 @@ namespace SchoolWebApp.Api.Services.Prompts
             var sections = new List<string>();
 
             if (exercices.Contains(ExerciceLangue.Dictee)) sections.Add(Dictee);
-            if (exercices.Contains(ExerciceLangue.Ecoute)) sections.Add(EcouteLangue.Replace("{BALISE}", balise));
+            if (exercices.Contains(ExerciceLangue.Ecoute))
+            {
+                // D11 : en espagnol, la langue de la question suit la classe. Le texte des autres langues ne bouge pas
+                // d'un octet (cache), et pour un élève donné celui-ci reste stable d'un tour à l'autre.
+                var ecoute = LangueEtrangereAuTour.QuestionDeComprehension(agentSlug, niveau) is { } question
+                    ? EcouteLangue.Replace(QuestionneEnFrancais, "- " + question)
+                    : EcouteLangue;
+                sections.Add(ecoute.Replace("{BALISE}", balise));
+            }
             if (exercices.Contains(ExerciceLangue.ExpressionOrale)) sections.Add(ExpressionOraleLangue.Replace("{BALISE}", balise));
             if (exercices.Contains(ExerciceLangue.ExpressionEcrite)) sections.Add(ExpressionEcriteLangue);
 
@@ -5559,6 +5567,17 @@ namespace SchoolWebApp.Api.Services.Prompts
         /// d'écrire au tableau tout exercice donné à faire, sans excepter
         /// celui-ci.
         /// </summary>
+        /// <summary>
+        /// La puce de <see cref="EcouteLangue"/> que l'espagnol remplace par la règle de sa classe (D11, voir
+        /// LangueEtrangereAuTour.QuestionDeComprehension). Recopiée À L'IDENTIQUE : un test vérifie qu'elle s'y trouve.
+        /// </summary>
+        internal const string QuestionneEnFrancais = """
+            - QUESTIONNE APRÈS, EN FRANÇAIS. La compréhension se vérifie
+              dans la langue où l'élève pense. Une question posée dans la
+              langue étudiée teste deux choses à la fois et ne dit plus
+              laquelle a échoué.
+            """;
+
         private const string EcouteLangue = """
             ## Faire écouter un texte : une balise par langue
 
