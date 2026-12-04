@@ -2997,11 +2997,44 @@ namespace SchoolWebApp.Api.Builders.impl
         /// </summary>
         private static readonly int[] DureesValides = [15, 25, 35, 45];
 
-        public IAsyncEnumerable<string> StreamAnnonceAsync(
-            int conversationId, TypeAccueil annonce, CancellationToken ct) =>
-            annonce == TypeAccueil.FinSeanceSilencieuse
+        public async IAsyncEnumerable<string> StreamAnnonceAsync(
+            int conversationId, TypeAccueil annonce,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            // #120 ROUVERT : le bilan de la dernière ligne droite est déjà fait (voir BilanDejaFait) — la fin devient
+            // silencieuse, quoi qu'ait reconnu l'écran.
+            if (annonce is TypeAccueil.FinImminente or TypeAccueil.FinSeance
+                && await BilanDejaFaitAsync(conversationId, annonce))
+            {
+                _logger.LogInformation(
+                    "Bilan de fin deja fait : annonce {Annonce} rendue silencieuse (conversation {ConversationId}).",
+                    annonce, conversationId);
+                annonce = TypeAccueil.FinSeanceSilencieuse;
+            }
+
+            var flux = annonce == TypeAccueil.FinSeanceSilencieuse
                 ? StreamSansTexteAsync(conversationId, ct)
                 : StreamTourAsync(conversationId, contenu: null, accueil: true, ct, annonce);
+
+            await foreach (var fragment in flux.WithCancellation(ct))
+            {
+                yield return fragment;
+            }
+        }
+
+        /// <summary>Lecture seule : la conversation du compte, ses derniers messages, puis <see cref="BilanDejaFait"/>.</summary>
+        private async Task<bool> BilanDejaFaitAsync(int conversationId, TypeAccueil annonce)
+        {
+            // Pas la sienne : on ne décide rien ici, StreamTourAsync refusera.
+            if (await _resolver.ResoudreConversationAsync(conversationId) is null) return false;
+
+            var historique = (await _conversationService.GetFenetreStableAsync(
+                conversationId,
+                AgentPedagogiqueService.PlancherHistorique,
+                AgentPedagogiqueService.PasHistorique)).ToList();
+
+            return BilanDejaFait.Avant(historique, annonce, DateTime.UtcNow);
+        }
 
         /// <summary>
         /// #120 — FIN SILENCIEUSE : le bilan et l'au revoir sont déjà dits (dernier
