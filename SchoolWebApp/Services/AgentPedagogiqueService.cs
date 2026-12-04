@@ -280,6 +280,10 @@ namespace SchoolWebApp.Api.Services
             // « après 80 » → « 79, 80, ... »). Voir CalculAuTableau.SuiteSansReponseAuTableau.
             var suiteAuTableau = new CalculAuTableau.SuiteSansReponseAuTableau();
 
+            // #63 rouvert : au tour où le juge a lu une DEMANDE (fait du tour), aucune phrase d'ouverture ne valide une réponse
+            // que l'élève n'a pas donnée (« Oui, bravo Adam, c'est bien 81 ! »). Voir DemandeSansBravoGarde.
+            var demandeSansBravo = DemandeSansBravoGarde.Depuis(messageEleve);
+
             await foreach (var evenement in _client.Messages.CreateStreaming(parameters, cancellationToken: ct))
             {
                 if (evenement.TryPickStart(out var debut))
@@ -298,6 +302,7 @@ namespace SchoolWebApp.Api.Services
                 else if (evenement.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var bloc))
                 {
                     var redresse = suiteAuTableau.Passer(droite.Passer(bloc.Text));
+                    if (demandeSansBravo is not null) redresse = demandeSansBravo.Passer(redresse);
                     if (phraseJuste is not null) redresse = phraseJuste.Passer(redresse);
                     if (sansCompliment is not null) redresse = sansCompliment.Passer(redresse);
                     if (formeJuste is not null) redresse = formeJuste.Passer(redresse);
@@ -322,6 +327,13 @@ namespace SchoolWebApp.Api.Services
             if (suiteAuTableau.Coupes > 0)
                 _logger.LogInformation("Reponse de la suite retiree du tableau par le code ({Nombre}) (conversation {ConversationId}).",
                     suiteAuTableau.Coupes, conversation.Id);
+            if (demandeSansBravo is not null)
+            {
+                finDuTableau = demandeSansBravo.Passer(finDuTableau) + demandeSansBravo.Terminer();
+                if (demandeSansBravo.Retraits > 0)
+                    _logger.LogInformation("Validation d'une demande retiree par le code ({Nombre}) (conversation {ConversationId}).",
+                        demandeSansBravo.Retraits, conversation.Id);
+            }
             if (phraseJuste is not null)
             {
                 finDuTableau = phraseJuste.Passer(finDuTableau) + phraseJuste.Terminer();

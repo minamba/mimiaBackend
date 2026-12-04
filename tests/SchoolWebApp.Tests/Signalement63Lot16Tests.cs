@@ -12,6 +12,11 @@ namespace SchoolWebApp.Tests
     {
         private const string Accueil = "[TABLEAU_EFFACE]\n\nSalut Adam !\n\nOn reprend là où on s'était arrêtés.\n\n[ARDOISE]\n79, 80, 81, ...\n[/ARDOISE]\n\nNouveau défi : dis-moi le nombre juste après 85.";
         private const string Apres62 = "Bien sûr, Adam !\n\n[ARDOISE]\n61, 62, 63, ...\n[/ARDOISE]\n\nDis-moi le nombre juste après 62.";
+        private const string Eleve1 = "Je voudrais faire la suite des nombres, qu'est-ce qui vient après 9 ?";
+        private const string Eleve2 = "Je voudrais plutôt faire la suite après 9, qu'est-ce qui vient après 9 ?";
+
+        private const string Sortie1 = "Oui, bravo Adam, c'est bien 81 !\n\nD'accord, on continue la suite des nombres.\n\n[ARDOISE]\n8, 9, 10, ...\n[/ARDOISE]\n\nQu'est-ce qui vient après 9 ?";
+        private const string Sortie2 = "Oui, 63, c'est bien ça Adam !\n\nD'accord, on revient à après 9.\n\n[ARDOISE]\n8, 9, 10, ...\n[/ARDOISE]\n\nQu'est-ce qui vient après 9 ?";
 
         private static string Flux(Func<string?, string> passer, Func<string> terminer, string texte, int taille)
         {
@@ -26,6 +31,88 @@ namespace SchoolWebApp.Tests
         {
             var f = new CalculAuTableau.SuiteSansReponseAuTableau();
             return Flux(f.Passer, f.Terminer, texte, taille);
+        }
+
+        private static string Garde(string texte, int taille)
+        {
+            var g = new DemandeSansBravoGarde();
+            return Flux(g.Passer, g.Terminer, texte, taille);
+        }
+
+        // ───────── #63 : la question de l'élève est une DEMANDE ─────────
+
+        [Theory]
+        [InlineData(Accueil, Eleve1)]
+        [InlineData(Apres62, Eleve2)]
+        public void Ko63_messages_exacts_sont_des_demandes(string prof, string eleve)
+        {
+            var v = CalculAuTableau.Juger(new[] { prof }, eleve);
+            Assert.NotNull(v);
+            Assert.Equal(CalculAuTableau.Jugement.Demande, v!.Jugement);
+            Assert.Contains(DemandeSansBravoGarde.MarqueurDuFait, CalculAuTableau.Fait(v));
+        }
+
+        [Theory]
+        [InlineData("Je voudrais faire la suite après 9.")]
+        [InlineData("Je préfère faire la suite après 20.")]
+        [InlineData("C'est quoi après 9 ?")]
+        [InlineData("Quel nombre vient après 30 ?")]
+        [InlineData("Et après 9, on dit quoi ?")]
+        public void Autres_questions_et_demandes_d_activite(string eleve)
+        {
+            var v = CalculAuTableau.Juger(new[] { "[ARDOISE]\n79, 80, ...\n[/ARDOISE]\n\nDis-moi le nombre juste après 80." }, eleve);
+            Assert.Equal(CalculAuTableau.Jugement.Demande, v?.Jugement);
+        }
+
+        [Theory]
+        [InlineData("81", CalculAuTableau.Jugement.Juste)]
+        [InlineData("Est-ce que c'est 81 ?", CalculAuTableau.Jugement.Juste)]
+        [InlineData("C'est 82 ?", CalculAuTableau.Jugement.Faux)]
+        [InlineData("Après 80, qu'est-ce qui vient, 81 ?", CalculAuTableau.Jugement.Juste)]
+        [InlineData("Qu'est-ce qui vient après 80 ? 81 !", CalculAuTableau.Jugement.Juste)]
+        [InlineData("Qu'est-ce qui vient après 80 ? c'est 82", CalculAuTableau.Jugement.Faux)]
+        [InlineData("Je veux dire 81", CalculAuTableau.Jugement.Juste)]
+        public void Contre_cas_les_vraies_reponses_restent_jugees(string eleve, CalculAuTableau.Jugement attendu)
+        {
+            var v = CalculAuTableau.Juger(new[] { "[ARDOISE]\n79, 80, ...\n[/ARDOISE]\n\nDis-moi le nombre juste après 80." }, eleve);
+            Assert.Equal(attendu, v?.Jugement);
+        }
+
+        // ───────── #63 : aucune validation au tour d'une demande (garde de sortie) ─────────
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void Ko63_sorties_exactes_sans_bravo(int taille)
+        {
+            var s1 = Garde(Sortie1, taille);
+            Assert.StartsWith("D'accord, on continue la suite des nombres.", s1);
+            Assert.DoesNotContain("bravo", s1, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("81", s1);
+            Assert.EndsWith("[ARDOISE]\n8, 9, 10, ...\n[/ARDOISE]\n\nQu'est-ce qui vient après 9 ?", s1);
+
+            var s2 = Garde(Sortie2, taille);
+            Assert.StartsWith("D'accord, on revient à après 9.", s2);
+            Assert.DoesNotContain("63", s2);
+        }
+
+        [Theory]
+        [InlineData("D'accord Adam, on y revient tout de suite !\n\n[ARDOISE]\n79, 80, ...\n[/ARDOISE]\n\nDis-moi le nombre juste après 80.")]
+        [InlineData("Bien sûr, Adam !\n\n[ARDOISE]\n61, 62, ...\n[/ARDOISE]\n\nDis-moi le nombre juste après 62.")]
+        [InlineData("Oui ! On fait la suite des nombres. C'est bien de vouloir compter, bravo !")]
+        public void Contre_cas_une_acceptation_part_telle_quelle(string texte)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 }) Assert.Equal(texte, Garde(texte, taille));
+        }
+
+        [Fact]
+        public void Garde_eteinte_sans_le_fait_de_demande()
+        {
+            Assert.Null(DemandeSansBravoGarde.Depuis(null));
+            Assert.Null(DemandeSansBravoGarde.Depuis("81\n\n[Vérifié par l'application : la question posée était « quel nombre vient juste après 80 »…]"));
+            var fait = CalculAuTableau.Fait(new[] { Apres62 }, Eleve2);
+            Assert.NotNull(DemandeSansBravoGarde.Depuis(Eleve2 + "\n\n" + fait));
         }
 
         // ───────── #126 : le tableau ne montre pas la réponse ─────────

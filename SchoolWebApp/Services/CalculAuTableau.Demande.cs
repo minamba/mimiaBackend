@@ -84,6 +84,8 @@ namespace SchoolWebApp.Api.Services
             + @"|(?:je\s+|j['’]?\s*)(?:veux|voudrais|aimerais|pr[ée]f[èée]re(?:rais)?)\s+(?:bien\s+)?(?:que|qu['’])\s*tu\s+me\s+(?:(?<renvoi>" + Pronom + @")\s*)?(?:re)?(?:demandes|poses|donnes|interroges|fasses)(?!\p{L})"
             // « je veux revenir à 80 » (pas « je veux dire 11 »).
             + @"|(?:je\s+|j['’]?\s*)(?:veux|voudrais|aimerais|pr[ée]f[èée]re(?:rais)?)\s+(?:bien\s+)?(?:revenir|retourner|refaire)(?!\p{L})"
+            // #63 rouvert (retest lot 16) : « Je voudrais (plutôt) faire la suite après 9 » demande une ACTIVITÉ (pas « je veux dire 11 »).
+            + @"|(?:je\s+|j['’]?\s*)(?:veux|voudrais|aimerais|pr[ée]f[èée]re(?:rais)?)\s+(?:(?:bien|plut[oô]t)\s+)*(?:faire|travailler|jouer|continuer|passer|commencer|recommencer)(?!\p{L})"
             // « on revient au nombre… », « on peut revenir à », « on refait 4 + 3 ? » (pas « on passe à 11 ? », pas « on dit 11 »).
             + @"|on\s+(?:(?:peut|pourrait|va|doit)\s+)?(?:revient|revenir|retourne|retourner|refait|refaire)(?!\p{L})"
             // « et si on revenait à 80 ? », « revenons à 80 ».
@@ -91,6 +93,20 @@ namespace SchoolWebApp.Api.Services
             + @"|(?:revenons|retournons|refaisons)(?!\p{L})"
             + @")", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex DemandeEnTete();
+
+        /// <summary>
+        /// #63 ROUVERT — Minsu, le 04/12/2026 (retest lot 16, Adam, CP, Nora) : « Je voudrais faire la suite des nombres,
+        /// qu'est-ce qui vient après 9 ? » et « Je voudrais plutôt faire la suite après 9, qu'est-ce qui vient après 9 ? »
+        /// n'étaient lus ni comme une demande ni comme une réponse : aucun verdict, et le rappel « SA RÉPONSE CONTIENT UN
+        /// RÉSULTAT » est parti → « Oui, bravo Adam, c'est bien 81 ! », « Oui, 63, c'est bien ça » (nombres jamais écrits).
+        /// Une phrase de l'élève qui finit par « ? » et qui DEMANDE un nombre (« qu'est-ce qui / que », « c'est quoi »,
+        /// « quel nombre », « combien », « on dit quoi », « quoi après ») est une question, pas une réponse : on la retire,
+        /// comme une demande. Sauf si elle finit par une réponse proposée (« Après 10, qu'est-ce qui vient, 11 ? »,
+        /// « … c'est 11 ? ») : là le nombre reste à juger. « Est-ce que c'est 81 ? » et « C'est 81 ? » ne sont pas visés.
+        /// </summary>
+        [GeneratedRegex(@"^(?=.*\?\s*$)(?=.*(?<!\p{L})(?:qu['’]est[-\s]ce\s+(?:qui|que|qu['’])|c['’\s]?est\s+quoi|quel(?:le)?s?\s+(?:nombre|chiffre|est|vient)|combien|on\s+dit\s+quoi|(?:vient|fait|donne)\s+quoi|quoi\s+(?:apr[eè]s|avant))(?!\p{L}))(?!.*(?:,|c['’\s]?est|[çcs]a\s+fait|[ée]gale?s?|=)\s*\d+\s*\?\s*$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+        private static partial Regex QuestionDeLEleve();
 
         /// <summary>La phrase d'avant, quand « demande-le-moi » y renvoie : une question qui nomme ce qu'il faut demander
         /// (« Le nombre juste après 80 ? », « Et après 80 ? », « Un calcul avec 80 ? »). v2 : « C'est quoi après 80 ? » et
@@ -115,6 +131,13 @@ namespace SchoolWebApp.Api.Services
 
             foreach (var phrase in phrases)
             {
+                // #63 rouvert : une QUESTION de l'élève (« qu'est-ce qui vient après 9 ? ») n'est pas une réponse.
+                if (QuestionDeLEleve().IsMatch(phrase) && !phrase.Contains('='))
+                {
+                    demande = true;
+                    continue;
+                }
+
                 var m = DemandeEnTete().Match(phrase);
                 if (!m.Success || phrase.Contains('='))
                 {
