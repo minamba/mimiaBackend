@@ -719,6 +719,86 @@ namespace SchoolWebApp.Api.Controllers
             HttpContext.Features
                 .Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>()
                 ?.DisableBuffering();
+
+            DemarrerBattement();
+        }
+
+        /// <summary>
+        /// LE PROFESSEUR QUI SE FIGE (retour d'une maman, 04/12/2026). Pendant que le modèle réfléchit, le flux peut
+        /// rester des dizaines de secondes sans un octet : le navigateur ne peut alors pas distinguer « il réfléchit »
+        /// de « la connexion est morte », et une connexion morte sans fermeture figeait la séance pour toujours.
+        /// Un commentaire SSE (« : ping », ignoré par le lecteur du front, qui ne lit que les lignes « data: ») part
+        /// toutes les <see cref="BattementSecondes"/> secondes : le front juge la connexion morte après 40 s de
+        /// silence complet (chatApi.js, FLUX_MUET_MS). Aucun jeton du modèle, quelques octets par battement.
+        /// </summary>
+        internal static TimeSpan BattementPeriode { get; set; } = TimeSpan.FromSeconds(BattementSecondes);
+
+        internal const int BattementSecondes = 10;
+
+        private static readonly byte[] Battement = Encoding.UTF8.GetBytes(": ping\n\n");
+
+        // Le battement et les événements écrivent dans le même corps de réponse : jamais en même temps.
+        private readonly SemaphoreSlim _ecriture = new(1, 1);
+
+        private CancellationTokenSource? _finBattement;
+        private bool _fluxTermine;
+
+        private void DemarrerBattement()
+        {
+            _finBattement = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+            _ = BattreAsync(_finBattement.Token);
+        }
+
+        /// <summary>
+        /// Arrête le battement QUAND L'ACTION RENVOIE, avant que le framework ne referme la réponse : sous le verrou
+        /// d'écriture, pour qu'aucun « : ping » ne parte pendant la fermeture du corps.
+        /// </summary>
+        public override async Task OnActionExecutionAsync(
+            Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context,
+            Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate next)
+        {
+            try
+            {
+                await base.OnActionExecutionAsync(context, next);
+            }
+            finally
+            {
+                if (_finBattement is not null)
+                {
+                    await _ecriture.WaitAsync();
+                    _fluxTermine = true;
+                    _ecriture.Release();
+                    _finBattement.Cancel();
+                    _finBattement.Dispose();
+                    _finBattement = null;
+                }
+            }
+        }
+
+        private async Task BattreAsync(CancellationToken ct)
+        {
+            try
+            {
+                using var minuterie = new PeriodicTimer(BattementPeriode);
+                while (await minuterie.WaitForNextTickAsync(ct))
+                {
+                    await _ecriture.WaitAsync(ct);
+                    try
+                    {
+                        if (_fluxTermine) return;
+                        await Response.Body.WriteAsync(Battement, ct);
+                        await Response.Body.FlushAsync(ct);
+                    }
+                    finally
+                    {
+                        _ecriture.Release();
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Fin de la requête, client parti ou corps déjà fermé : le battement s'arrête, rien d'autre à faire.
+            }
         }
 
         private async Task EcrireEvenementAsync(object charge)
@@ -726,8 +806,16 @@ namespace SchoolWebApp.Api.Controllers
             var json = JsonSerializer.Serialize(charge);
             var octets = Encoding.UTF8.GetBytes($"data: {json}\n\n");
 
-            await Response.Body.WriteAsync(octets, HttpContext.RequestAborted);
-            await Response.Body.FlushAsync(HttpContext.RequestAborted);
+            await _ecriture.WaitAsync(HttpContext.RequestAborted);
+            try
+            {
+                await Response.Body.WriteAsync(octets, HttpContext.RequestAborted);
+                await Response.Body.FlushAsync(HttpContext.RequestAborted);
+            }
+            finally
+            {
+                _ecriture.Release();
+            }
         }
     }
 }
