@@ -58,6 +58,75 @@ namespace SchoolWebApp.Api.Services
                     && m.Groups["nom"].Value is not ("FICHE" or "RAPPORT"))
                 .Select(m => m.Value);
 
+        [GeneratedRegex(@"\[(?<nom>[A-Z_]{4,})\]")]
+        private static partial Regex OuvertureDeBloc();
+
+        private static bool EstBlocDArchive(string nom) =>
+            BalisesMalEcrites.Connues.Contains(nom) && nom is not ("FICHE" or "RAPPORT");
+
+        /// <summary>
+        /// Le segment sans le texte des blocs d'archive (« [COMPREHENSION_ORALE]…[/COMPREHENSION_ORALE] ») ;
+        /// <paramref name="ouvert"/> porte le bloc resté ouvert d'un segment au suivant.
+        /// </summary>
+        public static string HorsBlocsDArchive(string segment, ref string? ouvert)
+        {
+            var visible = new StringBuilder();
+            var i = 0;
+            while (i < segment.Length)
+            {
+                if (ouvert is not null)
+                {
+                    var fin = "[/" + ouvert + "]";
+                    var j = segment.IndexOf(fin, i, StringComparison.Ordinal);
+                    if (j < 0) break;
+                    i = j + fin.Length;
+                    ouvert = null;
+                    continue;
+                }
+                var m = OuvertureDeBloc().Match(segment, i);
+                while (m.Success && !EstBlocDArchive(m.Groups["nom"].Value)) m = m.NextMatch();
+                if (!m.Success)
+                {
+                    visible.Append(segment, i, segment.Length - i);
+                    break;
+                }
+                visible.Append(segment, i, m.Index - i);
+                ouvert = m.Groups["nom"].Value;
+                i = m.Index + m.Length;
+            }
+            return visible.ToString();
+        }
+
+        [GeneratedRegex(@"\[/(?<nom>[A-Za-z_]{2,})\]")]
+        private static partial Regex FermetureDeBloc();
+
+        /// <summary>
+        /// Les fermetures (« [/ES] ») des blocs ouverts dans le texte parti et fermés seulement dans le texte retenu, qui
+        /// va être remplacé. Sans elles, la relance tomberait dans le bloc (lue en espagnol, ou cachée).
+        /// </summary>
+        public static string FermeturesManquantes(string envoye, string retenu)
+        {
+            var sb = new StringBuilder();
+            foreach (Match f in FermetureDeBloc().Matches(retenu))
+            {
+                var nom = f.Groups["nom"].Value;
+                var ouvre = "[" + nom + "]";
+                var ferme = "[/" + nom + "]";
+                // Ouvert dans le texte retenu lui-même, avant cette fermeture : le bloc est entier dans le retenu.
+                if (retenu.LastIndexOf(ouvre, f.Index, StringComparison.Ordinal) >= 0) continue;
+                if (Compter(envoye, ouvre) > Compter(envoye, ferme) + Compter(sb.ToString(), ferme)) sb.Append(ferme);
+            }
+            return sb.ToString();
+        }
+
+        private static int Compter(string texte, string motif)
+        {
+            var n = 0;
+            for (var i = texte.IndexOf(motif, StringComparison.Ordinal); i >= 0;
+                 i = texte.IndexOf(motif, i + motif.Length, StringComparison.Ordinal)) n++;
+            return n;
+        }
+
         /// <summary>L'élève demande à partir ou à arrêter : sa clôture est voulue.</summary>
         [GeneratedRegex(@"\barr[eê]t|\bstop\b|\bj['’]\s*ai\s+fini\b|\bje\s+(?:dois|vais|veux)\s+(?:partir|y\s+aller|m['’]en\s+aller)\b|\bfini\s+pour\s+aujourd",
             RegexOptions.IgnoreCase)]
@@ -69,7 +138,10 @@ namespace SchoolWebApp.Api.Services
             if (secondesRestantes is not int restant || restant <= SeuilSecondes) return null;
             if (accueil != TypeAccueil.Aucun) return null;
             var parole = ProcheDe.ParoleDeLEleve(messageEleve ?? string.Empty);
-            if (LecteurAuRevoir.DitAuRevoir(parole) || DemandeDArret().IsMatch(parole)) return null;
+            // #124 (CORRIGER d'Ismail) : la MÊME liste que le front (« je suis fatigué », « je pars », « merci beaucoup »…) ;
+            // le motif « arrêt » d'origine reste en plus (prudent : « Le chat s'arrête » éteint aussi la garde).
+            if (LecteurAuRevoir.DitAuRevoir(parole) || DemandeDArret().IsMatch(parole)
+                || DepartsDeLEleve.DemandeArret(parole)) return null;
             return new Filtre();
         }
 
@@ -108,6 +180,14 @@ namespace SchoolWebApp.Api.Services
                     // Les blancs qui précèdent la conclusion sont déjà partis ; la relance prend sa place.
                     Noter(sortie);
                     var separateur = _rienEnvoye || char.IsWhiteSpace(_finEnvoyee) ? string.Empty : "\n\n";
+                    // #124 (CORRIGER d'Ismail) : un bloc ouvert dans le texte déjà parti et fermé dans le texte retenu
+                    // (« [ES]¡Muy bien, Adam! … ¡Hasta pronto![/ES] ») est refermé ici : la relance française n'y tombe pas.
+                    var fermetures = FermeturesManquantes(_envoye.ToString(), retenu);
+                    if (fermetures.Length > 0)
+                    {
+                        sortie.Append(fermetures);
+                        separateur = "\n\n";
+                    }
                     // Les blocs d'archive (invisibles) restent, avant la relance : le travail fait est archivé.
                     foreach (var bloc in BlocsAGarder(retenu))
                     {
@@ -123,12 +203,19 @@ namespace SchoolWebApp.Api.Services
             private bool _rienEnvoye = true;
             private char _finEnvoyee;
 
+            /// <summary>Tout le texte déjà parti (une sortie neuve par appel de Noter), pour refermer un bloc ouvert.</summary>
+            private readonly StringBuilder _envoye = new();
+
             private void Noter(StringBuilder sortie)
             {
                 if (sortie.Length == 0) return;
                 _rienEnvoye = false;
                 _finEnvoyee = sortie[^1];
+                _envoye.Append(sortie);
             }
+
+            /// <summary>Le bloc d'archive ouvert (nom), à la fin du texte déjà traité ; null hors bloc.</summary>
+            private string? _blocOuvert;
 
             private void Traiter(StringBuilder sortie)
             {
@@ -136,7 +223,10 @@ namespace SchoolWebApp.Api.Services
                 var segment = _phrase.ToString();
                 _phrase.Clear();
 
-                if (_retenu.Length > 0 || Conclut().IsMatch(segment) || BlocDeFin().IsMatch(segment))
+                // #124 (CORRIGER d'Ismail) : un mot d'adieu DANS un bloc d'archive (« passage: Ana dijo adiós… ») ne
+                // conclut rien : le texte des blocs d'archive est ignoré pour reconnaître une conclusion.
+                var horsBlocs = HorsBlocsDArchive(segment, ref _blocOuvert);
+                if (_retenu.Length > 0 || Conclut().IsMatch(horsBlocs) || BlocDeFin().IsMatch(segment))
                 {
                     // Les blancs de tête (« \n\n » avant la conclusion) restent dans la sortie, pas dans le retenu.
                     if (_retenu.Length == 0)
