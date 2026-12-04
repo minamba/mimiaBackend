@@ -1,0 +1,66 @@
+using SchoolWebApp.Api.Services;
+
+namespace SchoolWebApp.Tests
+{
+    /// <summary>
+    /// Signalement #122 (Adam, CE1, lot 16) : « Dis-moi, Léa, c'est un garçon ou une fille ? » → « une fille » refusée
+    /// (« ne dit pas le nom »). La réponse qui reprend un des choix de la question reçoit un fait du code.
+    /// </summary>
+    public class Signalement122ChoixProposeTests
+    {
+        private const string Tableau =
+            "On va lire une petite histoire ensemble.\n\n[ARDOISE]\nLe chat de Léa\n\nLéa a un petit chat.\nIl est noir et blanc.\n"
+            + "Le chat dort sur le lit.\n[/ARDOISE]\n\nLis-moi la première phrase au tableau.";
+        private const string Question = "Dis-moi, Léa, c'est un garçon ou une fille ?";
+
+        [Fact]
+        public void Ko122_fil_exact_une_fille_est_un_des_choix()
+        {
+            // Le fait #80 ne partait pas (pas une question de nom) : rien ne guidait le modèle.
+            Assert.Null(ReponseCourte.FaitNomDuTexte("une fille", Question, [Tableau, Question]));
+            var fait = ReponseCourte.FaitChoixPropose("une fille", Question);
+            Assert.NotNull(fait);
+            Assert.Contains("« un garçon » ou « une fille »", fait);
+            Assert.Contains("est l'un d'eux", fait);
+            Assert.Contains("ne lui reproche pas de ne pas donner un nom", fait);
+        }
+
+        [Theory]
+        [InlineData("une fille")]
+        [InlineData("Une fille.")]
+        [InlineData("fille")]
+        [InlineData("un garçon")]
+        [InlineData("garcon")]
+        public void Chaque_choix_avec_ou_sans_article(string reponse) =>
+            Assert.NotNull(ReponseCourte.FaitChoixPropose(reponse, Question));
+
+        [Theory]
+        [InlineData("Est-ce que le chat dort sur le lit ou sur le tapis ?", "sur le lit")]
+        [InlineData("Le chat est noir ou blanc ?", "blanc")]
+        [InlineData("Tu préfères lire ou écrire ?", "lire")]
+        public void Autres_questions_fermees(string question, string reponse) =>
+            Assert.NotNull(ReponseCourte.FaitChoixPropose(reponse, question));
+
+        [Theory]
+        [InlineData("Léa")]                 // autre chose qu'un des choix
+        [InlineData("une fille je crois")]  // le choix + autre chose : le code ne tranche pas
+        [InlineData("un chat")]
+        public void Reponse_qui_n_est_pas_un_choix(string reponse) =>
+            Assert.Null(ReponseCourte.FaitChoixPropose(reponse, Question));
+
+        [Theory]
+        [InlineData("Comment s'appelle la petite fille ?", "une fille")]   // question ouverte : pas de choix
+        [InlineData("C'est juste, oui ou non ?", "oui")]                    // oui/non : #72, rien à ajouter
+        [InlineData("Il est noir ou blanc. Et il dort où ?", "blanc")]      // la DERNIÈRE question n'est pas un choix
+        [InlineData("Lis la phrase.", "une fille")]                         // pas de question
+        public void Pas_de_fait(string question, string reponse) =>
+            Assert.Null(ReponseCourte.FaitChoixPropose(reponse, question));
+
+        [Fact]
+        public void Le_choix_ecrit_au_tableau_ne_compte_pas()
+        {
+            var prof = "[ARDOISE]\nUn garçon ou une fille ?\n[/ARDOISE]\nLis-moi la phrase.";
+            Assert.Null(ReponseCourte.FaitChoixPropose("une fille", prof));
+        }
+    }
+}

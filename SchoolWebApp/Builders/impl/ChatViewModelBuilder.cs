@@ -4717,6 +4717,10 @@ namespace SchoolWebApp.Api.Builders.impl
                         declencheur += "\n\n" + faitNomDuTexte;
                         _logger.LogInformation("Nom demande absent du texte au tableau (conversation {ConversationId}).", conversationId);
                     }
+
+                    // #122 : « garçon ou fille ? » → « une fille » est l'un de SES choix — voir ReponseCourte.FaitChoixPropose.
+                    if (ReponseCourte.FaitChoixPropose(contenu, dernierDuProfesseur) is { } faitChoix)
+                        declencheur += "\n\n" + faitChoix;
                 }
                 // #87 v2 : cède au rappel d'exercice type (#90) et à une copie déjà jugée (#88, rien de plus sur une copie).
                 // #80 : FaitNomDuTexte reste dans la branche Concerne ci-dessus ; ce rappel reste en else if.
