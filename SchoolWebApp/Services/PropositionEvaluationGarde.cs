@@ -11,13 +11,15 @@ namespace SchoolWebApp.Api.Services
     /// <see cref="Prompts.PromptsPedagogiques.MarqueurTempsDuTour"/>) ne suffit pas : proposition spontanée à 9 min 02.
     ///
     /// GARANTIE DU CODE, en sortie (flux ET texte enregistré) : quand il reste moins de <see cref="SeuilSecondes"/>
-    /// secondes, sur un tour ordinaire, sans évaluation ouverte ni engagée, sans que l'élève la demande et sans que le
-    /// professeur l'ait proposée au message précédent (il tient alors parole, voir la consigne), la phrase qui PROPOSE une
-    /// évaluation notée maintenant, et tout ce qui la suit, sont retenus. À la fin du message :
-    /// - si le texte retenu engage l'évaluation ([SUPPORT_EVALUATION] / [DEBUT_EVALUATION]), il part tel quel (rien à
-    ///   proposer : elle a lieu) ;
-    /// - sinon, il est remplacé par <see cref="Relance"/> (rendez-vous au prochain cours). Les blocs d'archive restent.
-    /// Comme la proposition n'est ni affichée ni enregistrée, il n'y a plus de « oui » à retirer au tour suivant.
+    /// secondes, sur un tour ordinaire, sans évaluation ouverte, engagée ou déjà rendue dans la séance, sans que l'élève en
+    /// parle et sans que le message PRÉCÉDENT du professeur en parle (il tient alors parole, quelle que soit la tournure),
+    /// la phrase qui PROPOSE une évaluation notée pour maintenant (et son amorce « Voici ce que je te propose : ») est
+    /// retirée avec le texte qui la suit, jusqu'à la première balise. Les balises ([RAPPORT], [FIN_SEANCE], [ARDOISE]…)
+    /// et tout ce qui les suit passent TOUJOURS tels quels. Si une balise engage l'évaluation ([SUPPORT_EVALUATION] /
+    /// [DEBUT_EVALUATION]), le texte retenu part tel quel (elle a lieu).
+    /// À la place : <see cref="Relance"/> (plus de 2 min), rien si le texte envoyé finit déjà par une question, et
+    /// <see cref="Cloture"/> seulement si rien n'a été envoyé sous 2 min. Aucune promesse (pas de « au prochain cours »
+    /// sans [EVALUATION_PREVUE]) : la proposition n'a jamais été vue.
     ///
     /// PORTÉE GÉNÉRIQUE : tous les professeurs (le minuteur et l'évaluation notée sont communs).
     /// </summary>
@@ -29,36 +31,60 @@ namespace SchoolWebApp.Api.Services
         /// </summary>
         public const int SeuilSecondes = 720;
 
-        public const string RendezVous =
-            "On garde l'évaluation notée pour le début du prochain cours, pour la passer tranquillement.";
+        public const string Relance = "On continue avec un autre exercice ?";
 
-        public const string Relance = RendezVous + " En attendant, on continue avec un autre exercice ?";
+        public const string Cloture = "Bravo pour ton travail aujourd'hui !";
 
-        /// <summary>Une évaluation notée de la séance (« une petite évaluation », « un contrôle noté », « une interro »).</summary>
+        /// <summary>
+        /// Une évaluation notée de la séance, introduite par « un / une » : « une (petite) évaluation (notée) », « un contrôle
+        /// noté », « une interro », « un test noté ». Jamais « un contrôle (de …) » seul, « une évaluation de … »,
+        /// « interrogation / interrogative », ni « ton contrôle noté », « de l'évaluation notée ».
+        /// </summary>
         [GeneratedRegex(
-            @"\b(?:une|un)\s+(?:(?:petite?|courte?|vraie?|rapide|mini)[\s-]+)?(?:[ée]valuation|contr[oô]le|interro\w*|test\s+not[ée])\b"
-            + @"|\b[ée]valuation\s+not[ée]e\b|\bcontr[oô]le\s+not[ée]\b",
+            @"\b(?:une|un)\s+(?:(?:petite?|courte?|vraie?|rapide|mini|nouvelle|derni[èe]re)[\s-]+)?"
+            + @"(?:[ée]valuation(?:\s+not[ée]e)?\b(?!\s+(?:de|du|des|d['’]))|[ée]valuation\s+not[ée]e\b"
+            + @"|contr[oô]le\s+not[ée]\b|interro\b|test\s+not[ée]\b)",
             RegexOptions.IgnoreCase)]
         private static partial Regex Evaluation();
 
-        /// <summary>Une forme qui propose : question à l'élève, « on peut », « je te propose », ou « maintenant ».</summary>
+        /// <summary>Une forme qui propose : question, « on peut », « je te propose », « prêt », « pour finir », « maintenant ».</summary>
         [GeneratedRegex(
-            @"\btu\s+(?:veux|voudrais|serais|es\s+partant|te\s+sens)\b|\bveux[- ]tu\b|\bça\s+te\s+(?:dit|tente|va)\b"
-            + @"|\bon\s+(?:peut|pourrait|fait|fais|passe|lance|tente|essaie)\b|\bje\s+te\s+propose\b|\bque\s+dirais[- ]tu\b"
-            + @"|\bpartant\b|\btout\s+de\s+suite\b|\bmaintenant\b|\bdès\s+(?:maintenant|à\s+présent)\b",
+            @"\?|\btu\s+(?:veux|voudrais|serais|es\s+partant|te\s+sens)\b|\bveux[- ]tu\b|\bça\s+te\s+(?:dit|tente|va)\b"
+            + @"|\bon\s+(?:peut|pourrait|fait|fais|passe|lance|tente|essaie|termine|finit|s['’]y\s+met|y\s+va)\b"
+            + @"|\bje\s+te\s+propose\b|\bque\s+dirais[- ]tu\b|\bet\s+si\s+on\b|\bpartante?\b|\bpr[êe]te?\b"
+            + @"|\bpour\s+(?:finir|terminer)\b|\btout\s+de\s+suite\b|\bmaintenant\b|\bdès\s+(?:maintenant|à\s+présent)\b",
             RegexOptions.IgnoreCase)]
         private static partial Regex Propose();
 
-        /// <summary>Un autre moment : ce n'est pas une proposition pour maintenant (rendez-vous, bilan de fin).</summary>
+        /// <summary>Un autre moment : ce n'est pas une proposition pour maintenant (rendez-vous, jour, futur).</summary>
         [GeneratedRegex(
-            @"\bprochain(?:e)?\s+(?:cours|s[ée]ance|fois)\b|\bla\s+prochaine\b|\bplus\s+tard\b|\bdemain\b|\bune\s+autre\s+fois\b"
-            + @"|\bsemaine\s+prochaine\b|\bau\s+prochain\b",
+            @"\bprochaine?s?\b|\bsuivante?\b|\bplus\s+tard\b|\bdemain\b|\bune\s+autre\s+fois\b|\bbient[ôo]t\b"
+            + @"|\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|week-?end)\b|\brentr[ée]e\b|\bvacances\b"
+            + @"|\bfois\s+d['’]apr[èe]s\b|\bon\s+(?:la\s+)?(?:fera|passera|gardera|verra|programmera)\b",
             RegexOptions.IgnoreCase)]
         private static partial Regex AutreMoment();
+
+        /// <summary>Une évaluation passée : « tu as eu / fait / passé », « déjà », « dernière ».</summary>
+        [GeneratedRegex(
+            @"\b(?:as|a|avons|avez|ont|avais|avait|aviez|avions)\s+(?:(?:d[ée]j[àa]|bien|tr[èe]s)\s+)*"
+            + @"(?:eu|fait|pass[ée]|rendu|termin[ée]|fini|r[ée]ussi|rat[ée]|obtenu)\b|\bd[ée]j[àa]\b|\bderni[èe]re?\b",
+            RegexOptions.IgnoreCase)]
+        private static partial Regex Passe();
 
         /// <summary>L'élève parle d'une évaluation (il la demande, ou en parle) : la garde se tait, la consigne décide.</summary>
         [GeneratedRegex(@"[ée]valu|contr[oô]le|interro|\btest\b|\bnot[ée]e?\b|\bexamen", RegexOptions.IgnoreCase)]
         private static partial Regex ParleDEvaluation();
+
+        /// <summary>
+        /// Le message précédent du professeur parle d'une évaluation, quelle que soit la tournure (« On termine par une
+        /// évaluation notée ? », « Prêt pour… ? ») : il tient parole, la garde se tait.
+        /// </summary>
+        [GeneratedRegex(@"[ée]valuation|contr[oô]le\s+not|\binterro\b|\btest\s+not", RegexOptions.IgnoreCase)]
+        private static partial Regex MentionneEvaluation();
+
+        /// <summary>Une balise ([RAPPORT], [/RAPPORT], [FIN_SEANCE], [ARDOISE]…) : jamais retenue.</summary>
+        [GeneratedRegex(@"\[/?[A-Z][A-Z_]{2,}\]")]
+        private static partial Regex Balise();
 
         [GeneratedRegex(@"\[(?:SUPPORT_EVALUATION|DEBUT_EVALUATION)\]")]
         private static partial Regex Engage();
@@ -67,12 +93,13 @@ namespace SchoolWebApp.Api.Services
         public static bool ProposeMaintenant(string? phrase)
         {
             if (string.IsNullOrWhiteSpace(phrase)) return false;
-            return Evaluation().IsMatch(phrase) && Propose().IsMatch(phrase) && !AutreMoment().IsMatch(phrase);
+            return Evaluation().IsMatch(phrase) && Propose().IsMatch(phrase)
+                && !AutreMoment().IsMatch(phrase) && !Passe().IsMatch(phrase);
         }
 
         /// <summary>
-        /// La garde du tour, ou null : assez de temps, accueil, évaluation ouverte ou engagée, élève qui en parle, ou
-        /// proposition faite au message précédent (le professeur tient parole : consigne du minuteur).
+        /// La garde du tour, ou null : assez de temps, accueil, évaluation ouverte, engagée ou déjà rendue, élève qui en
+        /// parle, ou message précédent du professeur qui en parle (il tient parole : consigne du minuteur).
         /// </summary>
         public static Filtre? Depuis(string? messageEleve, int? secondesRestantes, TypeAccueil accueil,
             IEnumerable<(string? Role, string? Contenu)> historique)
@@ -85,27 +112,28 @@ namespace SchoolWebApp.Api.Services
             var duProf = fil.Where(m => m.Role == "assistant").Select(m => m.Contenu).ToList();
             if (LecteurEvaluation.EstOuvert(duProf)) return null;
             if (LecteurEvaluation.EstEngagee(fil.Select(m => m.Contenu).Append(messageEleve))) return null;
+            if (duProf.Any(m => m is not null && (m.Contains("[EVALUATION]", StringComparison.OrdinalIgnoreCase)
+                || m.Contains("[DEBUT_EVALUATION]", StringComparison.OrdinalIgnoreCase)))) return null;
 
             var precedent = duProf.LastOrDefault();
-            if (precedent is not null && Phrases(precedent).Any(ProposeMaintenant)) return null;
+            if (precedent is not null && MentionneEvaluation().IsMatch(precedent)) return null;
 
-            return new Filtre(restant > FinPrematureeGarde.SeuilSecondes ? Relance : RendezVous);
+            return new Filtre(restant > FinPrematureeGarde.SeuilSecondes);
         }
-
-        private static IEnumerable<string> Phrases(string texte) =>
-            Regex.Split(texte, @"(?<=[.!?…\n])");
 
         public sealed class Filtre
         {
-            private readonly string _relance;
+            private readonly bool _relancer;
             private readonly StringBuilder _phrase = new();
+            private readonly StringBuilder _amorce = new();
             private readonly StringBuilder _retenu = new();
             private readonly StringBuilder _envoye = new();
             private string? _blocOuvert;
+            private bool _fini;
 
-            public Filtre(string relance) => _relance = relance;
+            public Filtre(bool relancer) => _relancer = relancer;
 
-            /// <summary>Vrai si une proposition a été remplacée.</summary>
+            /// <summary>Vrai si une proposition a été retirée.</summary>
             public bool Remplacee { get; private set; }
 
             public string Passer(string? fragment)
@@ -125,28 +153,18 @@ namespace SchoolWebApp.Api.Services
             {
                 var sortie = new StringBuilder();
                 Traiter(sortie);
+                if (_amorce.Length > 0)
+                {
+                    sortie.Append(_amorce);
+                    _amorce.Clear();
+                }
+                if (_retenu.Length > 0)
+                {
+                    _retenu.Clear();
+                    Remplacer(sortie, string.Empty);
+                }
                 _envoye.Append(sortie);
-                if (_retenu.Length == 0) return sortie.ToString();
-
-                var retenu = _retenu.ToString();
-                _retenu.Clear();
-                if (Engage().IsMatch(retenu)) return sortie.Append(retenu).ToString();
-
-                Remplacee = true;
-                var envoye = _envoye.ToString();
-                var separateur = envoye.Length == 0 || char.IsWhiteSpace(envoye[^1]) ? string.Empty : " ";
-                var fermetures = FinPrematureeGarde.FermeturesManquantes(envoye, retenu);
-                if (fermetures.Length > 0)
-                {
-                    sortie.Append(fermetures);
-                    separateur = "\n\n";
-                }
-                foreach (var bloc in FinPrematureeGarde.BlocsAGarder(retenu))
-                {
-                    sortie.Append(separateur).Append(bloc).Append("\n\n");
-                    separateur = string.Empty;
-                }
-                return sortie.Append(separateur).Append(_relance).ToString();
+                return sortie.ToString();
             }
 
             private void Traiter(StringBuilder sortie)
@@ -155,21 +173,93 @@ namespace SchoolWebApp.Api.Services
                 var segment = _phrase.ToString();
                 _phrase.Clear();
 
-                var horsBlocs = FinPrematureeGarde.HorsBlocsDArchive(segment, ref _blocOuvert);
-                if (_retenu.Length > 0 || ProposeMaintenant(horsBlocs))
+                if (_fini)
                 {
-                    if (_retenu.Length == 0)
+                    sortie.Append(segment);
+                    return;
+                }
+
+                var horsBlocs = FinPrematureeGarde.HorsBlocsDArchive(segment, ref _blocOuvert);
+
+                if (_retenu.Length > 0)
+                {
+                    if (Engage().IsMatch(segment))
                     {
-                        var i = 0;
-                        while (i < segment.Length && char.IsWhiteSpace(segment[i])) i++;
-                        sortie.Append(segment, 0, i);
-                        segment = segment[i..];
+                        // L'évaluation a lieu : rien n'est retiré.
+                        sortie.Append(_retenu).Append(segment);
+                        _retenu.Clear();
+                        _fini = true;
+                        return;
+                    }
+                    if (Balise().IsMatch(segment))
+                    {
+                        // Les balises (bilan, fin de séance, ardoise…) ne sont jamais retenues.
+                        var retenu = _retenu.ToString();
+                        _retenu.Clear();
+                        var blanc = retenu[(retenu.TrimEnd().Length)..];
+                        if (blanc.Length == 0 && !char.IsWhiteSpace(segment[0])) blanc = "\n";
+                        Remplacer(sortie, blanc);
+                        sortie.Append(segment);
+                        return;
                     }
                     _retenu.Append(segment);
                     return;
                 }
 
+                if (_amorce.Length > 0 && string.IsNullOrWhiteSpace(segment))
+                {
+                    _amorce.Append(segment);
+                    return;
+                }
+
+                if (!Balise().IsMatch(segment) && ProposeMaintenant(horsBlocs))
+                {
+                    // L'amorce en attente (« Voici ce que je te propose : ») part avec la proposition.
+                    var aRetenir = _amorce.Length > 0 ? _amorce.ToString() + segment : segment;
+                    _amorce.Clear();
+                    var i = 0;
+                    while (i < aRetenir.Length && char.IsWhiteSpace(aRetenir[i])) i++;
+                    sortie.Append(aRetenir, 0, i);
+                    _retenu.Append(aRetenir, i, aRetenir.Length - i);
+                    return;
+                }
+
+                if (_amorce.Length > 0)
+                {
+                    sortie.Append(_amorce);
+                    _amorce.Clear();
+                }
+
+                if (_blocOuvert is null && !Balise().IsMatch(segment) && segment.TrimEnd().EndsWith(':'))
+                {
+                    _amorce.Append(segment);
+                    return;
+                }
+
                 sortie.Append(segment);
+            }
+
+            /// <summary>
+            /// Ce qui remplace la proposition retirée : la relance (plus de 2 min), rien si le texte envoyé finit par une
+            /// question (elle attend sa réponse), un mot de clôture si rien n'a été envoyé sous 2 min.
+            /// </summary>
+            private void Remplacer(StringBuilder sortie, string blancFinal)
+            {
+                Remplacee = true;
+                _fini = true;
+                var envoye = (_envoye.ToString() + sortie).TrimEnd();
+                string? phrase =
+                    envoye.EndsWith('?') ? null
+                    : _relancer ? Relance
+                    : envoye.Length == 0 ? Cloture
+                    : null;
+                if (phrase is not null)
+                {
+                    var dejaEnvoye = _envoye.ToString() + sortie;
+                    var separateur = dejaEnvoye.Length == 0 || char.IsWhiteSpace(dejaEnvoye[^1]) ? string.Empty : " ";
+                    sortie.Append(separateur).Append(phrase);
+                }
+                sortie.Append(blancFinal);
             }
         }
     }

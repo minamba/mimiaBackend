@@ -6,7 +6,8 @@ namespace SchoolWebApp.Tests
     /// <summary>
     /// Signalement #68 (Adam, bac blanc, Terminale, Yann) : évaluation notée proposée « tout de suite » à ≈ 10 min de la
     /// fin, puis retirée au « oui » faute de temps ; retest du 24/11 (KO 2) : proposée encore à 9 min 02. Garantie du code
-    /// en sortie : sous 12 min, la proposition est remplacée par un rendez-vous au prochain cours.
+    /// en sortie : sous 12 min, la proposition est retirée (sans promesse), les balises restent intactes.
+    /// v2 (CORRIGER d'Ismail) : toutes ses sondes (revues/ko-68/ismail-v1/garde68.py) sont rejouées ici.
     /// </summary>
     public class Signalement68PropositionEvaluationTests
     {
@@ -38,23 +39,33 @@ namespace SchoolWebApp.Tests
             return sortie.Append(f.Terminer()).ToString();
         }
 
+        private static string Filtrer(string texte, int secondes, int taille, out bool remplacee)
+        {
+            var f = PropositionEvaluationGarde.Depuis("ok", secondes, TypeAccueil.Aucun, FilOrdinaire)!;
+            var sortie = Passer(f, texte, taille);
+            remplacee = f.Remplacee;
+            return sortie;
+        }
+
         [Theory]
         [InlineData(1)]
         [InlineData(7)]
         [InlineData(5000)]
-        public void Cas1_message_exact_a_633s_remplace(int taille)
+        public void Cas1_message_exact_a_633s_retire_sans_promesse(int taille)
         {
             var f = PropositionEvaluationGarde.Depuis(Declencheur("Elle diminue.", 633), 633, TypeAccueil.Aucun, FilOrdinaire);
             Assert.NotNull(f);
             var sortie = Passer(f!, Cas1, taille);
             Assert.Equal("C'est juste : la vitesse diminue quand la concentration baisse. " + PropositionEvaluationGarde.Relance, sortie);
             Assert.True(f!.Remplacee);
+            Assert.DoesNotContain("prochain", sortie);
         }
 
         [Theory]
         [InlineData(1)]
+        [InlineData(7)]
         [InlineData(5000)]
-        public void Cas2_retest_a_542s_remplace(int taille)
+        public void Cas2_retest_a_542s_retire(int taille)
         {
             var f = PropositionEvaluationGarde.Depuis(Declencheur("k = 0,05 s-1", 542), 542, TypeAccueil.Aucun, FilOrdinaire)!;
             var sortie = Passer(f, Cas2, taille);
@@ -62,11 +73,151 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
-        public void Sous_deux_minutes_rendez_vous_sans_relance()
+        public void Sous_deux_minutes_retire_sans_relance()
         {
             var f = PropositionEvaluationGarde.Depuis("ok", 100, TypeAccueil.Aucun, FilOrdinaire)!;
-            Assert.EndsWith(PropositionEvaluationGarde.RendezVous, Passer(f, Cas1, 5000));
+            Assert.Equal("C'est juste : la vitesse diminue quand la concentration baisse. ", Passer(f, Cas1, 5000));
         }
+
+        // ---- Balises jamais touchées (D1 d'Ismail et variantes) ----
+
+        private const string Cloture =
+            "\n[RAPPORT]\nnotions: cinétique\n[/RAPPORT]\n[FIN_SEANCE]";
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void Sous_deux_minutes_proposition_retiree_rapport_et_fin_seance_intacts(int taille)
+        {
+            var texte = "Bravo pour ce cours. Tu veux une petite évaluation notée maintenant ?" + Cloture;
+            var sortie = Filtrer(texte, 100, taille, out var remplacee);
+            Assert.True(remplacee);
+            Assert.Equal("Bravo pour ce cours. " + Cloture, sortie);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void Proposition_avant_une_ardoise_ardoise_intacte(int taille)
+        {
+            const string ardoise = "\n[ARDOISE]\nx = 2\n[/ARDOISE]";
+            var sortie = Filtrer("Tu veux une évaluation notée maintenant ?" + ardoise, 500, taille, out _);
+            Assert.Equal(PropositionEvaluationGarde.Relance + ardoise, sortie);
+        }
+
+        // ---- Sondes d'Ismail : faux positifs, le texte ne change pas ----
+
+        [Theory]
+        // A1 / A2 / A3 : évaluation passée, rendue, ou contrôle de l'élève.
+        [InlineData("Tu as eu 14/20 à ton évaluation notée, bravo ! Maintenant, on peut revoir ensemble l'erreur de la question 2 ? Relis ta ligne 3.")]
+        [InlineData("Tu veux revoir une question de l'évaluation notée ? Sinon on passe à la demi-vie.")]
+        [InlineData("Pour réussir ton contrôle noté de vendredi, on peut revoir la demi-vie maintenant. Calcule t1/2 pour k = 0,05 s-1.")]
+        // B1-B4 : « contrôle » = vérification, interrogation / interrogative (grammaire).
+        [InlineData("On fait un petit contrôle : remplace x par 2 dans ton équation. Tu trouves combien ?")]
+        [InlineData("Très bien. Fais maintenant un contrôle de cohérence de tes unités : mol/L/s, c'est bon ? Ensuite on passe à la question 3.")]
+        [InlineData("Bravo ! Maintenant, transforme cette phrase en une interrogation partielle : « Tu pars à Lyon. »")]
+        [InlineData("Tu veux essayer une interrogative avec inversion ? Exemple : « Pars-tu ? »")]
+        // C1-C3 : rendez-vous hors de l'ancienne liste.
+        [InlineData("Je te propose une petite évaluation notée à notre prochain rendez-vous. Pour l'instant, exercice 3 : calcule la vitesse à t = 20 s.")]
+        [InlineData("Tu veux qu'on fasse une petite évaluation la séance prochaine ? Pour l'instant, exercice 3 : calcule la vitesse à t = 20 s.")]
+        [InlineData("On fera une petite évaluation notée lundi, tu veux ? En attendant, exercice 3.")]
+        // Contre-cas de la v1.
+        [InlineData("Bravo ! On fera une évaluation notée au prochain cours pour vérifier tout ça.")]
+        [InlineData("Tu veux qu'on fasse une petite évaluation au début de la prochaine séance ?")]
+        [InlineData("Pour ton contrôle de vendredi, on peut revoir la demi-vie maintenant.")]
+        [InlineData("Très bien. On passe à l'exercice suivant : calcule t1/2.")]
+        [InlineData("Tu as déjà fait une évaluation notée sur ce chapitre, on peut passer à la suite ?")]
+        public void Sondes_faux_positifs_texte_inchange(string texte)
+        {
+            foreach (var taille in new[] { 1, 7, 5000 })
+            {
+                Assert.Equal(texte, Filtrer(texte, 500, taille, out var remplacee));
+                Assert.False(remplacee);
+            }
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void Sonde_D1_cloture_sous_deux_minutes_inchangee(int taille)
+        {
+            var texte = "Bravo pour ce cours. Tu as fait un vrai contrôle de tes unités maintenant, c'est un bon réflexe. À bientôt !" + Cloture;
+            Assert.Equal(texte, Filtrer(texte, 100, taille, out var remplacee));
+            Assert.False(remplacee);
+        }
+
+        [Fact]
+        public void Evaluation_deja_rendue_dans_la_seance_pas_de_garde()
+        {
+            (string?, string?)[] fil =
+            [
+                ("assistant", "Note : 14/20.\n[EVALUATION]\nnote: 14\n[/EVALUATION]"),
+                ("user", "merci"),
+                ("assistant", "On passe à la demi-vie : calcule t1/2."),
+            ];
+            Assert.Null(PropositionEvaluationGarde.Depuis("46 s", 500, TypeAccueil.Aucun, fil));
+        }
+
+        // ---- Le prof tient parole : message précédent qui parle d'une évaluation, quelle que soit la tournure ----
+
+        [Theory]
+        [InlineData("On termine par une évaluation notée ?")]
+        [InlineData("Une petite évaluation notée pour finir, ça te tente ?")]
+        [InlineData("Prêt pour une évaluation notée de trois questions ?")]
+        [InlineData("Et si on finissait par une évaluation notée ?")]
+        [InlineData("On s'y met : une évaluation notée de trois questions ?")]
+        [InlineData("Je te propose une évaluation notée. On y va ?")]
+        public void Proposition_au_message_precedent_le_prof_tient_parole(string precedent)
+        {
+            (string?, string?)[] fil = [("user", "Elle diminue."), ("assistant", precedent)];
+            Assert.Null(PropositionEvaluationGarde.Depuis(Declencheur("Oui !", 596), 596, TypeAccueil.Aucun, fil));
+            Assert.True(PropositionEvaluationGarde.ProposeMaintenant(precedent));
+        }
+
+        [Fact]
+        public void Proposition_au_message_precedent_acceptee_cas1()
+        {
+            (string?, string?)[] fil = [("user", "Elle diminue."), ("assistant", Cas1)];
+            Assert.Null(PropositionEvaluationGarde.Depuis(Declencheur("Oui, on la fait maintenant.", 596), 596, TypeAccueil.Aucun, fil));
+        }
+
+        // ---- 🟡 d'Ismail : pas d'amorce orpheline, pas de question en suspens doublée ----
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(5000)]
+        public void Amorce_retiree_avec_la_proposition(int taille)
+        {
+            var texte = "Bravo, tout est juste. Voici ce que je te propose :\nUne petite évaluation notée de trois questions, tu es partant ?";
+            Assert.Equal("Bravo, tout est juste. " + PropositionEvaluationGarde.Relance, Filtrer(texte, 500, taille, out _));
+        }
+
+        [Fact]
+        public void Amorce_sans_proposition_inchangee()
+        {
+            const string texte = "Voici ce que je te propose :\nCalcule t1/2 pour k = 0,05 s-1.";
+            Assert.Equal(texte, Filtrer(texte, 500, 3, out var remplacee));
+            Assert.False(remplacee);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(5000)]
+        public void Question_en_suspens_pas_de_relance(int taille)
+        {
+            var texte = "Tu as compris pourquoi t1/2 ne dépend pas de [A]0 ? Tu veux une évaluation notée maintenant ?";
+            Assert.Equal("Tu as compris pourquoi t1/2 ne dépend pas de [A]0 ? ", Filtrer(texte, 500, taille, out var remplacee));
+            Assert.True(remplacee);
+        }
+
+        [Fact]
+        public void Tout_le_message_etait_la_proposition_sous_deux_minutes_mot_de_cloture() =>
+            Assert.Equal(PropositionEvaluationGarde.Cloture,
+                Filtrer("Tu veux une petite évaluation notée maintenant ?", 100, 5000, out _));
 
         // ---- Contre-épreuves : rien ne change ----
 
@@ -92,13 +243,6 @@ namespace SchoolWebApp.Tests
             Assert.Null(PropositionEvaluationGarde.Depuis(Declencheur(eleve, 650), 650, TypeAccueil.Aucun, FilOrdinaire));
 
         [Fact]
-        public void Proposition_au_message_precedent_acceptee_le_prof_tient_parole()
-        {
-            (string?, string?)[] fil = [("user", "Elle diminue."), ("assistant", Cas1)];
-            Assert.Null(PropositionEvaluationGarde.Depuis(Declencheur("Oui, on la fait maintenant.", 596), 596, TypeAccueil.Aucun, fil));
-        }
-
-        [Fact]
         public void Evaluation_ouverte_ou_engagee_pas_de_garde()
         {
             (string?, string?)[] ouverte = [("assistant", "Top départ ! Question 1 : … [DEBUT_EVALUATION]"), ("user", "12")];
@@ -107,25 +251,12 @@ namespace SchoolWebApp.Tests
             Assert.Null(PropositionEvaluationGarde.Depuis("cahier", 400, TypeAccueil.Aucun, engagee));
         }
 
-        [Theory]
-        [InlineData("Bravo ! On fera une évaluation notée au prochain cours pour vérifier tout ça.")]
-        [InlineData("Tu veux qu'on fasse une petite évaluation au début de la prochaine séance ?")]
-        [InlineData("Pour ton contrôle de vendredi, on peut revoir la demi-vie maintenant.")]
-        [InlineData("Très bien. On passe à l'exercice suivant : calcule t1/2.")]
-        public void Pas_une_proposition_pour_maintenant_texte_inchange(string texte)
-        {
-            var f = PropositionEvaluationGarde.Depuis("ok", 500, TypeAccueil.Aucun, FilOrdinaire)!;
-            Assert.Equal(texte, Passer(f, texte, 3));
-            Assert.False(f.Remplacee);
-        }
-
         [Fact]
         public void Proposition_qui_engage_tout_de_suite_part_telle_quelle()
         {
             const string texte = "On fait une petite évaluation notée maintenant. Tu préfères le cahier ou l'ordinateur ? [SUPPORT_EVALUATION]";
-            var f = PropositionEvaluationGarde.Depuis("ok", 500, TypeAccueil.Aucun, FilOrdinaire)!;
-            Assert.Equal(texte, Passer(f, texte, 4));
-            Assert.False(f.Remplacee);
+            Assert.Equal(texte, Filtrer(texte, 500, 4, out var remplacee));
+            Assert.False(remplacee);
         }
     }
 }
