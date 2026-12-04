@@ -395,7 +395,7 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
-        public async Task Un_template_sans_ces_variables_ne_lit_ni_les_parents_ni_Stripe()
+        public async Task Un_template_sans_ces_variables_lit_le_parent_pour_son_prenom_mais_jamais_Stripe()
         {
             var c = Controleur("<!DOCTYPE html><html><body><p>Bonjour {{prenom}}, une information.</p></body></html>\n" + HtmlComplet.Marqueur);
             var factures = new FacturesFactices(FactureOuverte());
