@@ -46,6 +46,8 @@ namespace SchoolWebApp.Api.Services
             // #106 : les balises [TYPE_…] inventées partent aussi, aux mêmes quatre passages — voir BalisesInventees.
             // #113 : et une balise de bilan mal écrite reprend son vrai nom (masquée au front), bloc vide retiré.
             texte = BalisesInventees.Retirer(BalisesMalEcrites.Corriger(texte));
+            // #123 : une phrase entre crochets perd ses crochets (fait recopié : retiré) — voir CrochetsDeRegie.
+            texte = CrochetsDeRegie.Retirer(texte);
 
             if (string.IsNullOrEmpty(texte) || texte.IndexOf('(') < 0)
             {
@@ -168,6 +170,7 @@ namespace SchoolWebApp.Api.Services
             private readonly BalisesInventees.Filtre _balises = new();
             private readonly RelectureCachee.Filtre _relecture = new();
             private readonly BalisesMalEcrites.Filtre _malEcrites = new();
+            private readonly CrochetsDeRegie.Filtre _crochets = new();
             private string _blancsAvant = string.Empty;
             private string _blancs = string.Empty;
             private int _profondeur;
@@ -180,7 +183,8 @@ namespace SchoolWebApp.Api.Services
             // #106 : d'abord les balises [TYPE_…] inventées — voir BalisesInventees.
             // #89 KO lot 7 : avant elles, le bloc de relecture — voir RelectureCachee.
             // #113 : puis une balise de bilan mal écrite reprend son vrai nom — voir BalisesMalEcrites.
-            public string Passer(string? fragment) => PasserSansBalises(_balises.Passer(_malEcrites.Passer(_relecture.Passer(fragment))));
+            // #123 : puis une phrase entre crochets perd ses crochets — voir CrochetsDeRegie.
+            public string Passer(string? fragment) => PasserSansBalises(_crochets.Passer(_balises.Passer(_malEcrites.Passer(_relecture.Passer(fragment)))));
 
             private string PasserSansBalises(string? fragment)
             {
@@ -219,8 +223,8 @@ namespace SchoolWebApp.Api.Services
             public string Terminer()
             {
                 // Ce que le filtre des balises retenait encore passe d'abord par celui des apartés.
-                var sortie = new StringBuilder(PasserSansBalises(_balises.Passer(_malEcrites.Passer(_relecture.Terminer()) + _malEcrites.Terminer())));
-                sortie.Append(PasserSansBalises(_balises.Terminer()));
+                var sortie = new StringBuilder(PasserSansBalises(_crochets.Passer(_balises.Passer(_malEcrites.Passer(_relecture.Terminer()) + _malEcrites.Terminer()))));
+                sortie.Append(PasserSansBalises(_crochets.Passer(_balises.Terminer()) + _crochets.Terminer()));
 
                 if (_profondeur > 0)
                 {
