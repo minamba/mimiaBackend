@@ -55,6 +55,20 @@ namespace SchoolWebApp.Api.Services
         [GeneratedRegex(@"^[ \t]*remarque[ \t]*:[ \t]*", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
         private static partial Regex SeparateurRemarque();
 
+        /// <summary>
+        /// UN BLOC [DICTEE_CORRIGEE] ÉCRIT PENDANT LA REPRISE D'UNE DICTÉE ARCHIVÉE FERME CETTE DICTÉE, IL N'EN CRÉE PAS UNE
+        /// AUTRE — signalement #125 (Adam, CE1, 30/11/2026). Dictée 12 reprise par son numéro ([DICTEE_AU_TABLEAU]12),
+        /// « riz » réécrit juste, le professeur écrit [DICTEE_CORRIGEE] titre « riz, lit, pain » : le serveur l'archivait
+        /// comme une NOUVELLE dictée (14), avec le texte et la copie relus dans la conversation, ceux de la dictée 13
+        /// (« dos. pot. nid. » / « do pot ni »). Le parent voyait « riz, lit, pain » deux fois, dont une fausse.
+        /// <paramref name="etatAvantLeTour"/> = <see cref="EtatCorrection"/> lu sur les messages du professeur AVANT sa
+        /// réponse : une reprise par numéro encore ouverte veut dire que le bloc parle de CETTE dictée, déjà en base
+        /// (sa fin est constatée par les faits du serveur, #117). Une nouvelle dictée passe toujours par [DICTEE], qui
+        /// ferme la reprise avant sa copie : elle n'est pas concernée.
+        /// </summary>
+        public static bool BlocDeLaReprise(CorrectionDictee etatAvantLeTour) =>
+            etatAvantLeTour.Ouverte && etatAvantLeTour.DicteeId is not null;
+
         /// <summary>La dictée archivée dans ce message, ou null.</summary>
         public static DicteeDeclaree? Lire(string? message)
         {

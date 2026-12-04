@@ -5964,7 +5964,10 @@ namespace SchoolWebApp.Api.Builders.impl
                     conversationId, contexte.Eleve.Id, resultat.TexteComplet, ct);
 
                 await EnregistrerDicteeAsync(
-                    conversationId, contexte.Eleve.Id, resultat.TexteComplet, ct);
+                    conversationId, contexte.Eleve.Id, resultat.TexteComplet,
+                    // #125 : la reprise ouverte avant ce tour, ou celle que l'application vient de remettre à l'arrivée.
+                    LecteurDictee.BlocDeLaReprise(correctionDictee) ? correctionDictee : LecteurDictee.EtatCorrection([enTete]),
+                    ct);
 
                 await SupprimerDicteeAsync(
                     conversationId, contexte.Eleve.Id, resultat.TexteComplet, ct);
@@ -6211,10 +6214,19 @@ namespace SchoolWebApp.Api.Builders.impl
         /// qui manque, jamais la conversation qui échoue.
         /// </summary>
         private async Task EnregistrerDicteeAsync(
-            int conversationId, int eleveId, string texte, CancellationToken ct)
+            int conversationId, int eleveId, string texte, CorrectionDictee reprise, CancellationToken ct)
         {
             var declaree = LecteurDictee.Lire(texte);
             if (declaree is null) return;
+
+            // #125 : pendant la reprise d'une dictée archivée, le bloc ferme CETTE dictée — pas de nouvelle ligne.
+            if (LecteurDictee.BlocDeLaReprise(reprise))
+            {
+                _logger.LogInformation(
+                    "Bloc de dictee corrigee de la reprise {DicteeId} : aucune nouvelle dictee archivee (conversation {ConversationId}).",
+                    reprise.DicteeId, conversationId);
+                return;
+            }
 
             try
             {
