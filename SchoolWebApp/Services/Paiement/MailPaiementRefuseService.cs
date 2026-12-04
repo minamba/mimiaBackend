@@ -153,6 +153,9 @@ namespace SchoolWebApp.Api.Services.Paiement
             return parti ? ResultatMailRefus.Envoye : ResultatMailRefus.Echec;
         }
 
+        /// <summary>Le temps laissé à Stripe pour lister les factures d'un parent (envoi et aperçu à la main).</summary>
+        public TimeSpan DelaiStripe { get; init; } = TimeSpan.FromSeconds(5);
+
         public async Task<VariablesRefus> VariablesPourParentAsync(Parent parent, CancellationToken ct = default)
         {
             var etat = await _abonnements.GetEtatQuotaAsync(parent.Id, ct);
@@ -165,14 +168,21 @@ namespace SchoolWebApp.Api.Services.Paiement
             }
             else
             {
+                // STRIPE LENT OU EN PANNE (contrôle d'Ismail, 04/12/2026) : délai court, puis on retombe sur « sans facture »
+                // (bouton vers le forfait + avertissement) au lieu de bloquer l'aperçu ou l'envoi de l'admin.
+                using var delai = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                delai.CancelAfter(DelaiStripe);
                 try
                 {
-                    facture = _factures is null ? null : await _factures.DerniereFactureOuverteAsync(parent.StripeClientId!, ct);
+                    facture = _factures is null ? null : await _factures.DerniereFactureOuverteAsync(parent.StripeClientId!, delai.Token);
                 }
-                catch (StripeException ex)
+                catch (Exception ex) when (
+                    ex is StripeException or HttpRequestException
+                    || (ex is OperationCanceledException && !ct.IsCancellationRequested))
                 {
                     _logger.LogWarning(ex, "Factures Stripe illisibles pour le parent {Parent}.", parent.Id);
-                    avertissement = "Les factures Stripe de ce parent n’ont pas pu être lues.";
+                    facture = null;
+                    avertissement = "Les factures Stripe de ce parent n’ont pas pu être lues (Stripe indisponible ou trop lent).";
                 }
             }
 

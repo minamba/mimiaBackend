@@ -698,6 +698,17 @@ namespace SchoolWebApp.Api.Controllers
             // son lien de désinscription signé, le pied commercial et les en-têtes `List-Unsubscribe`.
             var promotion = requete?.Promotion == true;
 
+            // « PAIEMENT REFUSÉ » + « PROMOTION » (contrôle d'Ismail, 04/12/2026) : un courriel de service (montant, facture)
+            // n'est jamais une offre. Refusé avant tout envoi : décocher « Promotion ».
+            if (promotion && SchoolWebApp.Api.Services.Paiement.MailPaiementRefuseService.Emploie(detail.Sujet, detail.Titre, detail.Texte))
+            {
+                return BadRequest(new
+                {
+                    code = "refus_avec_promotion",
+                    message = "Ce template est un courriel de service (montant, facture à régler) : décochez « Promotion » pour l’envoyer.",
+                });
+            }
+
             // `{{lien_desinscription}}` SANS LA CASE : un modèle d'offre envoyé comme une correspondance. Refusé, comme pour
             // la diffusion à tous : cocher « Promotion » ou retirer la variable.
             if (!promotion && DiffusionService.ContientLienDesinscription(detail.Sujet, detail.Titre, detail.Texte))

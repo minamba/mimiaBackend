@@ -48,14 +48,16 @@ namespace SchoolWebApp.Tests
         private static Parent Parent15(string? client = "cus_test") =>
             new() { Id = 15, Prenom = "Zoé <b>&</b>", Mail = "parent@exemple.invalid", StripeClientId = client };
 
-        private sealed class FacturesFactices(Invoice? facture) : IFacturesStripe
+        private sealed class FacturesFactices(Invoice? facture, Exception? panne = null, bool traine = false) : IFacturesStripe
         {
             public int Appels { get; private set; }
 
-            public Task<Invoice?> DerniereFactureOuverteAsync(string clientStripe, CancellationToken ct = default)
+            public async Task<Invoice?> DerniereFactureOuverteAsync(string clientStripe, CancellationToken ct = default)
             {
                 Appels++;
-                return Task.FromResult(facture);
+                if (panne is not null) throw panne;
+                if (traine) await Task.Delay(Timeout.Infinite, ct);
+                return facture;
             }
         }
 
@@ -69,7 +71,7 @@ namespace SchoolWebApp.Tests
                 NullLogger<JetonDesabonnement>.Instance),
             NullLogger<DiffusionService>.Instance);
 
-        private static MailPaiementRefuseService Service(Invoice? facture, DateTime? impayeDepuis = null)
+        private static MailPaiementRefuseService Service(Invoice? facture, DateTime? impayeDepuis = null, IFacturesStripe? factures = null)
         {
             var abonnements = new Mock<IAbonnementRepository>();
             abonnements.Setup(a => a.GetEtatQuotaAsync(15, It.IsAny<CancellationToken>()))
@@ -83,7 +85,7 @@ namespace SchoolWebApp.Tests
                 abonnements.Object, Mock.Of<IModeleMailRepository>(), new ComposeurModeleMail(Diffusion()),
                 Mock.Of<IServiceEmail>(), Mock.Of<IEnvoiAutomatiqueRepository>(), Options.Create(new OptionsStripe()),
                 NullLogger<MailPaiementRefuseService>.Instance, Options.Create(new OptionsEmail { UrlSite = "https://mimia.fr" }),
-                new FacturesFactices(facture));
+                factures ?? new FacturesFactices(facture)) { DelaiStripe = TimeSpan.FromMilliseconds(200) };
         }
 
         private static Invoice FactureOuverte() => new()
@@ -155,13 +157,13 @@ namespace SchoolWebApp.Tests
         private const int IdModele = 12;
 
         private static (ModelesMailController Controleur, List<IDictionary<string, string>> Envois, Mock<IServiceEmail> Email)
-            Controleur()
+            Controleur(string? texte = null)
         {
             var modeles = new Mock<IModeleMailRepository>();
             modeles.Setup(m => m.GetDetailAsync(IdModele, It.IsAny<CancellationToken>())).ReturnsAsync(new ModeleMailDetail
             {
                 Id = IdModele, Nature = NatureModeleMail.Diffusion, Nom = "Paiement refusé - carte à mettre à jour",
-                Sujet = "Votre paiement n'est pas passé", Titre = "", Texte = Html(),
+                Sujet = "Votre paiement n'est pas passé", Titre = "", Texte = texte ?? Html(),
             });
             modeles.Setup(m => m.GetPiecesAsync(IdModele, It.IsAny<CancellationToken>())).ReturnsAsync([]);
 
@@ -204,9 +206,9 @@ namespace SchoolWebApp.Tests
 
         private static Task<IActionResult> Envoyer(
             (ModelesMailController Controleur, List<IDictionary<string, string>> Envois, Mock<IServiceEmail> Email) c,
-            Mock<IParentRepository> parents, MailPaiementRefuseService service) =>
+            Mock<IParentRepository> parents, MailPaiementRefuseService service, bool promotion = false) =>
             c.Controleur.EnvoyerAUnParent(
-                IdModele, new ModelesMailController.EnvoiParentRequest { Destinataire = "parent@exemple.invalid" },
+                IdModele, new ModelesMailController.EnvoiParentRequest { Destinataire = "parent@exemple.invalid", Promotion = promotion },
                 c.Email.Object, Mock.Of<IBannissementRepository>(), Boites().Object, Mock.Of<IEnvoiAutomatiqueRepository>(),
                 Mock.Of<IJetonDesabonnement>(), parents.Object, service, CancellationToken.None, depuis: "support");
 
@@ -308,6 +310,103 @@ namespace SchoolWebApp.Tests
             Assert.Contains("Camille", html);
             Assert.DoesNotContain("Aperçu admin", html);
             parents.Verify(p => p.GetParentByMailAsync(It.IsAny<string>()), Times.Never);
+        }
+
+        // ------------------------------------------------- contrôle d'Ismail (04/12/2026)
+
+        public static TheoryData<Exception> Pannes => new()
+        {
+            new StripeException("panne Stripe"),
+            new HttpRequestException("réseau coupé"),
+            new TaskCanceledException("délai du client HTTP dépassé"),
+        };
+
+        [Theory]
+        [MemberData(nameof(Pannes))]
+        public async Task Stripe_en_panne_retombe_sur_sans_facture(Exception panne)
+        {
+            var lues = await Service(null, factures: new FacturesFactices(FactureOuverte(), panne)).VariablesPourParentAsync(Parent15());
+
+            Assert.False(lues.FactureOuverte);
+            Assert.Contains("n’ont pas pu être lues", lues.Avertissement);
+            Assert.Contains("Mon compte › Forfait", lues.Avertissement);
+            Assert.Equal(Forfait, lues.Variables["lienReglement"].Lien);
+        }
+
+        [Fact]
+        public async Task Stripe_trop_lent_coupe_au_delai_et_retombe_sur_sans_facture()
+        {
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            var lues = await Service(null, factures: new FacturesFactices(FactureOuverte(), traine: true)).VariablesPourParentAsync(Parent15());
+
+            Assert.True(chrono.Elapsed < TimeSpan.FromSeconds(3), $"attendu ~200 ms, mesuré {chrono.Elapsed}");
+            Assert.False(lues.FactureOuverte);
+            Assert.Equal(Forfait, lues.Variables["lienReglement"].Lien);
+        }
+
+        [Fact]
+        public async Task Le_delai_Stripe_par_defaut_est_court()
+        {
+            var service = new MailPaiementRefuseService(
+                Mock.Of<IAbonnementRepository>(), Mock.Of<IModeleMailRepository>(), Mock.Of<IComposeurModeleMail>(),
+                Mock.Of<IServiceEmail>(), Mock.Of<IEnvoiAutomatiqueRepository>(), Options.Create(new OptionsStripe()),
+                NullLogger<MailPaiementRefuseService>.Instance);
+            Assert.Equal(TimeSpan.FromSeconds(5), service.DelaiStripe);
+            await Task.CompletedTask;
+        }
+
+        [Fact]
+        public async Task Une_annulation_par_l_admin_n_est_pas_avalee()
+        {
+            using var annule = new CancellationTokenSource();
+            annule.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                Service(null, factures: new FacturesFactices(FactureOuverte(), traine: true)).VariablesPourParentAsync(Parent15(), annule.Token));
+        }
+
+        [Fact]
+        public async Task Envoye_a_un_parent_quand_Stripe_est_en_panne_part_avec_le_forfait_et_le_dit()
+        {
+            var c = Controleur();
+
+            var r = await Envoyer(c, Parents(Parent15()),
+                Service(null, factures: new FacturesFactices(FactureOuverte(), new HttpRequestException("réseau coupé"))));
+
+            var ok = Assert.IsType<OkObjectResult>(r);
+            Assert.Contains("n’ont pas pu être lues", (string)Champ(ok.Value!, "avertissement")!);
+            var html = Assert.Single(c.Envois)[HtmlComplet.Cle];
+            Assert.Contains($"href=\"{Forfait}\"", html);
+            Assert.DoesNotContain("{{", html);
+        }
+
+        [Fact]
+        public async Task Avec_Promotion_coche_un_template_paiement_refuse_est_refuse_sans_envoi()
+        {
+            var c = Controleur();
+            var factures = new FacturesFactices(FactureOuverte());
+            var parents = Parents(Parent15());
+
+            var r = await Envoyer(c, parents, Service(null, factures: factures), promotion: true);
+
+            var refus = Assert.IsType<BadRequestObjectResult>(r);
+            Assert.Equal("refus_avec_promotion", Champ(refus.Value!, "code"));
+            Assert.Empty(c.Envois);
+            Assert.Equal(0, factures.Appels);
+        }
+
+        [Fact]
+        public async Task Un_template_sans_ces_variables_ne_lit_ni_les_parents_ni_Stripe()
+        {
+            var c = Controleur("<!DOCTYPE html><html><body><p>Bonjour {{prenom}}, une information.</p></body></html>\n" + HtmlComplet.Marqueur);
+            var factures = new FacturesFactices(FactureOuverte());
+            var parents = Parents(Parent15());
+
+            var r = await Envoyer(c, parents, Service(null, factures: factures));
+
+            Assert.IsType<OkObjectResult>(r);
+            Assert.Single(c.Envois);
+            parents.Verify(p => p.GetParentByMailAsync(It.IsAny<string>()), Times.Never);
+            Assert.Equal(0, factures.Appels);
         }
     }
 }
