@@ -272,6 +272,11 @@ namespace SchoolWebApp.Api.Services
             // jamais d'approbation : le code répond toujours par le comptage (voir ProcheDe.Garde).
             var procheGarde = conversation.AgentSlug == "agent-maths" ? ProcheDe.Garde.Depuis(messageEleve, dernierDuProf) : null;
 
+            // #68 : pas de proposition d'évaluation notée sous 12 min (elle serait retirée au « oui »). Garanti par le code,
+            // en sortie, juste avant la garde de fin. Voir PropositionEvaluationGarde.
+            var propositionEvaluation = PropositionEvaluationGarde.Depuis(messageEleve, secondesRestantes, accueil,
+                historique.Select(m => ((string?)m.Role, (string?)m.Contenu)));
+
             // #124 (lot 16) : pas de clôture ([FIN_SEANCE], adieux, bilan) tant qu'il reste du temps et que l'élève ne part pas.
             // Garanti par le code, en sortie, en dernier. Voir FinPrematureeGarde.
             var finPrematuree = FinPrematureeGarde.Depuis(messageEleve, secondesRestantes, accueil);
@@ -311,6 +316,7 @@ namespace SchoolWebApp.Api.Services
                     if (garde is not null) redresse = garde.Passer(redresse);
                     if (procheGarde is not null) redresse = procheGarde.Passer(redresse);
                     if (sansAnglais is not null) redresse = sansAnglais.Passer(redresse);
+                    if (propositionEvaluation is not null) redresse = propositionEvaluation.Passer(redresse);
                     if (finPrematuree is not null) redresse = finPrematuree.Passer(redresse);
                     if (redresse.Length == 0) continue;
                     texte.Append(redresse);
@@ -376,6 +382,13 @@ namespace SchoolWebApp.Api.Services
                 if (sansAnglais.Remplacements > 0)
                     _logger.LogInformation("Anglais dans la consigne remplace par le code ({Nombre}) (conversation {ConversationId}).",
                         sansAnglais.Remplacements, conversation.Id);
+            }
+            if (propositionEvaluation is not null)
+            {
+                finDuTableau = propositionEvaluation.Passer(finDuTableau) + propositionEvaluation.Terminer();
+                if (propositionEvaluation.Remplacee)
+                    _logger.LogInformation("Proposition d'evaluation sous 12 min remplacee par le code ({Secondes} s restantes) (conversation {ConversationId}).",
+                        secondesRestantes, conversation.Id);
             }
             if (finPrematuree is not null)
             {
