@@ -22,10 +22,13 @@ namespace SchoolWebApp.Api.Services
             var propre = (sujet ?? string.Empty).Trim();
             if (!perimetreConnu || propre.Length == 0 || TitreDeControle.EstGenerique(propre, matiereLibelle)) return string.Empty;
 
-            return $"Son sujet (« {propre} ») fixe ce que vous travaillez : chaque élément qu'il y nomme passe AVANT toute "
-                + "autre notion, même voisine ou de son programme. N'élargis de toi-même (autres verbes, autres règles) que "
-                + "quand tout son sujet a été vu ou s'il le demande, et n'écris dans [CONTROLE_NOTIONS] que des notions de "
-                + "ce sujet. ";
+            // PROGRAMME DÉJÀ LISTÉ = DANS LE CADRE (CORRIGER d'Ismail, 04/12) : le programme connu peut contenir plus
+            // que le sujet tapé, et [CONTROLE_PRET] + « travaille les notions où il hésite » portent sur TOUT ce
+            // programme. Seul est interdit ce qui n'est NI dans le sujet NI dans le programme listé ici.
+            return $"Son sujet (« {propre} ») fixe ce que vous travaillez : chaque élément qu'il y nomme passe en "
+                + "priorité. N'ajoute de toi-même aucune notion qui n'est ni dans ce sujet ni dans le programme déjà "
+                + "listé ici (pas d'autres verbes ni d'autres règles « du même type »), sauf s'il le demande ; dans "
+                + "[CONTROLE_NOTIONS], n'écris que des notions de ce sujet ou de ce programme. ";
         }
     }
 }
