@@ -1,138 +1,89 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Microsoft.Extensions.Options;
 using SchoolWebApp.Api.Services.Notifications;
-using Stripe;
+using SchoolWebApp.Domain.Models;
+using SchoolWebApp.Domain.Repositories;
 
 namespace SchoolWebApp.Api.Services.Paiement
 {
     /// <summary>
-    /// Ce que Stripe dit d'un code promo (promotion code + son coupon), lu en LECTURE SEULE.
-    /// Dates en UTC ; `MontantOff` en centimes ; `Duree` = once | repeating | forever.
-    /// </summary>
-    public record CodePromoStripe(
-        string Code,
-        bool Actif,
-        DateTime? ExpireLeUtc,
-        decimal? PourcentOff,
-        long? MontantOff,
-        string? Devise,
-        string? Duree,
-        long? DureeMois,
-        bool CouponValide,
-        DateTime? CouponJusquAuUtc,
-        long? Maximum,
-        long Utilisations);
-
-    /// <summary>Lecture des codes promo chez Stripe. Aucune écriture.</summary>
-    public interface ICodesPromoStripe
-    {
-        /// <summary>Le code de ce nom (insensible à la casse, comme chez Stripe) ; null s'il n'existe pas.</summary>
-        Task<CodePromoStripe?> LireAsync(string code, CancellationToken ct = default);
-    }
-
-    public class CodesPromoStripe : ICodesPromoStripe
-    {
-        private readonly IOptions<OptionsStripe> _options;
-
-        public CodesPromoStripe(IOptions<OptionsStripe> options) => _options = options;
-
-        public async Task<CodePromoStripe?> LireAsync(string code, CancellationToken ct = default)
-        {
-            var reglages = _options.Value;
-            if (!reglages.EstConfigure) throw new InvalidOperationException("Stripe n'est pas configuré sur ce serveur.");
-
-            var liste = await new PromotionCodeService(new StripeClient(reglages.CleSecrete)).ListAsync(
-                new PromotionCodeListOptions
-                {
-                    Code = code,
-                    Limit = 10,
-                    Expand = ["data.promotion.coupon"],
-                },
-                cancellationToken: ct);
-
-            // Un seul code ACTIF peut porter un nom donné ; à défaut, le plus récent (pour dire « désactivé » ou « expiré »).
-            var choisi = liste.Data
-                .OrderByDescending(p => p.Active)
-                .ThenByDescending(p => p.Created)
-                .FirstOrDefault();
-
-            return choisi is null ? null : Convertir(choisi);
-        }
-
-        internal static CodePromoStripe Convertir(PromotionCode p)
-        {
-            var coupon = p.Promotion?.Coupon;
-            return new CodePromoStripe(
-                p.Code,
-                p.Active,
-                p.ExpiresAt,
-                coupon?.PercentOff,
-                coupon?.AmountOff,
-                coupon?.Currency,
-                coupon?.Duration,
-                coupon?.DurationInMonths,
-                coupon is not null && coupon.Valid && coupon.Deleted != true,
-                coupon?.RedeemBy,
-                p.MaxRedemptions,
-                p.TimesRedeemed);
-        }
-    }
-
-    /// <summary>
     /// LE CODE PROMO DANS LES MAILS ADMIN (Min's, 05/12/2026) : un template qui emploie {{code_promo}}, {{remise}},
-    /// {{duree_remise}} ou {{validite_code}} ne part (diffusion ou envoi à un parent) qu'avec un code promo saisi,
-    /// ACTIF et non expiré chez Stripe ; ses valeurs viennent de Stripe, jamais d'une saisie.
+    /// {{duree_remise}} ou {{validite_code}} ne part (diffusion ou envoi à un parent) qu'avec un code promo saisi, ACTIF
+    /// et non expiré dans la table CodePromo de l'appli (Admin › Codes promo) ; ses valeurs viennent de cette table,
+    /// jamais d'une saisie ni de Stripe (le pourcentage est défini dans l'appli, Min's 4479). Lecture seule.
     /// </summary>
     public interface ICodePromoMail
     {
-        /// <summary>Les 4 variables du code, ou la raison du refus (message pour l'admin).</summary>
-        Task<(Dictionary<string, ValeurVariable>? Variables, string? Refus)> VariablesAsync(
+        /// <summary>Les 4 variables du code et le code lu, ou la raison du refus (message pour l'admin).</summary>
+        Task<(Dictionary<string, ValeurVariable>? Variables, string? Refus, CodePromoInfo? Code)> VariablesAsync(
             string? code, CancellationToken ct = default);
+
+        /// <summary>
+        /// Pourquoi CE parent ne doit pas recevoir ce code (déjà utilisé, réservé à un autre parent, abonné à une formule
+        /// que le code ne vise pas) ; null s'il peut le recevoir. Les mêmes règles que l'onglet « Parrainage et code promo ».
+        /// </summary>
+        Task<string?> ExclusionAsync(CodePromoInfo code, int parentId, CancellationToken ct = default);
     }
 
     public class CodePromoMailService : ICodePromoMail
     {
-        private readonly ICodesPromoStripe _stripe;
+        private readonly ICodesPromoRepository _codes;
+        private readonly IAbonnementRepository _abonnements;
         private readonly ILogger<CodePromoMailService> _logger;
 
-        public CodePromoMailService(ICodesPromoStripe stripe, ILogger<CodePromoMailService> logger)
+        public CodePromoMailService(
+            ICodesPromoRepository codes, IAbonnementRepository abonnements, ILogger<CodePromoMailService> logger)
         {
-            _stripe = stripe;
+            _codes = codes;
+            _abonnements = abonnements;
             _logger = logger;
         }
-
-        /// <summary>Stripe muet ou lent : on n'attend pas plus (l'admin réessaie).</summary>
-        public TimeSpan DelaiStripe { get; init; } = TimeSpan.FromSeconds(5);
 
         /// <summary>L'heure de référence (tests).</summary>
         public Func<DateTime> Maintenant { get; init; } = () => DateTime.UtcNow;
 
-        public async Task<(Dictionary<string, ValeurVariable>? Variables, string? Refus)> VariablesAsync(
+        public async Task<(Dictionary<string, ValeurVariable>? Variables, string? Refus, CodePromoInfo? Code)> VariablesAsync(
             string? code, CancellationToken ct = default)
         {
             var saisi = code?.Trim() ?? string.Empty;
-            if (saisi.Length == 0) return (null, CodePromoMail.RefusSansCode);
+            if (saisi.Length == 0) return (null, CodePromoMail.RefusSansCode, null);
 
-            CodePromoStripe? lu;
+            CodePromoInfo? lu;
             try
             {
-                using var delai = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                delai.CancelAfter(DelaiStripe);
-                lu = await _stripe.LireAsync(saisi, delai.Token);
+                lu = await _codes.TrouverAsync(saisi, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                // Le message d'erreur Stripe ne contient pas la clé ; on ne journalise que son type et son texte.
-                _logger.LogWarning("Code promo « {Code} » : lecture Stripe impossible ({Type} : {Message}).", saisi, ex.GetType().Name, ex.Message);
-                return (null, "Stripe n’a pas répondu pour vérifier le code promo : réessayez dans un instant.");
+                _logger.LogWarning(ex, "Code promo « {Code} » : lecture de la table impossible.", saisi);
+                return (null, "Le code promo n’a pas pu être vérifié : réessayez dans un instant.", null);
             }
 
-            return CodePromoMail.Variables(saisi, lu, Maintenant());
+            var (variables, refus) = CodePromoMail.Variables(saisi, lu, Maintenant());
+            return (variables, refus, refus is null ? lu : null);
+        }
+
+        public async Task<string?> ExclusionAsync(CodePromoInfo code, int parentId, CancellationToken ct = default)
+        {
+            if (code.Portee == PorteeCodePromo.Parent && code.ParentId != parentId) return "code réservé à un autre parent";
+
+            if (await _codes.DejaUtiliseAsync(code.Id, parentId, ct)) return "a déjà utilisé ce code";
+
+            // FORMULES : un abonné en cours à une formule que le code ne vise pas ne pourrait pas l'utiliser dans son compte
+            // (« Ce code n'est pas valable pour cette formule ») ; un non-abonné peut encore choisir une formule visée.
+            if (code.Portee == PorteeCodePromo.Formules && code.Formules.Count > 0
+                && !string.IsNullOrWhiteSpace(await _abonnements.AbonnementStripeCourantAsync(parentId, ct)))
+            {
+                var formule = (await _abonnements.GetEtatQuotaAsync(parentId, ct))?.OffreCode;
+                if (!string.IsNullOrWhiteSpace(formule) && !code.Formules.Contains(formule, StringComparer.OrdinalIgnoreCase))
+                    return "abonné à une formule que le code ne vise pas";
+            }
+
+            return null;
         }
     }
 
-    /// <summary>Les règles et la mise en forme, sans Stripe ni réseau (testées seules).</summary>
+    /// <summary>Les règles et la mise en forme, sans base (testées seules).</summary>
     public static class CodePromoMail
     {
         public static readonly string[] Cles = ["code_promo", "remise", "duree_remise", "validite_code"];
@@ -154,85 +105,56 @@ namespace SchoolWebApp.Api.Services.Paiement
         {
             ["code_promo"] = new("BIENVENUE20"),
             ["remise"] = new("20 %"),
-            ["duree_remise"] = new("sur le premier mois"),
+            ["duree_remise"] = new("sur une seule facture"),
             ["validite_code"] = new(", valable jusqu’au 31 décembre 2026 inclus"),
         };
 
+        /// <summary>Un code réservé à un parent précis ne part jamais en diffusion (refus, pas un envoi à 1 sur 300).</summary>
+        public static string RefusDiffusionReserve(CodePromoInfo code) =>
+            $"Le code promo « {code.Code} » est réservé à un parent précis : envoyez-le avec le bouton « Mail » de ce parent, pas en diffusion.";
+
         public static (Dictionary<string, ValeurVariable>? Variables, string? Refus) Variables(
-            string saisi, CodePromoStripe? lu, DateTime maintenantUtc)
+            string saisi, CodePromoInfo? lu, DateTime maintenantUtc)
         {
-            if (lu is null) return (null, $"Le code promo « {saisi} » n’existe pas chez Stripe.");
+            if (lu is null) return (null, $"Le code promo « {saisi} » n’existe pas (Admin › Codes promo).");
 
             var nom = lu.Code;
-            if (!lu.Actif) return (null, $"Le code promo « {nom} » est désactivé chez Stripe : réactivez-le ou choisissez-en un autre.");
+            if (!lu.Actif) return (null, $"Le code promo « {nom} » est éteint (Admin › Codes promo) : rallumez-le ou choisissez-en un autre.");
 
-            var fin = FinEffective(lu);
-            if (fin is { } f && f <= maintenantUtc)
+            if (lu.ExpireLe is { } fin && fin <= maintenantUtc)
             {
-                return (null, $"Le code promo « {nom} » a expiré le {Paris(f):dd/MM/yyyy}.");
+                return (null, $"Le code promo « {nom} » a expiré le {Paris(fin):dd/MM/yyyy}.");
             }
 
-            if (!lu.CouponValide) return (null, $"Le code promo « {nom} » n’est plus valable chez Stripe (coupon expiré ou supprimé).");
-
-            if (lu.Maximum is { } max && lu.Utilisations >= max)
-            {
-                return (null, $"Le code promo « {nom} » a déjà servi {lu.Utilisations} fois sur {max} autorisées.");
-            }
-
-            var remise = Remise(lu);
-            if (remise is null) return (null, $"Le code promo « {nom} » n’a pas de remise lisible chez Stripe.");
+            if (lu.Pourcentage <= 0) return (null, $"Le code promo « {nom} » n’a pas de réduction (0 %).");
 
             var duree = Duree(lu);
-            if (duree is null) return (null, $"Le code promo « {nom} » n’a pas de durée lisible chez Stripe.");
+            if (duree is null) return (null, $"Le code promo « {nom} » n’a pas de durée lisible (Admin › Codes promo).");
 
             return (new Dictionary<string, ValeurVariable>
             {
                 ["code_promo"] = new(nom),
-                ["remise"] = new(remise),
+                ["remise"] = new(lu.Pourcentage.ToString(Francais) + " %"),
                 ["duree_remise"] = new(duree),
-                ["validite_code"] = new(fin is { } jusqua ? $", valable jusqu’au {DernierJour(jusqua)} inclus" : string.Empty),
+                ["validite_code"] = new(lu.ExpireLe is { } jusqua ? $", valable jusqu’au {DernierJour(jusqua)} inclus" : string.Empty),
             }, null);
         }
 
-        /// <summary>La première des deux limites : celle du code et celle du coupon (« redeem_by »).</summary>
-        public static DateTime? FinEffective(CodePromoStripe lu) =>
-            (lu.ExpireLeUtc, lu.CouponJusquAuUtc) switch
-            {
-                ({ } a, { } b) => a < b ? a : b,
-                ({ } a, null) => a,
-                (null, { } b) => b,
-                _ => null,
-            };
-
-        public static string? Remise(CodePromoStripe lu)
+        /// <summary>
+        /// Les libellés de durée de l'appli (Admin › Codes promo : « Une seule facture », « Plusieurs mois », « Tant que
+        /// l’abonnement dure »), tournés en fin de phrase.
+        /// </summary>
+        public static string? Duree(CodePromoInfo lu) => lu.Duree switch
         {
-            if (lu.PourcentOff is { } pourcent && pourcent > 0)
-            {
-                return pourcent.ToString("0.##", Francais) + " %";
-            }
-
-            if (lu.MontantOff is { } centimes && centimes > 0)
-            {
-                var euros = centimes / 100m;
-                var montant = euros == decimal.Truncate(euros) ? euros.ToString("0", Francais) : euros.ToString("0.00", Francais);
-                var devise = (lu.Devise ?? "eur").ToLowerInvariant() == "eur" ? "€" : lu.Devise!.ToUpperInvariant();
-                return montant + " " + devise;
-            }
-
-            return null;
-        }
-
-        public static string? Duree(CodePromoStripe lu) => lu.Duree switch
-        {
-            "once" => "sur le premier mois",
-            "repeating" when lu.DureeMois is { } mois && mois > 0 => $"pendant {mois} mois",
-            "forever" => "sur toute la durée de l’abonnement",
+            DureeCodePromo.UneFois => "sur une seule facture",
+            DureeCodePromo.PlusieursMois when lu.DureeMois is { } mois && mois > 0 => $"pendant {mois} mois",
+            DureeCodePromo.Toujours => "tant que l’abonnement dure",
             _ => null,
         };
 
         /// <summary>
         /// Le DERNIER JOUR où le code marche, à l'heure de Paris, en toutes lettres (« 31 décembre 2026 », « 1er janvier
-        /// 2027 »). Une fin à minuit pile (00:00) = le jour d'avant est le dernier jour entier.
+        /// 2027 »). L'admin enregistre « valable jusqu'au » à 23:59:59 ; une fin à minuit pile (00:00) = le jour d'avant.
         /// </summary>
         public static string DernierJour(DateTime finUtc)
         {

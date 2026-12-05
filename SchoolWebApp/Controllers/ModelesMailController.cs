@@ -530,11 +530,11 @@ namespace SchoolWebApp.Api.Controllers
                 exemples["prenom"] = new(await PrenomDuParentAsync(parents, destinataire));
             }
 
-            // LE CODE PROMO (Min's, 05/12/2026) : code saisi = SES vraies valeurs lues chez Stripe ; code absent ou refusé =
-            // les valeurs d'exemple, et un bandeau dit pourquoi (l'envoi, lui, serait refusé).
+            // LE CODE PROMO (Min's, 05/12/2026) : code saisi = SES vraies valeurs lues dans la table CodePromo ; code absent
+            // ou refusé = les valeurs d'exemple, et un bandeau dit pourquoi (l'envoi, lui, serait refusé).
             if (SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
             {
-                var (promo, refusPromo) = await VariablesCodePromoAsync(codesPromo, codePromo, ct);
+                var (promo, refusPromo, _) = await VariablesCodePromoAsync(codesPromo, codePromo, ct);
                 foreach (var (cle, valeur) in promo ?? SchoolWebApp.Api.Services.Paiement.CodePromoMail.Exemples()) exemples[cle] = valeur;
                 if (refusPromo is not null)
                 {
@@ -640,13 +640,18 @@ namespace SchoolWebApp.Api.Controllers
                 return BadRequest(new { message = DiffusionService.RefusLienDansInformation });
             }
 
-            // LE CODE PROMO (Min's, 05/12/2026) : vérifié chez Stripe AVANT le départ ; le même pour tous les parents.
+            // LE CODE PROMO (Min's, 05/12/2026) : lu dans la table CodePromo AVANT le départ ; le même pour tous les parents.
+            // Réservé à un parent précis : jamais en diffusion. Les parents qui l'ont déjà utilisé ou hors de sa portée
+            // (formule) sont ÉCARTÉS pendant la diffusion (comptés à part, ils ne reçoivent rien).
             Dictionary<string, ValeurVariable>? promo = null;
+            SchoolWebApp.Domain.Models.CodePromoInfo? codeLu = null;
             if (SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
             {
                 string? refusPromo;
-                (promo, refusPromo) = await VariablesCodePromoAsync(codesPromo, codePromo, ct);
+                (promo, refusPromo, codeLu) = await VariablesCodePromoAsync(codesPromo, codePromo, ct);
                 if (refusPromo is not null) return BadRequest(new { code = "code_promo_refuse", message = refusPromo });
+                if (codeLu!.Portee == SchoolWebApp.Domain.Models.PorteeCodePromo.Parent)
+                    return BadRequest(new { code = "code_promo_refuse", message = SchoolWebApp.Api.Services.Paiement.CodePromoMail.RefusDiffusionReserve(codeLu) });
             }
 
             // LE PARRAINAGE (Min's, 05/12/2026) : les pourcentages lus maintenant, les mêmes pour tous ; le code, lui, est
@@ -671,7 +676,7 @@ namespace SchoolWebApp.Api.Controllers
             var titre = string.IsNullOrWhiteSpace(detail.Titre) ? detail.Sujet : detail.Titre;
 
             // LES GROUPES DE PARENTS (Camara, 04/12/2026) : aucun coché = tous les parents, comme avant.
-            if (!_diffusion.Lancer(detail.Sujet, titre, detail.Texte, courriel.Images, courriel.Documents, modeLu, groupes, communes, codeParrain))
+            if (!_diffusion.Lancer(detail.Sujet, titre, detail.Texte, courriel.Images, courriel.Documents, modeLu, groupes, communes, codeParrain, codeLu))
             {
                 return Conflict(new { message = "Une diffusion est déjà en cours. Attendez qu'elle se termine." });
             }
@@ -792,13 +797,26 @@ namespace SchoolWebApp.Api.Controllers
                 return BadRequest(new { code = "lien_sans_promotion", message = DiffusionService.RefusLienDansInformation });
             }
 
-            // LE CODE PROMO (Min's, 05/12/2026) : vérifié chez Stripe avant tout envoi.
+            // LE CODE PROMO (Min's, 05/12/2026) : lu dans la table CodePromo avant tout envoi. Ce parent l'a déjà utilisé,
+            // il est réservé à un autre parent ou ce parent est abonné à une formule hors du code : refusé, rien ne part.
             Dictionary<string, ValeurVariable>? promo = null;
             if (SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
             {
                 string? refusPromo;
-                (promo, refusPromo) = await VariablesCodePromoAsync(codesPromo, requete?.CodePromo, ct);
+                SchoolWebApp.Domain.Models.CodePromoInfo? codeLu;
+                (promo, refusPromo, codeLu) = await VariablesCodePromoAsync(codesPromo, requete?.CodePromo, ct);
                 if (refusPromo is not null) return BadRequest(new { code = "code_promo_refuse", message = refusPromo });
+
+                var destinatairePromo = await parents.GetParentByMailAsync(adresse);
+                if (destinatairePromo is null)
+                {
+                    if (codeLu!.Portee == SchoolWebApp.Domain.Models.PorteeCodePromo.Parent)
+                        return BadRequest(new { code = "code_promo_refuse", message = $"Le code promo « {codeLu.Code} » est réservé à un parent précis : choisissez l’adresse de ce parent dans la liste." });
+                }
+                else if (await codesPromo!.ExclusionAsync(codeLu!, destinatairePromo.Id, ct) is { } exclusion)
+                {
+                    return BadRequest(new { code = "code_promo_refuse", message = $"Ce parent ne peut pas recevoir le code promo « {codeLu.Code} » : {exclusion}." });
+                }
             }
 
             // LE PARRAINAGE (Min's, 05/12/2026) : réglages lus maintenant (éteint = refusé) ; `{{code_parrain}}` = le code du
@@ -957,10 +975,10 @@ namespace SchoolWebApp.Api.Controllers
         }
 
         /// <summary>Les variables du code promo, ou le refus (service absent = refus, jamais un envoi aux variables brutes).</summary>
-        private static async Task<(Dictionary<string, ValeurVariable>? Variables, string? Refus)> VariablesCodePromoAsync(
+        private static async Task<(Dictionary<string, ValeurVariable>? Variables, string? Refus, SchoolWebApp.Domain.Models.CodePromoInfo? Code)> VariablesCodePromoAsync(
             SchoolWebApp.Api.Services.Paiement.ICodePromoMail? codesPromo, string? code, CancellationToken ct) =>
             codesPromo is null
-                ? (null, "La vérification des codes promo n’est pas disponible sur ce serveur.")
+                ? (null, "La vérification des codes promo n’est pas disponible sur ce serveur.", null)
                 : await codesPromo.VariablesAsync(code, ct);
 
         /// <summary>Les deux pourcentages du parrainage, ou le refus (service absent ou parrainage éteint).</summary>
@@ -1045,10 +1063,10 @@ namespace SchoolWebApp.Api.Controllers
                 [
                     V("prenom", "Le prénom du parent"), promotionSeulement,
 
-                    // LE CODE PROMO (05/12/2026) : lu chez Stripe à partir du champ « Code promo » de l'envoi.
-                    V("code_promo", "Le code promo saisi à l'envoi (vérifié chez Stripe)"),
-                    V("remise", "La remise du code : « 20 % » ou « 10 € »"),
-                    V("duree_remise", "« sur le premier mois », « pendant 3 mois » ou « sur toute la durée de l’abonnement »"),
+                    // LE CODE PROMO (05/12/2026) : lu dans la table CodePromo (Admin › Codes promo) à partir du champ « Code promo ».
+                    V("code_promo", "Le code promo choisi à l'envoi (Admin › Codes promo)"),
+                    V("remise", "La réduction du code : « 20 % »"),
+                    V("duree_remise", "« sur une seule facture », « pendant 3 mois » ou « tant que l’abonnement dure »"),
                     V("validite_code", "« , valable jusqu’au 31 décembre 2026 inclus » (virgule en tête, collée au mot d'avant), ou rien si le code n'expire pas"),
 
                     // LE PARRAINAGE (05/12/2026) : le code du destinataire (créé s'il n'en a pas) et les réglages du moment.
@@ -1377,7 +1395,7 @@ namespace SchoolWebApp.Api.Controllers
             /// <summary>La case « Promotion » (20/11/2026) : une offre, au seul parent qui a accepté les offres.</summary>
             public bool Promotion { get; set; }
 
-            /// <summary>Le code promo Stripe (05/12/2026), pour un template qui emploie {{code_promo}}, {{remise}}…</summary>
+            /// <summary>Le code promo de l'appli (Admin › Codes promo, 05/12/2026), pour un template qui emploie {{code_promo}}, {{remise}}…</summary>
             public string? CodePromo { get; set; }
         }
 

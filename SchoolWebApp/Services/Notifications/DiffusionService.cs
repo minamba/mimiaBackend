@@ -22,6 +22,11 @@ namespace SchoolWebApp.Api.Services.Notifications
 
         public int Echecs { get; set; }
 
+        /// <summary>
+        /// Parents ÉCARTÉS sans envoi : le code promo du message ne les concerne pas (déjà utilisé, formule hors du code).
+        /// </summary>
+        public int Ecartes { get; set; }
+
         public DateTime? Debut { get; set; }
 
         public DateTime? Fin { get; set; }
@@ -96,6 +101,7 @@ namespace SchoolWebApp.Api.Services.Notifications
         /// monde. `mode` : `ModeDiffusion.Information` (par défaut, à tous) ou `ModeDiffusion.Offres` (aux consentants).
         /// `communes` : des variables identiques pour tous les parents (le code promo, 05/12/2026).
         /// `codeParrain` : remplir `{{code_parrain}}` avec le code de parrainage de CHAQUE parent, créé s'il manque (05/12/2026).
+        /// `codePromo` : le code promo du message ; les parents qu'il ne concerne pas sont écartés (05/12/2026).
         /// </summary>
         bool Lancer(
             string sujet,
@@ -106,7 +112,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             string mode = ModeDiffusion.Information,
             IReadOnlyList<string>? segments = null,
             IReadOnlyDictionary<string, ValeurVariable>? communes = null,
-            bool codeParrain = false);
+            bool codeParrain = false,
+            CodePromoInfo? codePromo = null);
     }
 
     /// <summary>
@@ -284,6 +291,7 @@ namespace SchoolWebApp.Api.Services.Notifications
                         Traites = _etat.Traites,
                         Envoyes = _etat.Envoyes,
                         Echecs = _etat.Echecs,
+                        Ecartes = _etat.Ecartes,
                         Debut = _etat.Debut,
                         Fin = _etat.Fin,
                         Erreur = _etat.Erreur,
@@ -696,7 +704,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             string mode = ModeDiffusion.Information,
             IReadOnlyList<string>? segments = null,
             IReadOnlyDictionary<string, ValeurVariable>? communes = null,
-            bool codeParrain = false)
+            bool codeParrain = false,
+            CodePromoInfo? codePromo = null)
         {
             // Un mode inconnu ne part pas : le contrôleur l'a déjà refusé, ceci est le dernier garde-fou.
             if (ModeDiffusion.Lire(mode) is not { } modeLu)
@@ -717,6 +726,7 @@ namespace SchoolWebApp.Api.Services.Notifications
                 _etat.Traites = 0;
                 _etat.Envoyes = 0;
                 _etat.Echecs = 0;
+                _etat.Ecartes = 0;
                 _etat.Debut = DateTime.UtcNow;
                 _etat.Fin = null;
                 _etat.Erreur = null;
@@ -727,7 +737,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             // suite, et l'écran suit l'avancement en interrogeant `Etat`.
             // LES GROUPES DE PARENTS (04/12/2026) : aucun = tous, comme avant.
             var groupes = segments ?? [];
-            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes, communes, codeParrain));
+            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes, communes, codeParrain, codePromo));
 
             return true;
         }
@@ -741,7 +751,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             string mode,
             IReadOnlyList<string> segments,
             IReadOnlyDictionary<string, ValeurVariable>? communes = null,
-            bool codeParrain = false)
+            bool codeParrain = false,
+            CodePromoInfo? codePromo = null)
         {
             // LE MESSAGE DE DIFFUSION (information, 20/11/2026) : à tous les parents joignables, sans lien de
             // désinscription, sans en-têtes `List-Unsubscribe`, avec la mention habituelle. Les OFFRES, elles, portent
@@ -771,6 +782,12 @@ namespace SchoolWebApp.Api.Services.Notifications
                     ? portee.ServiceProvider.GetRequiredService<ICodesPromoRepository>()
                     : null;
 
+                // LE CODE PROMO (05/12/2026) : chaque parent est vérifié par les règles de l'onglet client. Service absent :
+                // la diffusion ne part pas (jamais un code envoyé à qui ne peut pas l'utiliser).
+                var ciblage = codePromo is null
+                    ? null
+                    : portee.ServiceProvider.GetRequiredService<SchoolWebApp.Api.Services.Paiement.ICodePromoMail>();
+
                 // LA MÊME LISTE QUE LE DÉCOMPTE DE L'ÉCRAN (`GET admin/diffusion/destinataires?mode=…`).
                 // Restreinte aux groupes cochés s'il y en a (04/12/2026) ; sinon à tous, par le même chemin qu'avant.
                 var destinataires = segments.Count == 0
@@ -788,6 +805,7 @@ namespace SchoolWebApp.Api.Services.Notifications
                 var blocPieces = ComposerPiecesJointes(documents.Select(d => d.NomFichier).ToList());
                 var envoyes = 0;
                 var echecs = 0;
+                var ecartes = 0;
 
                 // UNE CONNEXION POUR TOUTE LA LISTE : la session espace les
                 // envois, se reconnecte et renonce si le service ne répond plus.
@@ -795,6 +813,19 @@ namespace SchoolWebApp.Api.Services.Notifications
 
                 foreach (var destinataire in destinataires)
                 {
+                    if (ciblage is not null && await ciblage.ExclusionAsync(codePromo!, destinataire.ParentId) is { } exclusion)
+                    {
+                        _logger.LogInformation("Diffusion : parent {Parent} ecarte ({Raison}).", destinataire.ParentId, exclusion);
+                        ecartes++;
+                        lock (_verrou)
+                        {
+                            _etat.Traites = envoyes + echecs + ecartes;
+                            _etat.Ecartes = ecartes;
+                        }
+
+                        continue;
+                    }
+
                     var lienDesinscription = offres
                         ? _jetons.Lien(destinataire.ParentId, CategorieDesabonnement.Diffusion)
                         : null;
@@ -821,7 +852,7 @@ namespace SchoolWebApp.Api.Services.Notifications
                             echecs++;
                             lock (_verrou)
                             {
-                                _etat.Traites = envoyes + echecs;
+                                _etat.Traites = envoyes + echecs + ecartes;
                                 _etat.Echecs = echecs;
                             }
 
@@ -878,15 +909,15 @@ namespace SchoolWebApp.Api.Services.Notifications
 
                     lock (_verrou)
                     {
-                        _etat.Traites = envoyes + echecs;
+                        _etat.Traites = envoyes + echecs + ecartes;
                         _etat.Envoyes = envoyes;
                         _etat.Echecs = echecs;
                     }
                 }
 
                 _logger.LogWarning(
-                    "Diffusion ({Mode}) « {Sujet} » terminee : {Envoyes} envoye(s), {Echecs} echec(s).",
-                    mode, sujet, envoyes, echecs);
+                    "Diffusion ({Mode}) « {Sujet} » terminee : {Envoyes} envoye(s), {Echecs} echec(s), {Ecartes} ecarte(s).",
+                    mode, sujet, envoyes, echecs, ecartes);
             }
             catch (Exception ex)
             {
