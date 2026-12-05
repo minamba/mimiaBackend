@@ -140,9 +140,20 @@ namespace SchoolWebApp.Api.Services.Paiement
 
             var code = V("code_promo");
 
-            // « 10 % sur une seule facture, valable jusqu’au 31 décembre 2026 inclus » : {{validite_code}} commence par
-            // « , » (vide sans date de fin, la ligne s'arrête alors à la durée).
-            var detail = $"{V("remise")} {V("duree_remise")}".Trim() + V("validite_code");
+            // Texte de Slimane « {{remise}} {{duree_remise}} · valable … » : « 10 % sur une seule facture · valable jusqu’au
+            // 31 décembre 2026 inclus ». {{validite_code}} commence par « , » (vide sans date de fin : la ligne s'arrête
+            // alors à la durée).
+            var validite = V("validite_code").TrimStart(',', ' ');
+            var detail = $"{V("remise")} {V("duree_remise")}".Trim() + (validite.Length > 0 ? " · " + validite : string.Empty);
+
+            // LE TICKET À LA TAILLE DU CODE (v2, Ismail) : 34 px jusqu'à 7 caractères ; au-delà, plus petit et moins espacé,
+            // et le retour à la ligne reste permis : un code de 12 caractères tient dans une carte de téléphone à 360 px.
+            var (taille, espacement, marge) = code.Length switch
+            {
+                <= 7 => ("34px", ".18em", "12px 26px"),
+                <= 10 => ("26px", ".1em", "12px 16px"),
+                _ => ("22px", ".08em", "10px 12px"),
+            };
 
             var lien = $"{site}/tarifs?code={Uri.EscapeDataString(code)}"
                        + "&utm_source=email&utm_medium=email&utm_campaign=code_promo";
@@ -162,19 +173,22 @@ namespace SchoolWebApp.Api.Services.Paiement
                    + $"<p class=\"cF2F6FF\" style=\"margin:0 0 16px;{police}font-size:16px;line-height:1.6;color:#F2F6FF\">"
                    + $"{Remplir(textes.Accroche)} <strong class=\"cFFC83D\" style=\"color:#FFC83D\">{Remplir(textes.AccrocheForte)}</strong></p>"
                    // 3. Le ticket
-                   + "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" align=\"center\" style=\"margin:0 auto 8px\">"
+                   + "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" align=\"center\" style=\"margin:0 auto 8px;max-width:100%\">"
                    + "<tr><td align=\"center\" bgcolor=\"#061852\" class=\"b061852\" style=\"background:#061852;border:2px dashed #F5A524;"
-                   + $"border-radius:12px;padding:12px 26px;{police}font-size:34px;line-height:1.15;font-weight:800;"
-                   + $"letter-spacing:.18em;color:#FFC93C\"><span class=\"cFFC83D\" style=\"color:#FFC93C\">{WebUtility.HtmlEncode(code)}</span></td></tr></table>"
+                   + $"border-radius:12px;padding:{marge};{police}font-size:{taille};line-height:1.15;font-weight:800;"
+                   + $"letter-spacing:{espacement};word-break:break-all;overflow-wrap:anywhere;color:#FFC93C\">"
+                   + $"<span class=\"cFFC83D\" style=\"color:#FFC93C\">{WebUtility.HtmlEncode(code)}</span></td></tr></table>"
                    // 4. La ligne détail
                    + $"<p class=\"cC9D6F5\" style=\"margin:0 0 16px;{police}font-size:14px;line-height:1.5;color:#C9D6F5;text-align:center\">"
                    + $"{WebUtility.HtmlEncode(detail)}</p>"
-                   // 5. Le bouton
-                   + "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" align=\"center\" style=\"margin:0 auto 14px\">"
+                   // 5. Le bouton : styles en ligne SEULS (pas la classe « btn » du gabarit, qui interdit le retour à la
+                   //    ligne) ; le texte passe sur 2 lignes sur téléphone au lieu de faire déborder la carte (v2, Ismail).
+                   + "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" align=\"center\" style=\"margin:0 auto 14px;max-width:100%\">"
                    + "<tr><td align=\"center\" bgcolor=\"#E8600C\" class=\"bE8600C\" style=\"border-radius:999px;background:#E8600C;"
                    + "background-image:linear-gradient(180deg,#F18731,#E8600C 58%,#D4530B),linear-gradient(#E8600C,#E8600C);"
                    + "border:2px solid #F5A86A;box-shadow:0 0 14px rgba(232,96,12,.55),0 8px 18px rgba(0,0,0,.35)\">"
-                   + $"<a class=\"btn cFFFFFF\" href=\"{WebUtility.HtmlEncode(lien)}\" {TexteBrut.AttributAdresseEnTexte} style=\"display:inline-block;padding:14px 24px;{police}"
+                   + $"<a class=\"cFFFFFF\" href=\"{WebUtility.HtmlEncode(lien)}\" {TexteBrut.AttributAdresseEnTexte} style=\"display:inline-block;"
+                   + $"white-space:normal;padding:14px 22px;{police}text-align:center;"
                    + "font-size:17px;font-weight:800;line-height:1.25;color:#FFFFFF;text-decoration:none;border-radius:999px\">"
                    + $"{WebUtility.HtmlEncode(textes.Bouton)}</a></td></tr></table>"
                    // 6. La petite ligne

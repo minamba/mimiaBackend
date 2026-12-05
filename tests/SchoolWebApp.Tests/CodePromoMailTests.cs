@@ -518,7 +518,7 @@ namespace SchoolWebApp.Tests
             var corps = WebUtility.HtmlDecode(Assert.Single(b.EnvoisParent)["corpsMessage"]).Replace(' ', ' ');
             Assert.Equal(1, Compter(corps, "<!--mimia:bloc-code-promo-->"));
             Assert.Contains(">NOEL20</span>", corps);
-            Assert.Contains("20 % sur une seule facture, valable jusqu’au 31 décembre 2026 inclus", corps);
+            Assert.Contains("20 % sur une seule facture · valable jusqu’au 31 décembre 2026 inclus</p>", corps);
             Assert.Contains("https://mimia.fr/tarifs?code=NOEL20&utm_source=email", corps);
             Assert.Contains("support@mimia.fr", corps);
             Assert.DoesNotContain("répondez", corps, StringComparison.OrdinalIgnoreCase);
@@ -634,6 +634,33 @@ namespace SchoolWebApp.Tests
             Assert.True(BlocCodePromo.Actif("NOEL20", BlocCodePromo.Libre, "{{remise}} seule"));
             Assert.False(BlocCodePromo.Actif("NOEL20", BlocCodePromo.Libre, "{{ code_promo }}"));
             Assert.False(BlocCodePromo.Actif(null, BlocCodePromo.Libre, "texte"));
+
+            // L'interrupteur, remis à sa valeur d'origine quoi qu'il arrive (aucun effet sur les autres tests).
+            var origine = BlocCodePromo.DansPaiementRefuse;
+            try
+            {
+                BlocCodePromo.DansPaiementRefuse = true;
+                Assert.True(BlocCodePromo.Actif("NOEL20", refus, "texte"));
+            }
+            finally
+            {
+                BlocCodePromo.DansPaiementRefuse = origine;
+            }
+        }
+
+        [Theory]
+        [InlineData("ESSAI10", "font-size:34px", ".18em")]
+        [InlineData("NOEL2026X", "font-size:26px", ".1em")]
+        [InlineData("BIENVENUE202", "font-size:22px", ".08em")]
+        public void Bloc_v2_ticket_a_la_taille_du_code_et_bouton_sans_classe_btn(string code, string taille, string espacement)
+        {
+            var promo = CodePromoMail.Variables(code, Code(code: code, pourcent: 10), Maintenant).Variables!;
+            var html = BlocCodePromo.Composer("suivi_essai", promo, "https://mimia.fr");
+
+            Assert.Contains(taille + ";", html);
+            Assert.Contains("letter-spacing:" + espacement + ";word-break:break-all", html);
+            Assert.DoesNotContain("class=\"btn", html);
+            Assert.Contains("white-space:normal;padding:14px 22px;", html);
         }
 
         [Fact]
@@ -660,6 +687,9 @@ namespace SchoolWebApp.Tests
             var sortie = Environment.GetEnvironmentVariable("MIMIA_TEST_RENDU");
             if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(sortie)) return;
 
+            // `MIMIA_TEST_CODE` : le code affiché (ESSAI10 par défaut ; v2 : un code de 12 caractères pour le débordement).
+            var codePromo = Environment.GetEnvironmentVariable("MIMIA_TEST_CODE") is { Length: > 0 } c ? c : "ESSAI10";
+
             foreach (var (id, code, individuel) in new (int, string?, bool)[] { (14, null, true), (9, null, false), (4, CodeModeleMail.FinEssai, true) })
             {
                 var b = Construire("x");
@@ -677,11 +707,11 @@ namespace SchoolWebApp.Tests
                 var r = await controleur.Apercu(
                     id, new ServiceEmail(Options.Create(new OptionsEmail { UrlSite = "https://mimia.fr" }), NullLogger<ServiceEmail>.Instance),
                     Mock.Of<IEnvoiBilansService>(), Boites().Object, Mock.Of<IParentRepository>(), Mock.Of<IMailPaiementRefuseService>(),
-                    CancellationToken.None, signature: individuel, codePromo: "ESSAI10",
-                    codesPromo: Service(new Table(Code(code: "ESSAI10", pourcent: 10, expire: FinDecembre, portee: PorteeCodePromo.Essai))));
+                    CancellationToken.None, signature: individuel, codePromo: codePromo,
+                    codesPromo: Service(new Table(Code(code: codePromo, pourcent: 10, expire: FinDecembre, portee: PorteeCodePromo.Essai))));
                 var html = Assert.IsType<ContentResult>(r).Content!;
                 Assert.Equal(1, Compter(html, "<!--mimia:bloc-code-promo-->"));
-                File.WriteAllText(Path.Combine(sortie, $"apercu-{id}.html"), html);
+                File.WriteAllText(Path.Combine(sortie, $"apercu-{id}-{codePromo}.html"), html);
             }
         }
     }
