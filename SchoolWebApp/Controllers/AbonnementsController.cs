@@ -110,7 +110,9 @@ namespace SchoolWebApp.Api.Controllers
             [FromServices] IOptions<OptionsStripe> stripe,
             [FromServices] SchoolWebApp.Api.Services.Publicite.IConversionsMetaService conversions,
             [FromServices] ITelegramService telegram,
-            CancellationToken ct) =>
+            [FromServices] ICodesPromoService codes,
+            CancellationToken ct,
+            [FromQuery] string? code = null) =>
             Executer(async parentId =>
             {
                 if (string.IsNullOrWhiteSpace(offre)) return BadRequest(new { message = "Formule absente." });
@@ -178,10 +180,31 @@ namespace SchoolWebApp.Api.Controllers
                 //
                 // Le changement est immédiat et ne demande aucune carte : elle
                 // est déjà enregistrée chez Stripe.
+                // LE CODE PROMO OU DE PARRAINAGE (05/12/2026) : vérifié AVANT tout geste chez Stripe. Refusé, rien ne
+                // bouge et l'écran dit pourquoi sous le champ.
+                CodeAccepte? accepte = null;
+                var enCours = !string.IsNullOrWhiteSpace(await _abonnements.AbonnementStripeCourantAsync(parentId, ct));
+                if (!string.IsNullOrWhiteSpace(code))
+                {
+                    var verifie = await codes.VerifierAsync(parentId, code, formule.Code, enCours, ct);
+                    if (verifie.Accepte is null) return BadRequest(new { message = verifie.Erreur, champ = "code" });
+                    accepte = verifie.Accepte;
+                }
+
                 var change = await caisse.ChangerDeFormuleAsync(parentId, offre, periodicite, ct);
 
                 if (change is not null)
                 {
+                    // Un code tapé en changeant de formule : posé sur l'abonnement, pour sa prochaine facture.
+                    if (accepte is not null)
+                    {
+                        var pose = await codes.AppliquerAuAbonnementEnCoursAsync(parentId, accepte.Code, ct);
+                        if (pose.Accepte is null)
+                        {
+                            _logger.LogWarning("Formule changee mais code {Code} non pose : {Erreur}", accepte.Code, pose.Erreur);
+                        }
+                    }
+
                     // ALERTE ICI ET PAS DANS LE WEBHOOK. Un changement de
                     // formule ne repasse pas par la caisse — la carte est déjà
                     // chez Stripe, l'abonnement est modifié sur place. Aucun
@@ -194,7 +217,7 @@ namespace SchoolWebApp.Api.Controllers
                     return Ok(change);
                 }
 
-                var ouverture = await caisse.OuvrirAsync(parentId, offre, periodicite, ct);
+                var ouverture = await caisse.OuvrirAsync(parentId, offre, periodicite, ct, accepte);
 
                 // Null = tarif absent chez Stripe, donc catalogue non
                 // synchronisé. C'est notre défaut, pas celui du parent : il
@@ -203,6 +226,75 @@ namespace SchoolWebApp.Api.Controllers
                     ? StatusCode(503, new { message = "Cette formule n'est pas disponible à la vente." })
                     : Ok(new { urlPaiement = ouverture.Url });
             });
+
+        /// <summary>
+        /// VÉRIFIE UN CODE SANS RIEN POSER (05/12/2026) : la page des tarifs et « Mon forfait » montrent tout de suite
+        /// « -10 % sur une facture », ou pourquoi le code est refusé. `offre` : la formule visée ; absente, celle en cours.
+        /// </summary>
+        [HttpGet("code")]
+        [Authorize]
+        public Task<IActionResult> VerifierCode(
+            [FromQuery] string? valeur, [FromQuery] string? offre,
+            [FromServices] ICodesPromoService codes, CancellationToken ct) =>
+            Executer(async parentId =>
+            {
+                var enCours = !string.IsNullOrWhiteSpace(await _abonnements.AbonnementStripeCourantAsync(parentId, ct));
+                // Sans formule visée : celle en cours pour un abonné ; sinon aucune encore (vérifiée à la souscription).
+                var formule = !string.IsNullOrWhiteSpace(offre)
+                    ? offre
+                    : enCours ? (await _abonnements.GetEtatQuotaAsync(parentId, ct))?.OffreCode : null;
+
+                // Depuis la page des tarifs avec un abonnement en cours, la formule visée remplace l'actuelle : c'est un
+                // changement, le code se posera sur l'abonnement existant.
+                var verifie = await codes.VerifierAsync(parentId, valeur, formule, enCours, ct);
+                return verifie.Accepte is { } a
+                    ? Ok(new
+                    {
+                        code = a.Code, type = a.Type, pourcentage = a.Pourcentage, libelle = a.Libelle,
+                        // De quoi barrer les prix des cartes (05/12/2026) : la durée et les formules visées (vide = toutes).
+                        duree = a.Duree, dureeMois = a.DureeMois, formules = a.FormulesVisees,
+                    })
+                    : BadRequest(new { message = verifie.Erreur });
+            });
+
+        /// <summary>« Mon forfait » : pose un code promo sur l'abonnement payant en cours (sa prochaine facture).</summary>
+        [HttpPost("code")]
+        [Authorize]
+        public Task<IActionResult> AppliquerCode(
+            [FromQuery] string? valeur, [FromServices] ICodesPromoService codes, CancellationToken ct) =>
+            Executer(async parentId =>
+            {
+                var resultat = await codes.AppliquerAuAbonnementEnCoursAsync(parentId, valeur, ct);
+                return resultat.Accepte is { } a
+                    ? Ok(new
+                    {
+                        code = a.Code, type = a.Type, pourcentage = a.Pourcentage, libelle = a.Libelle,
+                        // De quoi barrer les prix des cartes (05/12/2026) : la durée et les formules visées (vide = toutes).
+                        duree = a.Duree, dureeMois = a.DureeMois, formules = a.FormulesVisees,
+                    })
+                    : BadRequest(new { message = resultat.Erreur });
+            });
+
+        /// <summary>Le parrainage du parent connecté : son code, ses filleuls, ce qui l'attend.</summary>
+        [HttpGet("parrainage")]
+        [Authorize]
+        public async Task<IActionResult> Parrainage([FromServices] ICodesPromoService codes, CancellationToken ct)
+        {
+            try
+            {
+                var parent = await _resolver.ResoudreParentAsync();
+                return Ok(await codes.EtatPourParentAsync(parent, ct));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Unauthorized();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur sur la lecture du parrainage.");
+                return StatusCode(500, new { message = "Une erreur est survenue, veuillez réessayer." });
+            }
+        }
 
         /// <summary>
         /// Rattrape un paiement dont le webhook n'est pas arrivé.

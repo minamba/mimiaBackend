@@ -139,6 +139,14 @@ namespace SchoolWebApp.Api.Services.Notifications
         Task NotifierPaiementRefuseAsync(PaiementRefuseTelegram refus);
 
         /// <summary>
+        /// UN PARRAINAGE RÉCOMPENSÉ — Camara, le 05/12/2026 : le filleul a payé son premier mois, le parrain gagne sa
+        /// réduction. Dans le canal des abonnements.
+        /// </summary>
+        Task NotifierParrainageAsync(
+            Parent? parrain, Parent? filleul, int reductionParrain, int reductionFilleul, int reductionTotale,
+            bool posee, bool courrielEnvoye);
+
+        /// <summary>
         /// UN SIGNALEMENT ADMIN vient d'être créé (bouton à côté du bouclier) — Camara, le 06/11/2026 : « quand il y a
         /// un nouveau signalement admin, envoie un message dans le groupe Telegram des mails ».
         /// </summary>
@@ -292,6 +300,27 @@ namespace SchoolWebApp.Api.Services.Notifications
             sb.AppendLine($"— Le : {Horodatage()}");
 
             return EnvoyerAsync(_emailsToken, _emailsChatId, sb.ToString());
+        }
+
+        public Task NotifierParrainageAsync(
+            Parent? parrain, Parent? filleul, int reductionParrain, int reductionFilleul, int reductionTotale,
+            bool posee, bool courrielEnvoye)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("🤝 *Parrainage récompensé*");
+            sb.AppendLine("*Parrain*");
+            AjouterParent(sb, parrain);
+            sb.AppendLine("*Filleul*");
+            AjouterParent(sb, filleul);
+            sb.AppendLine($"— Réduction du filleul : {Echapper($"{reductionFilleul} %")}");
+            sb.AppendLine($"— Réduction du parrain : {Echapper($"{reductionParrain} %")} \\(total en attente : {Echapper($"{reductionTotale} %")}\\)");
+            sb.AppendLine(posee
+                ? "— Posée sur la prochaine facture du parrain"
+                : "— Gardée : le parrain n’a pas d’abonnement en cours");
+            sb.AppendLine("— Courriel au parrain : " + (courrielEnvoye ? "envoyé" : "NON envoyé"));
+            sb.AppendLine($"— Le : {Horodatage()}");
+
+            return EnvoyerAsync(_abonnementToken, _abonnementChatId, sb.ToString());
         }
 
         public Task NotifierNouveauParentAsync(string? prenom, string? nom, string? mail)

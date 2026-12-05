@@ -148,6 +148,29 @@ namespace SchoolWebApp.Dal.Seed
                 Actif = true,
             }];
 
+            // LE PARRAINAGE RÉCOMPENSÉ (Camara, 05/12/2026) : au parrain, dès que son filleul a payé son premier mois.
+            // ALLUMÉ : le parrainage ne s'ouvre que quand l'administration règle ses pourcentages, et un parrain doit
+            // savoir pourquoi sa facture baisse.
+            modeles = [.. modeles, new ModeleMail
+            {
+                Code = CodeModeleMail.ParrainageRecompense,
+                Nom = "Parrainage récompensé",
+                Description = "Envoyé tout seul au parrain dès qu’un parent qui a utilisé son code a payé son premier "
+                              + "mois. Vous êtes aussi prévenu sur Telegram.",
+                Sujet = "Votre parrainage vous rapporte {{reduction}} de réduction",
+                Titre = "Merci pour votre parrainage !",
+                Texte = "Bonjour {{prenom}},\n\n"
+                        + "Bonne nouvelle : un parent a utilisé votre code de parrainage et vient de s’abonner à Mimia.\n\n"
+                        + "Vous gagnez **{{reduction}}** de réduction, appliquée {{quandReduction}}. Avec vos "
+                        + "parrainages en attente, votre réduction totale est de **{{reductionTotale}}**.\n\n"
+                        + "Les réductions s’additionnent : chaque parent qui s’abonne avec votre code "
+                        + "**{{codeParrainage}}** vous en rapporte une nouvelle.\n\n"
+                        + "[[Voir mes parrainages]]({{lienParrainage}})\n\n"
+                        + "Merci de faire connaître Mimia,\nL’équipe Mimia",
+                Frequence = FrequenceEnvoi.Aucune,
+                Actif = true,
+            }];
+
             var dejaSemes = await context.ModelesMail
                 .AnyAsync(m => m.Nature == NatureModeleMail.Automatique, ct);
 

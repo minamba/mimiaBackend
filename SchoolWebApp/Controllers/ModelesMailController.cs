@@ -895,6 +895,14 @@ namespace SchoolWebApp.Api.Controllers
                                              + $"{maintenant.AddDays(3):dd/MM/yyyy} ; si elle passe, tout reprend de soi-même."),
                 ["lienReglement"] = new("régler maintenant", $"{site}/profil?onglet=forfait"),
                 ["lienForfait"] = new("Mon compte › Forfait", SchoolWebApp.Api.Services.Paiement.MailPaiementRefuseService.LienForfait(site)),
+
+                // Le courriel « Parrainage récompensé » (05/12/2026).
+                ["reduction"] = new("10 %"),
+                ["reductionTotale"] = new("20 %"),
+                ["quandReduction"] = new("sur votre prochaine facture"),
+                ["filleuls"] = new("2"),
+                ["codeParrainage"] = new("CAMILLE-7K2M"),
+                ["lienParrainage"] = new("Mon compte › Parrainage", SchoolWebApp.Api.Services.Paiement.CodesPromoService.LienParrainage(site)),
             };
         }
 
@@ -930,6 +938,15 @@ namespace SchoolWebApp.Api.Controllers
                      V("prochaineTentative", "Quand Stripe réessaiera le prélèvement"),
                      V("lienReglement", "Le lien pour régler la facture — en bouton : [[Régler maintenant]]({{lienReglement}})"),
                      V("lienForfait", "Le lien vers l’onglet Forfait du parent (connexion d’abord s’il le faut), où l’on change de carte — en bouton : [[Mettre ma carte à jour]]({{lienForfait}})")],
+                CodeModeleMail.ParrainageRecompense =>
+                    [V("prenom", "Le prénom du parrain"),
+                     V("reduction", "La réduction gagnée avec ce filleul (« 10 % »)"),
+                     V("reductionTotale", "Toutes ses réductions en attente, cumulées (« 20 % » ; au-delà de 100 %, le reste passe sur la facture suivante)"),
+                     V("quandReduction", "« sur votre prochaine facture », ou « dès que vous reprendrez un abonnement » s’il n’en a plus"),
+                     V("filleuls", "Le nombre de parents qu’il a parrainés"),
+                     V("codeParrainage", "Son code de parrainage, à partager encore"),
+                     V("lienParrainage", "Le lien vers son onglet Parrainage (connexion d’abord s’il le faut) — en bouton : [[Voir mes parrainages]]({{lienParrainage}})"),
+                     V("lienForfait", "Le lien vers son onglet Forfait — en bouton : [[Voir mon forfait]]({{lienForfait}})")],
 
                 // Un courriel créé depuis l'écran (sans code) : le lien seulement avec sa case « Promotion » (20/11/2026).
                 null => [V("prenom", "Le prénom du parent"), promotionSeulement],

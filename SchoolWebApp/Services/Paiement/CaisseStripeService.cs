@@ -17,7 +17,8 @@ namespace SchoolWebApp.Api.Services.Paiement
         /// est inconnue ou n'a pas de tarif chez Stripe.
         /// </summary>
         Task<OuvertureCaisse?> OuvrirAsync(
-            int parentId, string codeOffre, string periodicite, CancellationToken ct = default);
+            int parentId, string codeOffre, string periodicite, CancellationToken ct = default,
+            CodeAccepte? code = null);
 
         /// <summary>
         /// Ouvre une page de paiement pour un pack d'heures. Null si le pack
@@ -115,6 +116,7 @@ namespace SchoolWebApp.Api.Services.Paiement
         private readonly IOptions<OptionsStripe> _options;
         private readonly Notifications.ITelegramService _telegram;
         private readonly ILogger<CaisseStripeService> _logger;
+        private readonly ICodesPromoService? _codes;
 
         public CaisseStripeService(
             IAbonnementRepository abonnements,
@@ -122,8 +124,10 @@ namespace SchoolWebApp.Api.Services.Paiement
             ICreditsFichesRepository fiches,
             IOptions<OptionsStripe> options,
             Notifications.ITelegramService telegram,
-            ILogger<CaisseStripeService> logger)
+            ILogger<CaisseStripeService> logger,
+            ICodesPromoService? codes = null)
         {
+            _codes = codes;
             _telegram = telegram ?? throw new ArgumentNullException(nameof(telegram));
             _fiches = fiches ?? throw new ArgumentNullException(nameof(fiches));
             _abonnements = abonnements ?? throw new ArgumentNullException(nameof(abonnements));
@@ -133,7 +137,8 @@ namespace SchoolWebApp.Api.Services.Paiement
         }
 
         public async Task<OuvertureCaisse?> OuvrirAsync(
-            int parentId, string codeOffre, string periodicite, CancellationToken ct = default)
+            int parentId, string codeOffre, string periodicite, CancellationToken ct = default,
+            CodeAccepte? code = null)
         {
             var reglages = _options.Value;
             if (!reglages.EstConfigure) throw new InvalidOperationException("Aucune clé Stripe configurée.");
@@ -160,12 +165,24 @@ namespace SchoolWebApp.Api.Services.Paiement
             var client = new StripeClient(reglages.CleSecrete);
             var clientId = await AssurerClientAsync(client, parentId, ct);
 
+            // LE CODE PROMO OU DE PARRAINAGE (05/12/2026), déjà vérifié par le contrôleur : son coupon fait la remise,
+            // et ses étiquettes suivent l'abonnement jusqu'au webhook `invoice.paid` (utilisation, parrain).
+            var etiquettesAbonnement = Etiquettes(parentId, offre.Code!, annuel);
+            List<SessionDiscountOptions>? remises = null;
+            if (code is not null && _codes is not null)
+            {
+                foreach (var (cle, valeur) in _codes.Etiquettes(code)) etiquettesAbonnement[cle] = valeur;
+                var coupon = await _codes.CouponAsync(client, code, ct);
+                if (coupon is not null) remises = [new SessionDiscountOptions { Coupon = coupon }];
+            }
+
             var session = await new SessionService(client).CreateAsync(
                 new SessionCreateOptions
                 {
                     Mode = "subscription",
                     Customer = clientId,
                     LineItems = [new SessionLineItemOptions { Price = prixId, Quantity = 1 }],
+                    Discounts = remises,
 
                     SuccessUrl = $"{reglages.UrlRetour}?paiement=ok",
                     CancelUrl = $"{reglages.UrlAnnulation}?paiement=abandon",
@@ -179,7 +196,7 @@ namespace SchoolWebApp.Api.Services.Paiement
                     Metadata = Etiquettes(parentId, offre.Code!, annuel),
                     SubscriptionData = new SessionSubscriptionDataOptions
                     {
-                        Metadata = Etiquettes(parentId, offre.Code!, annuel),
+                        Metadata = etiquettesAbonnement,
                     },
                 },
                 cancellationToken: ct);

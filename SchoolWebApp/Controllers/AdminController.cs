@@ -2901,6 +2901,60 @@ namespace SchoolWebApp.Api.Controllers
         }
 
         /// <summary>
+        /// LE PROFIL COMPLET D'UN ENFANT, COMME LE LIT SON PARENT — Camara, le 05/12/2026 : « que la modification d'un
+        /// enfant dans l'admin soit comme dans la vue parent, pour que je puisse tout modifier ». Langues, filière,
+        /// établissement, besoins particuliers compris.
+        /// </summary>
+        [HttpGet("eleves/{id:int}/profil")]
+        [SwaggerResponse(200, "Le profil, sous la forme que lit le parent.", typeof(EleveViewModel))]
+        [SwaggerResponse(404, "Profil inexistant.")]
+        public async Task<IActionResult> GetProfilEleve(int id, [FromServices] Builders.IEleveViewModelBuilder eleves)
+        {
+            var eleve = await eleves.GetEleveAdminAsync(id);
+            return eleve is null ? NotFound() : Ok(eleve);
+        }
+
+        /// <summary>
+        /// ENREGISTRE LE PROFIL COMPLET, PAR LE MÊME CODE QUE LE PARENT (`UpdateEleveAsync`) : les mêmes règles de
+        /// classe, de langues, de spécialités et de filière. Le parent de l'enfant est relu en base, jamais pris dans la
+        /// requête. L'établissement garde sa route (`eleves/{id}/etablissement`).
+        /// </summary>
+        [HttpPut("eleves/{id:int}/profil")]
+        [SwaggerResponse(200, "Profil mis à jour.", typeof(EleveViewModel))]
+        [SwaggerResponse(400, "Classe invalide.")]
+        [SwaggerResponse(404, "Profil inexistant.")]
+        public async Task<IActionResult> ModifierProfilEleve(
+            int id,
+            [FromBody] EleveRequest model,
+            [FromServices] Builders.IEleveViewModelBuilder eleves,
+            [FromServices] IEleveService service,
+            [FromServices] Api.Utils.ICurrentUserAccessor utilisateur)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+
+            try
+            {
+                var existant = await service.GetEleveByIdAsync(id);
+                if (existant is null) return NotFound();
+
+                model.Id = id;
+                var eleve = await eleves.UpdateEleveAsync(model, existant.ParentId);
+                if (eleve is null) return BadRequest(new { message = "Cette classe ne peut pas être choisie." });
+
+                _logger.LogWarning(
+                    "Profil de l'enfant {EleveId} modifie par l'administration ({Admin}) pour le parent {ParentId}.",
+                    id, utilisateur?.Mail, existant.ParentId);
+
+                return Ok(eleve);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la modification complete de l'eleve {EleveId}.", id);
+                return StatusCode(500, new { message = "Une erreur est survenue, veuillez réessayer." });
+            }
+        }
+
+        /// <summary>
         /// Toutes les périodes de vacances, toutes zones et années — pour
         /// l'onglet « Périodes scolaires ». `CalendrierScolaireSyncWorker`
         /// les tient à jour tout seul chaque jour ; cet écran sert à

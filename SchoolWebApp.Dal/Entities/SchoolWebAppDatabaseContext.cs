@@ -129,6 +129,12 @@ namespace SchoolWebApp.Dal.Entities
         public virtual DbSet<EnvoiAutomatique> EnvoisAutomatiques { get; set; }
         public virtual DbSet<DesabonnementMail> DesabonnementsMail { get; set; }
 
+        // Codes promo et parrainage (05/12/2026).
+        public virtual DbSet<CodePromo> CodesPromo { get; set; }
+        public virtual DbSet<UtilisationCodePromo> UtilisationsCodesPromo { get; set; }
+        public virtual DbSet<CodeParrainage> CodesParrainage { get; set; }
+        public virtual DbSet<Parrainage> Parrainages { get; set; }
+
         /// <summary>Le journal du consentement aux offres par e-mail : en ajout seul (19/11/2026).</summary>
         public virtual DbSet<JournalConsentementOffres> JournalConsentementOffres { get; set; }
 
@@ -2153,6 +2159,91 @@ namespace SchoolWebApp.Dal.Entities
                       .WithMany()
                       .HasForeignKey(e => e.ParentId)
                       .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // ---------------------------------------------------------------
+            // Codes promo et parrainage (Camara, 05/12/2026)
+            // ---------------------------------------------------------------
+            modelBuilder.Entity<CodePromo>(entity =>
+            {
+                entity.ToTable("CodePromo");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.Code).IsRequired().HasMaxLength(40).HasColumnName("code");
+                entity.Property(e => e.Pourcentage).HasColumnName("pourcentage");
+                entity.Property(e => e.Duree).IsRequired().HasMaxLength(10).HasColumnName("duree");
+                entity.Property(e => e.DureeMois).HasColumnName("duree_mois");
+                entity.Property(e => e.ExpireLe).HasColumnName("expire_le");
+                entity.Property(e => e.Portee).IsRequired().HasMaxLength(10).HasColumnName("portee");
+                entity.Property(e => e.Formules).HasMaxLength(200).HasColumnName("formules");
+                // SANS CLÉ ÉTRANGÈRE : l'utilisation descend déjà en cascade du parent ; deux chemins de cascade vers
+                // la même table, SQL Server les refuse. Un code dédié à un compte effacé ne sert plus à personne.
+                entity.Property(e => e.ParentId).HasColumnName("parent_id");
+                entity.Property(e => e.Actif).HasColumnName("actif");
+                entity.Property(e => e.DateCreation).HasColumnName("date_creation");
+
+                entity.HasIndex(e => e.Code).IsUnique();
+            });
+
+            modelBuilder.Entity<UtilisationCodePromo>(entity =>
+            {
+                entity.ToTable("UtilisationCodePromo");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.CodePromoId).HasColumnName("code_promo_id");
+                entity.Property(e => e.ParentId).HasColumnName("parent_id");
+                entity.Property(e => e.DateUtilisation).HasColumnName("date_utilisation");
+
+                entity.HasOne(e => e.CodePromo)
+                      .WithMany(c => c.Utilisations)
+                      .HasForeignKey(e => e.CodePromoId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne<Parent>()
+                      .WithMany()
+                      .HasForeignKey(e => e.ParentId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                // LA GARDE : une fois par parent et par code.
+                entity.HasIndex(e => new { e.CodePromoId, e.ParentId }).IsUnique();
+            });
+
+            modelBuilder.Entity<CodeParrainage>(entity =>
+            {
+                entity.ToTable("CodeParrainage");
+                entity.HasKey(e => e.ParentId);
+
+                entity.Property(e => e.ParentId).ValueGeneratedNever().HasColumnName("parent_id");
+                entity.Property(e => e.Code).IsRequired().HasMaxLength(20).HasColumnName("code");
+                entity.Property(e => e.DateCreation).HasColumnName("date_creation");
+
+                entity.HasOne<Parent>()
+                      .WithMany()
+                      .HasForeignKey(e => e.ParentId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(e => e.Code).IsUnique();
+            });
+
+            // SANS CLÉ ÉTRANGÈRE vers Parent : deux colonnes vers la même table, et la cascade de l'une comme de
+            // l'autre ferait deux chemins. Un parrainage dont un compte a disparu reste inerte.
+            modelBuilder.Entity<Parrainage>(entity =>
+            {
+                entity.ToTable("Parrainage");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.ParrainId).HasColumnName("parrain_id");
+                entity.Property(e => e.FilleulId).HasColumnName("filleul_id");
+                entity.Property(e => e.PourcentageFilleul).HasColumnName("pourcentage_filleul");
+                entity.Property(e => e.PourcentageParrain).HasColumnName("pourcentage_parrain");
+                entity.Property(e => e.ReductionRestante).HasColumnName("reduction_restante");
+                entity.Property(e => e.DateRecompense).HasColumnName("date_recompense");
+
+                entity.HasIndex(e => e.FilleulId).IsUnique();
+                entity.HasIndex(e => e.ParrainId);
             });
 
             modelBuilder.Entity<DesabonnementMail>(entity =>

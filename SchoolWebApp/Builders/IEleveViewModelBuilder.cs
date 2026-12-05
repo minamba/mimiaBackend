@@ -24,7 +24,17 @@ namespace SchoolWebApp.Api.Builders
         /// </summary>
         Task<EleveViewModel?> AddEleveAsync(EleveRequest model, int? parentId = null);
 
-        Task<EleveViewModel?> UpdateEleveAsync(EleveRequest model);
+        /// <summary>
+        /// Modifie le profil d'un enfant du parent connecté — ou, depuis l'administration, d'un enfant du parent
+        /// `parentId` (05/12/2026 : « que la modification d'un enfant dans l'admin soit comme dans la vue parent »).
+        /// </summary>
+        Task<EleveViewModel?> UpdateEleveAsync(EleveRequest model, int? parentId = null);
+
+        /// <summary>
+        /// L'ADMINISTRATION : le profil complet d'un enfant, le même que celui que lit son parent (langues, filière,
+        /// établissement, besoins). Null si l'enfant n'existe pas.
+        /// </summary>
+        Task<EleveViewModel?> GetEleveAdminAsync(int id);
 
         /// <summary>Les profils retirés, restaurables.</summary>
         Task<IEnumerable<EleveViewModel>> GetArchivesAsync();

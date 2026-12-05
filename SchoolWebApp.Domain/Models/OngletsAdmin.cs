@@ -59,6 +59,9 @@ namespace SchoolWebApp.Domain.Models
 
             "mails",
             "promos",
+
+            // LES CODES PROMO ET LE PARRAINAGE (05/12/2026) : des prix, donc un droit à part.
+            "codes_promo",
             "eleves",
             "avis",
             "schemas",

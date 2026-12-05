@@ -141,12 +141,24 @@ namespace SchoolWebApp.Api.Builders.impl
             return _mapper.Map<EleveViewModel>(cree);
         }
 
-        public async Task<EleveViewModel?> UpdateEleveAsync(EleveRequest model)
+        public async Task<EleveViewModel?> GetEleveAdminAsync(int id)
         {
-            var parent = await ResoudreParentAsync();
+            var brut = await _eleveService.GetEleveByIdAsync(id);
+            if (brut is null) return null;
+
+            // Relu comme le lit son parent : la même forme, les mêmes champs.
+            var eleve = await _eleveService.GetEleveForParentAsync(id, brut.ParentId);
+            return eleve is null ? null : _mapper.Map<EleveViewModel>(eleve);
+        }
+
+        public async Task<EleveViewModel?> UpdateEleveAsync(EleveRequest model, int? parentId = null)
+        {
+            // Le parent connecté, ou celui de l'enfant quand c'est l'administration qui modifie : la route d'admin a
+            // relu le parent de l'enfant en base, jamais depuis la requête.
+            var idParent = parentId ?? (await ResoudreParentAsync()).Id;
 
             // Vérifie la propriété AVANT toute écriture.
-            var existant = await _eleveService.GetEleveForParentAsync(model.Id, parent.Id);
+            var existant = await _eleveService.GetEleveForParentAsync(model.Id, idParent);
             if (existant is null) return null;
 
             var codeNiveau = existant.NiveauCode;
@@ -169,7 +181,7 @@ namespace SchoolWebApp.Api.Builders.impl
             }
 
             var eleve = _mapper.Map<DomainEleve>(model);
-            eleve.ParentId = parent.Id;
+            eleve.ParentId = idParent;
 
             // Un changement de classe rebat les cartes : les trois spécialités de
             // première ne passent pas telles quelles en terminale, où il n'en

@@ -21,6 +21,12 @@ namespace SchoolWebApp.Domain.Models
         public const string PrelevementRefuse = "PRELEVEMENT_REFUSE";
 
         /// <summary>
+        /// LE PARRAINAGE RÉCOMPENSÉ — Camara, le 05/12/2026 : écrit au parrain dès qu'un parent qui a utilisé son code
+        /// a payé son premier mois. Sur un événement (la facture payée), comme le prélèvement refusé.
+        /// </summary>
+        public const string ParrainageRecompense = "PARRAINAGE_RECOMPENSE";
+
+        /// <summary>
         /// Ceux que le planificateur générique envoie lui-même. Les bilans ont
         /// leur propre envoi, étalé sur plusieurs jours.
         /// </summary>
@@ -32,13 +38,13 @@ namespace SchoolWebApp.Domain.Models
         /// code, et les supprimer arrêterait un envoi sans rien dire.
         /// </summary>
         public static bool EstRelieAUnEnvoi(string? code) =>
-            code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse;
+            code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse or ParrainageRecompense;
 
         /// <summary>
         /// PARTI SUR UN ÉVÉNEMENT, PAS À UNE HEURE (04/12/2026) : ni fréquence ni heure, un interrupteur seulement. Le
         /// planificateur ne le touche pas (`EnvoiGenerique` est faux).
         /// </summary>
-        public static bool SurEvenement(string? code) => code is PrelevementRefuse;
+        public static bool SurEvenement(string? code) => code is PrelevementRefuse or ParrainageRecompense;
 
         /// <summary>
         /// Un courriel automatique SANS règle d'envoi : Relance, Rappels — Camara,
@@ -67,6 +73,7 @@ namespace SchoolWebApp.Domain.Models
             AvisEssai => "Les parents inscrits depuis 3 jours qui ont eu un essai, n’ont laissé aucun avis et n’ont jamais reçu cette demande. Sans ceux qui se sont désabonnés des avis.",
             AvisGeneral => "Les abonnés à une formule payante sans avis, à qui aucune demande d’avis n’est partie depuis 3 mois. Sans ceux qui se sont désabonnés des avis.",
             PrelevementRefuse => "Le parent abonné dont le prélèvement vient d’être refusé, dès que Stripe le signale. Une seule fois par impayé : les nouvelles tentatives de Stripe ne renvoient pas de courriel.",
+            ParrainageRecompense => "Le parrain, dès qu’un parent qui a utilisé son code de parrainage a payé son premier mois. Un courriel par filleul.",
             _ => null,
         };
 
@@ -86,7 +93,7 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public static string? Categorie(string? code) => code switch
         {
-            Bilans or FinEssai or PrelevementRefuse => null,
+            Bilans or FinEssai or PrelevementRefuse or ParrainageRecompense => null,
             AvisEssai or AvisGeneral => CategorieDesabonnement.Avis,
             Relance => CategorieDesabonnement.Relance,
             Rappels => CategorieDesabonnement.Rappels,

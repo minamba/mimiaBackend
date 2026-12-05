@@ -55,6 +55,7 @@ namespace SchoolWebApp.Api.Services.Paiement
         private readonly ILogger<EvenementsStripeService> _logger;
         private readonly Publicite.IConversionsMetaService? _conversions;
         private readonly IMailPaiementRefuseService? _mailRefus;
+        private readonly ICodesPromoService? _codes;
 
         public EvenementsStripeService(
             IAbonnementRepository abonnements,
@@ -66,8 +67,10 @@ namespace SchoolWebApp.Api.Services.Paiement
             SchoolWebApp.Domain.Emails.IServiceEmail email,
             ILogger<EvenementsStripeService> logger,
             Publicite.IConversionsMetaService? conversions = null,
-            IMailPaiementRefuseService? mailRefus = null)
+            IMailPaiementRefuseService? mailRefus = null,
+            ICodesPromoService? codes = null)
         {
+            _codes = codes;
             _conversions = conversions;
             _mailRefus = mailRefus;
             _abonnements = abonnements ?? throw new ArgumentNullException(nameof(abonnements));
@@ -112,6 +115,7 @@ namespace SchoolWebApp.Api.Services.Paiement
 
                 case EventTypes.InvoicePaid:
                     await ReporterAsync((Invoice)evenement.Data.Object, ct);
+                    await ApresFacturePayeeAsync((Invoice)evenement.Data.Object, ct);
                     break;
 
                 case EventTypes.InvoicePaymentFailed:
@@ -651,6 +655,25 @@ namespace SchoolWebApp.Api.Services.Paiement
 
             _logger.LogInformation(
                 "Periode reportee au {Fin:d} pour l'abonnement {Sub}.", fin.Value, abonnementId);
+        }
+
+        /// <summary>
+        /// CODES PROMO ET PARRAINAGE (05/12/2026) : l'utilisation d'un code, la récompense du parrain, le report de ses
+        /// réductions. JAMAIS BLOQUANT : la période est déjà reportée ; un échec ici ne doit pas faire rejouer
+        /// l'événement en boucle par Stripe. Tout ce qui est fait ici est idempotent de toute façon.
+        /// </summary>
+        private async Task ApresFacturePayeeAsync(Invoice facture, CancellationToken ct)
+        {
+            if (_codes is null) return;
+
+            try
+            {
+                await _codes.ApresFacturePayeeAsync(facture, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Codes promo / parrainage non traites pour la facture {Facture}.", facture.Id);
+            }
         }
 
         /// <summary>
