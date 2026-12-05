@@ -91,10 +91,14 @@ namespace SchoolWebApp.Dal.Repositories
             var parentsIds = essais.Select(e => e.ParentId).Distinct().ToList();
 
             // UN PARENT QUI A DÉJÀ UNE FORMULE PAYANTE n'a rien à apprendre de la
-            // fin de son essai.
+            // fin de son essai. NI CELUI QUI A DÉJÀ REÇU « TEMPS ÉPUISÉ » (05/12/2026) :
+            // un seul courriel de fin d'essai par parent.
             var parents = await Joignables(null)
                 .Where(p => parentsIds.Contains(p.Id)
-                            && !p.Abonnements.Any(b => !b.Offre!.EstEssai && b.Statut != StatutAbonnement.Resilie))
+                            && !p.Abonnements.Any(b => !b.Offre!.EstEssai && b.Statut != StatutAbonnement.Resilie)
+                            && !_context.EnvoisAutomatiques.Any(e => e.ParentId == p.Id
+                                                                     && e.CodeModele == CodeModeleMail.EssaiTempsEpuise
+                                                                     && e.Statut != StatutEnvoiAutomatique.Echec))
                 .Select(p => new { p.Id, p.Mail, p.Prenom })
                 .ToDictionaryAsync(p => p.Id, ct);
 
@@ -104,6 +108,33 @@ namespace SchoolWebApp.Dal.Repositories
                 .Select(e => new DestinataireAutomatique(
                     e.ParentId, parents[e.ParentId].Mail!, parents[e.ParentId].Prenom, e.Id, e.DateFin))
                 .ToList();
+        }
+
+        public async Task<DestinataireAutomatique?> GetEssaiTempsEpuiseAsync(int parentId, CancellationToken ct = default)
+        {
+            // L'ESSAI EN COURS (non résilié) : c'est lui que le décompte vient d'user.
+            var essai = await _context.Abonnements
+                .AsNoTracking()
+                .Where(a => a.ParentId == parentId && a.Offre!.EstEssai && a.Statut != StatutAbonnement.Resilie)
+                .OrderByDescending(a => a.Id)
+                .Select(a => (int?)a.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (essai is null) return null;
+
+            // UN SEUL COURRIEL DE FIN D'ESSAI PAR PARENT : ni « temps épuisé » déjà parti (ou réservé), ni « Période
+            // d’essai » (FIN_ESSAI, « se termine demain »). Un envoi en ÉCHEC ne compte pas : le parent n'a rien reçu.
+            var ligne = await Joignables(null)
+                .Where(p => p.Id == parentId
+                            && !p.Abonnements.Any(b => !b.Offre!.EstEssai && b.Statut != StatutAbonnement.Resilie)
+                            && !_context.EnvoisAutomatiques.Any(e => e.ParentId == p.Id
+                                                                     && (e.CodeModele == CodeModeleMail.EssaiTempsEpuise
+                                                                         || e.CodeModele == CodeModeleMail.FinEssai)
+                                                                     && e.Statut != StatutEnvoiAutomatique.Echec))
+                .Select(p => new { p.Id, p.Mail, p.Prenom })
+                .FirstOrDefaultAsync(ct);
+
+            return ligne is null ? null : new DestinataireAutomatique(ligne.Id, ligne.Mail!.Trim(), ligne.Prenom, essai);
         }
 
         public async Task<IReadOnlyList<DestinataireAutomatique>> GetAvisEssaiAsync(

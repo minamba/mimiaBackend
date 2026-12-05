@@ -942,11 +942,13 @@ namespace SchoolWebApp.Dal.Repositories
             // « 9 h 02 utilisées sur 9 h », ni « 32 min sur 30 » pour un essai.
             // Le super-administrateur, sans limite, continue d'être décompté en
             // entier — c'est voulu, voir VerifierAsync.
+            int? resteApres = null;
             if (!await SansLimiteDEnfantsAsync(parentId.Value, ct))
             {
                 var (pot, part) = await SecondesRestantesAsync(abonnement, eleveId, ct);
                 secondes = Math.Min(secondes, Math.Max(0, Math.Min(pot, part)));
                 if (secondes <= 0) return false;
+                resteApres = Math.Max(0, Math.Min(pot, part) - secondes);
             }
 
             ligne.SecondesConsommees += secondes;
@@ -957,7 +959,14 @@ namespace SchoolWebApp.Dal.Repositories
             // deux requêtes concurrentes.
             var alerte = false;
 
-            if (!abonnement.AlerteQuotaEnvoyee)
+            if (abonnement.Offre!.EstEssai)
+            {
+                // L'ESSAI : « TEMPS ÉPUISÉ » (Min's, 05/12/2026, 4622) plutôt que l'alerte des 80 %, qui ne part jamais pour
+                // un essai (AlerteQuotaService). Vrai à chaque décompte qui laisse 3 minutes ou moins : le courriel ne part
+                // qu'une fois, garanti par le journal des envois (index unique), pas par un drapeau posé ici.
+                alerte = resteApres is { } reste && CodeModeleMail.EssaiPresqueEpuise(reste);
+            }
+            else if (!abonnement.AlerteQuotaEnvoyee)
             {
                 var allouees = abonnement.Offre!.MinutesPotMensuel
                                + await MinutesRechargeAsync(abonnement, ct);

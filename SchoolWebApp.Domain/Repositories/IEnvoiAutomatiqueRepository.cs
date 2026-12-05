@@ -20,6 +20,13 @@ namespace SchoolWebApp.Domain.Repositories
             DateTime debutUtc, DateTime finUtc, DateTime maintenantUtc, int limite, CancellationToken ct = default);
 
         /// <summary>
+        /// LE PARENT À QUI « TEMPS ÉPUISÉ » PEUT PARTIR (Min's, 05/12/2026) : joignable (adresse, pas banni), sans formule
+        /// payante en cours, et qui n'a encore reçu ni « temps épuisé » ni « Période d’essai » (un seul courriel de fin
+        /// d'essai par parent). Null sinon. `AbonnementId` = son essai.
+        /// </summary>
+        Task<DestinataireAutomatique?> GetEssaiTempsEpuiseAsync(int parentId, CancellationToken ct = default);
+
+        /// <summary>
         /// Les parents inscrits dans la fenêtre donnée, qui ont eu un essai,
         /// n'ont laissé aucun avis et n'ont jamais reçu cette demande.
         /// </summary>

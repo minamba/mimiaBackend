@@ -8254,6 +8254,11 @@ namespace SchoolWebApp.Api.Builders.impl
 
             if (!await _abonnements.EpuiserAsync(contexte.Eleve.Id, ct)) return false;
 
+            // L'ESSAI COUPÉ À L'ÉCHÉANCE (Min's, 05/12/2026, 4622) : le courriel « temps épuisé » part en arrière-plan (même
+            // file que l'alerte de quota). Le décompte d'EpuiserAsync ne rend pas le signal : on le demande ici. Une seule
+            // fois par parent : le journal des envois refuse la 2e.
+            if (echeance.Motif == MotifRefus.EssaiEpuise) _fileAlertes.Demander(contexte.Eleve.Id);
+
             // QUITTER = RAPPORT DÛ, ici aussi : la séance coupée a eu lieu, le
             // parent doit en lire le compte rendu.
             await MarquerSortieAsync(conversationId);

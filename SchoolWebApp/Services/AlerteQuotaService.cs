@@ -28,6 +28,7 @@ namespace SchoolWebApp.Api.Services
         private readonly IServiceEmail _email;
         private readonly OptionsEmail _optionsEmail;
         private readonly ILogger<AlerteQuotaService> _logger;
+        private readonly SchoolWebApp.Api.Services.Paiement.IMailEssaiTempsEpuiseService? _essaiTempsEpuise;
 
         public AlerteQuotaService(
             IAbonnementRepository abonnements,
@@ -35,8 +36,10 @@ namespace SchoolWebApp.Api.Services
             IParentService parents,
             IServiceEmail email,
             IOptions<OptionsEmail> optionsEmail,
-            ILogger<AlerteQuotaService> logger)
+            ILogger<AlerteQuotaService> logger,
+            SchoolWebApp.Api.Services.Paiement.IMailEssaiTempsEpuiseService? essaiTempsEpuise = null)
         {
+            _essaiTempsEpuise = essaiTempsEpuise;
             _abonnements = abonnements ?? throw new ArgumentNullException(nameof(abonnements));
             _eleves = eleves ?? throw new ArgumentNullException(nameof(eleves));
             _parents = parents ?? throw new ArgumentNullException(nameof(parents));
@@ -57,7 +60,14 @@ namespace SchoolWebApp.Api.Services
             // repartent au complet le… », et un essai ne repart jamais — sans
             // délai depuis ce jour, il n'a même plus de date. La carte du
             // forfait dit déjà ce qu'il reste des trente minutes.
-            if (etat.EstEssai) return false;
+            // À LA PLACE, « TEMPS D'ESSAI ÉPUISÉ » (Min's, 05/12/2026, 4622) : le décompte ne demande l'alerte d'un essai
+            // que quand il reste 3 minutes ou moins ; ce courriel-là décide seul s'il part (une fois, modèle allumé…).
+            if (etat.EstEssai)
+            {
+                return _essaiTempsEpuise is not null
+                       && await _essaiTempsEpuise.EnvoyerAsync(eleve.ParentId, ct)
+                           == SchoolWebApp.Api.Services.Paiement.ResultatEssaiTempsEpuise.Envoye;
+            }
 
             var parent = await _parents.GetParentByIdAsync(eleve.ParentId);
             if (string.IsNullOrWhiteSpace(parent?.Mail)) return false;

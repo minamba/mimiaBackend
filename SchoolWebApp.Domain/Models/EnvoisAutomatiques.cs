@@ -27,6 +27,19 @@ namespace SchoolWebApp.Domain.Models
         public const string ParrainageRecompense = "PARRAINAGE_RECOMPENSE";
 
         /// <summary>
+        /// LA FIN D'ESSAI QUAND LE TEMPS EST ÉPUISÉ — Min's, le 05/12/2026 (4622) : écrit au parent dès qu'il reste 3 minutes
+        /// ou moins (0 compris) au temps d'essai, avec le code ESSAI10 mis en valeur s'il a accepté les offres. Sur un
+        /// ÉVÉNEMENT (le décompte du temps de séance), une seule fois par parent.
+        /// </summary>
+        public const string EssaiTempsEpuise = "ESSAI_TEMPS_EPUISE";
+
+        /// <summary>Le reste d'essai, en secondes, à partir duquel « temps épuisé » part (3 minutes, 0 compris).</summary>
+        public const int SeuilEssaiTempsEpuiseSecondes = 180;
+
+        /// <summary>Vrai quand le temps d'essai qui reste après un décompte déclenche « temps épuisé » (≤ 180 s).</summary>
+        public static bool EssaiPresqueEpuise(int secondesRestantes) => secondesRestantes <= SeuilEssaiTempsEpuiseSecondes;
+
+        /// <summary>
         /// Ceux que le planificateur générique envoie lui-même. Les bilans ont
         /// leur propre envoi, étalé sur plusieurs jours.
         /// </summary>
@@ -38,13 +51,13 @@ namespace SchoolWebApp.Domain.Models
         /// code, et les supprimer arrêterait un envoi sans rien dire.
         /// </summary>
         public static bool EstRelieAUnEnvoi(string? code) =>
-            code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse or ParrainageRecompense;
+            code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise;
 
         /// <summary>
         /// PARTI SUR UN ÉVÉNEMENT, PAS À UNE HEURE (04/12/2026) : ni fréquence ni heure, un interrupteur seulement. Le
         /// planificateur ne le touche pas (`EnvoiGenerique` est faux).
         /// </summary>
-        public static bool SurEvenement(string? code) => code is PrelevementRefuse or ParrainageRecompense;
+        public static bool SurEvenement(string? code) => code is PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise;
 
         /// <summary>
         /// Un courriel automatique SANS règle d'envoi : Relance, Rappels — Camara,
@@ -74,6 +87,7 @@ namespace SchoolWebApp.Domain.Models
             AvisGeneral => "Les abonnés à une formule payante sans avis, à qui aucune demande d’avis n’est partie depuis 3 mois. Sans ceux qui se sont désabonnés des avis.",
             PrelevementRefuse => "Le parent abonné dont le prélèvement vient d’être refusé, dès que Stripe le signale. Une seule fois par impayé : les nouvelles tentatives de Stripe ne renvoient pas de courriel.",
             ParrainageRecompense => "Le parrain, dès qu’un parent qui a utilisé son code de parrainage a payé son premier mois. Un courriel par filleul.",
+            EssaiTempsEpuise => "Le parent en essai dès qu’il reste 3 minutes ou moins à son temps d’essai, une seule fois. Pas à celui qui a déjà une formule payante, ni à celui qui a déjà utilisé ESSAI10 ou reçu « Période d’essai ». Le bloc du code ESSAI10 seulement s’il a accepté les offres.",
             _ => null,
         };
 
@@ -93,7 +107,7 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public static string? Categorie(string? code) => code switch
         {
-            Bilans or FinEssai or PrelevementRefuse or ParrainageRecompense => null,
+            Bilans or FinEssai or PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise => null,
             AvisEssai or AvisGeneral => CategorieDesabonnement.Avis,
             Relance => CategorieDesabonnement.Relance,
             Rappels => CategorieDesabonnement.Rappels,

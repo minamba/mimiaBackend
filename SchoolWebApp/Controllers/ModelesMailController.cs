@@ -1103,6 +1103,9 @@ namespace SchoolWebApp.Api.Controllers
                 CodeModeleMail.FinEssai =>
                     [V("prenom", "Le prénom du parent"), V("dateFinEssai", "Le jour où l’essai se termine"),
                      V("lienTarifs", "Le lien vers les formules")],
+                CodeModeleMail.EssaiTempsEpuise =>
+                    [V("prenom", "Le prénom du parent"),
+                     V("lienTarifs", "Le lien vers les formules — en bouton : [[Voir les formules]]({{lienTarifs}})")],
                 CodeModeleMail.AvisEssai or CodeModeleMail.AvisGeneral =>
                     [V("prenom", "Le prénom du parent"), V("lienAvis", "Le lien pour donner son avis"), desinscription],
                 CodeModeleMail.PrelevementRefuse =>

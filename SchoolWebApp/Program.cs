@@ -368,6 +368,8 @@ builder.Services.AddScoped<SchoolWebApp.Domain.Repositories.ICodesPromoRepositor
 builder.Services.AddScoped<SchoolWebApp.Api.Services.Paiement.ICodesPromoService, SchoolWebApp.Api.Services.Paiement.CodesPromoService>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.Paiement.IFacturesStripe, SchoolWebApp.Api.Services.Paiement.FacturesStripe>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.Paiement.ICodePromoMail, SchoolWebApp.Api.Services.Paiement.CodePromoMailService>();
+// LA FIN D'ESSAI QUAND LE TEMPS EST ÉPUISÉ (Min's, 05/12/2026, 4622) : envoyée par AlerteQuotaService (file des alertes).
+builder.Services.AddScoped<SchoolWebApp.Api.Services.Paiement.IMailEssaiTempsEpuiseService, SchoolWebApp.Api.Services.Paiement.MailEssaiTempsEpuiseService>();
 // Le sel des empreintes d'adresses passe par la configuration : il ne doit
 // jamais vivre dans la base qu'il protège. Absent, la garde de l'essai
 // fonctionne toujours — voir la note sur `EssaiConsomme`.
