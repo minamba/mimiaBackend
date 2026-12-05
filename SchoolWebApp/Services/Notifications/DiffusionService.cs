@@ -94,6 +94,7 @@ namespace SchoolWebApp.Api.Services.Notifications
         /// Lance la diffusion en arrière-plan. Faux si une autre est déjà en
         /// cours — deux diffusions simultanées écriraient deux fois à tout le
         /// monde. `mode` : `ModeDiffusion.Information` (par défaut, à tous) ou `ModeDiffusion.Offres` (aux consentants).
+        /// `communes` : des variables identiques pour tous les parents (le code promo, 05/12/2026).
         /// </summary>
         bool Lancer(
             string sujet,
@@ -102,7 +103,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyList<PieceMail> images,
             IReadOnlyList<PieceMail> documents,
             string mode = ModeDiffusion.Information,
-            IReadOnlyList<string>? segments = null);
+            IReadOnlyList<string>? segments = null,
+            IReadOnlyDictionary<string, ValeurVariable>? communes = null);
     }
 
     /// <summary>
@@ -684,7 +686,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyList<PieceMail> images,
             IReadOnlyList<PieceMail> documents,
             string mode = ModeDiffusion.Information,
-            IReadOnlyList<string>? segments = null)
+            IReadOnlyList<string>? segments = null,
+            IReadOnlyDictionary<string, ValeurVariable>? communes = null)
         {
             // Un mode inconnu ne part pas : le contrôleur l'a déjà refusé, ceci est le dernier garde-fou.
             if (ModeDiffusion.Lire(mode) is not { } modeLu)
@@ -715,7 +718,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             // suite, et l'écran suit l'avancement en interrogeant `Etat`.
             // LES GROUPES DE PARENTS (04/12/2026) : aucun = tous, comme avant.
             var groupes = segments ?? [];
-            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes));
+            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes, communes));
 
             return true;
         }
@@ -727,7 +730,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyList<PieceMail> images,
             IReadOnlyList<PieceMail> documents,
             string mode,
-            IReadOnlyList<string> segments)
+            IReadOnlyList<string> segments,
+            IReadOnlyDictionary<string, ValeurVariable>? communes = null)
         {
             // LE MESSAGE DE DIFFUSION (information, 20/11/2026) : à tous les parents joignables, sans lien de
             // désinscription, sans en-têtes `List-Unsubscribe`, avec la mention habituelle. Les OFFRES, elles, portent
@@ -786,6 +790,7 @@ namespace SchoolWebApp.Api.Services.Notifications
                     {
                         ["prenom"] = new(destinataire.Prenom?.Trim() ?? string.Empty),
                     };
+                    if (communes is not null) foreach (var (cle, valeur) in communes) variables[cle] = valeur;
                     if (offres) AjouterLienDesinscription(variables, lienDesinscription);
                     else RetirerLienDesinscription(variables);
 
