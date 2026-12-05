@@ -489,5 +489,163 @@ namespace SchoolWebApp.Tests
             var eteint = await Apercu("noel20", new Table(Code(actif: false)));
             Assert.Contains("est éteint", eteint);
         }
+
+        // ===================================================================================================================
+        // LE BLOC « CODE PROMO » MIS EN VALEUR (Min's 4605, tâche Mins 1700) : un code choisi ajoute de lui-même une carte
+        // (titre, accroche du type de mail, code en ticket, détail, bouton /tarifs?code=, ligne support) avant la formule de
+        // fin. Aucun code = mail identique ; {{code_promo}} déjà dans le texte = pas de doublon ; éligibilité inchangée.
+        // ===================================================================================================================
+
+        private const string TexteSansVariable = "Bonjour {{prenom}},\n\nVotre enfant a fait sa séance d’essai.\n\nÀ bientôt,\nL’équipe Mimia";
+
+        private const string HtmlRetourEssai =
+            "<!DOCTYPE html><html><body><table><tr><td class=\"carte\">"
+            + "<p style=\"margin:0\">Bonjour {{prenom}},</p>"
+            + "<p style=\"margin:0\">Votre enfant a fait sa séance d’essai.</p>"
+            + "<p style=\"margin:0\"><span>À bientôt,</span><br><span>L’équipe Mimia</span></p>"
+            + "</td></tr></table></body></html>\n" + HtmlComplet.Marqueur;
+
+        private static int Compter(string texte, string motif) =>
+            (texte.Length - texte.Replace(motif, string.Empty).Length) / motif.Length;
+
+        [Fact]
+        public async Task Bloc_un_code_choisi_ajoute_le_bloc_avant_la_formule_de_fin_et_lit_la_table()
+        {
+            var b = Construire(TexteSansVariable, "Votre essai");
+            var r = await EnvoyerAuParent(b, "noel20", Service(new Table(Code(expire: FinDecembre))));
+
+            Assert.IsType<OkObjectResult>(r);
+            var corps = WebUtility.HtmlDecode(Assert.Single(b.EnvoisParent)["corpsMessage"]).Replace(' ', ' ');
+            Assert.Equal(1, Compter(corps, "<!--mimia:bloc-code-promo-->"));
+            Assert.Contains(">NOEL20</span>", corps);
+            Assert.Contains("20 % sur une seule facture, valable jusqu’au 31 décembre 2026 inclus", corps);
+            Assert.Contains("https://mimia.fr/tarifs?code=NOEL20&utm_source=email", corps);
+            Assert.Contains("support@mimia.fr", corps);
+            Assert.DoesNotContain("répondez", corps, StringComparison.OrdinalIgnoreCase);
+            // Envoi à un parent d'un modèle hors liste = « message libre ».
+            Assert.Contains("UN PETIT CADEAU POUR VOUS", corps);
+            // Après le corps, avant « À bientôt ».
+            Assert.True(corps.IndexOf("séance d’essai", StringComparison.Ordinal) < corps.IndexOf("<!--mimia:bloc", StringComparison.Ordinal));
+            Assert.True(corps.IndexOf("<!--mimia:bloc", StringComparison.Ordinal) < corps.IndexOf("À bientôt", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task Bloc_aucun_code_le_mail_est_identique_et_la_table_n_est_pas_lue()
+        {
+            var b = Construire(TexteSansVariable, "Votre essai");
+            var table = new Table(null);
+            Assert.IsType<OkObjectResult>(await EnvoyerAuParent(b, null, Service(table)));
+            Assert.IsType<OkObjectResult>(await EnvoyerAuParent(b, "  ", Service(table)));
+
+            Assert.Equal(2, b.EnvoisParent.Count);
+            Assert.All(b.EnvoisParent, e => Assert.DoesNotContain("mimia:bloc-code-promo", e["corpsMessage"]));
+            Assert.Equal(b.EnvoisParent[0]["corpsMessage"], b.EnvoisParent[1]["corpsMessage"]);
+            Assert.Empty(table.Demandes);
+        }
+
+        [Fact]
+        public async Task Bloc_pas_de_doublon_si_le_texte_emploie_deja_code_promo()
+        {
+            var b = Construire(TexteAvecCode);
+            Assert.IsType<OkObjectResult>(await EnvoyerAuParent(b, "NOEL20", Service(new Table(Code(expire: FinDecembre)))));
+            Assert.DoesNotContain("mimia:bloc-code-promo", Assert.Single(b.EnvoisParent)["corpsMessage"]);
+        }
+
+        [Fact]
+        public async Task Bloc_eligibilite_inchangee_deja_utilise_ou_code_inconnu_rien_ne_part()
+        {
+            var b = Construire(TexteSansVariable, "Votre essai");
+            Assert.Contains("déjà utilisé", Message(await EnvoyerAuParent(b, "NOEL20", Service(new Table(Code(), 15)))));
+            Assert.Contains("n’existe pas", Message(await EnvoyerAuParent(b, "INCONNU", Service(new Table(null)))));
+            Assert.Empty(b.EnvoisParent);
+        }
+
+        [Fact]
+        public async Task Bloc_la_diffusion_porte_le_bloc_et_ecarte_toujours_ceux_qui_l_ont_deja_utilise()
+        {
+            var service = Service(new Table(Code(duree: DureeCodePromo.Toujours), 902));
+            var b = Construire(HtmlRetourEssai, "Votre essai", service: service);
+            Assert.IsType<AcceptedResult>(await b.Controleur.Diffuser(IdModele, CancellationToken.None, codePromo: "NOEL20", codesPromo: service));
+            await Attendre(b);
+
+            Assert.Equal(["a@exemple.invalid", "c@exemple.invalid"], b.Diffuses.Select(d => d.Destinataire).Order());
+            Assert.Equal(1, b.Diffusion.Etat.Ecartes);
+            foreach (var envoi in b.Diffuses)
+            {
+                var html = WebUtility.HtmlDecode(envoi.Valeurs[HtmlComplet.Cle]).Replace(' ', ' ');
+                Assert.Equal(1, Compter(html, "<!--mimia:bloc-code-promo-->"));
+                // Diffusion d'un modèle hors liste = générique.
+                Assert.Contains("VOTRE CODE MIMIA", html);
+                Assert.Contains("20 % tant que l’abonnement dure</p>", html);
+                Assert.True(html.IndexOf("<!--mimia:bloc", StringComparison.Ordinal) < html.IndexOf("À bientôt", StringComparison.Ordinal));
+            }
+        }
+
+        [Fact]
+        public async Task Bloc_l_apercu_montre_le_bloc_comme_l_envoi()
+        {
+            var b = Construire(HtmlRetourEssai, "Votre essai");
+            var r = await b.Controleur.Apercu(
+                IdModele, new ServiceEmail(Options.Create(new OptionsEmail()), NullLogger<ServiceEmail>.Instance),
+                Mock.Of<IEnvoiBilansService>(), Boites().Object, Mock.Of<IParentRepository>(), Mock.Of<IMailPaiementRefuseService>(),
+                CancellationToken.None, signature: true, codePromo: "NOEL20",
+                codesPromo: Service(new Table(Code(pourcent: 10, duree: DureeCodePromo.PlusieursMois, mois: 3))));
+            var html = WebUtility.HtmlDecode(Assert.IsType<ContentResult>(r).Content!).Replace(' ', ' ');
+
+            Assert.Equal(1, Compter(html, "<!--mimia:bloc-code-promo-->"));
+            Assert.Contains("10 % pendant 3 mois", html);
+            Assert.Contains("UN PETIT CADEAU POUR VOUS", html);
+        }
+
+        [Theory]
+        [InlineData(CodeModeleMail.FinEssai, 0, false, "POUR CONTINUER SEREINEMENT", "Garder son professeur →")]
+        [InlineData(null, 14, false, "ENVIE DE CONTINUER ?", "Continuer avec son professeur →")]
+        [InlineData(null, 8, true, "ENVIE DE CONTINUER ?", "Continuer avec son professeur →")]
+        [InlineData(null, 7, false, "VOTRE CODE EXCLUSIF", "J’en profite →")]
+        [InlineData(null, 10, false, "PRÊT POUR LA PREMIÈRE SÉANCE ?", "Découvrir les formules →")]
+        [InlineData(null, 16, false, "UN CODE POUR VOUS AUSSI", "Utiliser mon code →")]
+        [InlineData(null, 999, true, "UN PETIT CADEAU POUR VOUS", "J’en profite →")]
+        [InlineData(null, 999, false, "VOTRE CODE MIMIA", "J’en profite →")]
+        public void Bloc_le_message_suit_le_type_de_mail(string? code, int id, bool individuel, string titre, string bouton)
+        {
+            var type = BlocCodePromo.Type(new ModeleMailDetail { Id = id, Code = code, Sujet = "s", Texte = "t" }, individuel);
+            var promo = CodePromoMail.Variables("NOEL20", Code(pourcent: 10), Maintenant).Variables!;
+            var html = WebUtility.HtmlDecode(BlocCodePromo.Composer(type, promo, "https://mimia.fr"));
+
+            Assert.Contains(">" + titre + "<", html);
+            Assert.Contains(">" + bouton + "<", html);
+            Assert.DoesNotContain("{{", html);
+        }
+
+        [Fact]
+        public void Bloc_la_remise_entre_dans_l_accroche_quand_le_texte_la_cite()
+        {
+            var promo = CodePromoMail.Variables("NOEL20", Code(pourcent: 10), Maintenant).Variables!;
+            var html = WebUtility.HtmlDecode(BlocCodePromo.Composer(CodeModeleMail.FinEssai, promo, "https://mimia.fr"));
+            Assert.Contains("voici un petit coup de pouce : " + promo["remise"].Texte + " sur une seule facture.", html);
+        }
+
+        [Fact]
+        public void Bloc_paiement_refuse_sans_bloc_par_defaut_activable()
+        {
+            var refus = BlocCodePromo.Type(new ModeleMailDetail { Id = 12, Sujet = "s", Texte = "t" }, true);
+            Assert.Equal(CodeModeleMail.PrelevementRefuse, refus);
+            Assert.False(BlocCodePromo.Actif("NOEL20", refus, "texte"));
+            Assert.True(BlocCodePromo.Actif("NOEL20", BlocCodePromo.Libre, "{{remise}} seule"));
+            Assert.False(BlocCodePromo.Actif("NOEL20", BlocCodePromo.Libre, "{{ code_promo }}"));
+            Assert.False(BlocCodePromo.Actif(null, BlocCodePromo.Libre, "texte"));
+        }
+
+        [Fact]
+        public void Bloc_sans_formule_de_fin_il_va_en_fin_de_corps_ou_avant_body()
+        {
+            Assert.Equal("<p>Texte</p>BLOC", BlocCodePromo.InsererAvantLaFin("<p>Texte</p>", "BLOC", false));
+            var html = BlocCodePromo.InsererAvantLaFin("<html><body><p>Texte</p></body></html>", "BLOC", true);
+            Assert.Contains("BLOC</td></tr></table></td></tr></table></body>", html);
+            // « Merci de … » en milieu de mail n'est pas une formule de fin ; « Merci pour votre aide, » l'est.
+            Assert.Equal("<p>Merci de votre avis.</p>BLOC", BlocCodePromo.InsererAvantLaFin("<p>Merci de votre avis.</p>", "BLOC", false));
+            Assert.Equal("<p>A</p>BLOC<p>Merci pour votre aide,<br>L’équipe Mimia</p>",
+                BlocCodePromo.InsererAvantLaFin("<p>A</p><p>Merci pour votre aide,<br>L’équipe Mimia</p>", "BLOC", false));
+        }
     }
 }

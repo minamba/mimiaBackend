@@ -2596,11 +2596,17 @@ namespace SchoolWebApp.Api.Controllers
             // LES VARIABLES DU CODE PROMO DANS L'APERÇU D'UN MESSAGE SANS TEMPLATE (Camara, 05/12/2026 : « je ne récupère
             // pas les valeurs quand j'utilise les variables en mode HTML ») : lues comme à l'envoi, dans la table des codes.
             var variablesApercu = offres ? LienDesinscriptionApercu() : signature ? null : SansLienDesinscription();
+            // LE BLOC « CODE PROMO » MIS EN VALEUR (Min's 4605) : un code choisi l'ajoute, même sans variable dans le texte.
+            var typeBloc = signature ? SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Libre : SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Generique;
+            var avecBloc = codesPromo is not null
+                           && SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Actif(codePromo, typeBloc, sujet, titre, texte);
+            Dictionary<string, ValeurVariable>? valeursBloc = null;
             if (codesPromo is not null
-                && SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(sujet, titre, texte))
+                && (avecBloc || SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(sujet, titre, texte)))
             {
                 var (promo, refusPromo, _) = await codesPromo.VariablesAsync(codePromo, ct);
                 if (refusPromo is not null) return BadRequest(new { code = "code_promo_refuse", message = refusPromo });
+                valeursBloc = promo;
                 variablesApercu ??= SansLienDesinscription();
                 foreach (var (cle, valeur) in promo!) variablesApercu[cle] = valeur;
             }
@@ -2638,6 +2644,12 @@ namespace SchoolWebApp.Api.Controllers
                 valeurs["corpsMessage"] = string.Empty;
                 valeurs[SchoolWebApp.Domain.Emails.HtmlComplet.Cle] = diffusion.ComposerHtmlComplet(
                     texte!, variablesApercu ?? SansLienDesinscription());
+            }
+
+            if (avecBloc && valeursBloc is not null)
+            {
+                SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Inserer(valeurs, SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Composer(
+                    typeBloc, valeursBloc, (HttpContext?.RequestServices?.GetService<Microsoft.Extensions.Options.IOptions<SchoolWebApp.Domain.Emails.OptionsEmail>>()?.Value.UrlSite ?? "https://mimia.fr").TrimEnd('/')));
             }
 
             var html = await email.RendreAsync(sujet ?? string.Empty, "diffusion", valeurs);

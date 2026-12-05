@@ -102,6 +102,8 @@ namespace SchoolWebApp.Api.Services.Notifications
         /// `communes` : des variables identiques pour tous les parents (le code promo, 05/12/2026).
         /// `codeParrain` : remplir `{{code_parrain}}` avec le code de parrainage de CHAQUE parent, créé s'il manque (05/12/2026).
         /// `codePromo` : le code promo du message ; les parents qu'il ne concerne pas sont écartés (05/12/2026).
+        /// `blocCodePromo` : le bloc « code promo » mis en valeur (HTML déjà composé, le même pour tous), placé avant la
+        /// formule de fin de chaque courriel (Min's 4605, 05/12/2026) ; null : aucun.
         /// </summary>
         bool Lancer(
             string sujet,
@@ -113,7 +115,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyList<string>? segments = null,
             IReadOnlyDictionary<string, ValeurVariable>? communes = null,
             bool codeParrain = false,
-            CodePromoInfo? codePromo = null);
+            CodePromoInfo? codePromo = null,
+            string? blocCodePromo = null);
     }
 
     /// <summary>
@@ -705,7 +708,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyList<string>? segments = null,
             IReadOnlyDictionary<string, ValeurVariable>? communes = null,
             bool codeParrain = false,
-            CodePromoInfo? codePromo = null)
+            CodePromoInfo? codePromo = null,
+            string? blocCodePromo = null)
         {
             // Un mode inconnu ne part pas : le contrôleur l'a déjà refusé, ceci est le dernier garde-fou.
             if (ModeDiffusion.Lire(mode) is not { } modeLu)
@@ -737,7 +741,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             // suite, et l'écran suit l'avancement en interrogeant `Etat`.
             // LES GROUPES DE PARENTS (04/12/2026) : aucun = tous, comme avant.
             var groupes = segments ?? [];
-            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes, communes, codeParrain, codePromo));
+            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes, communes, codeParrain, codePromo, blocCodePromo));
 
             return true;
         }
@@ -752,7 +756,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyList<string> segments,
             IReadOnlyDictionary<string, ValeurVariable>? communes = null,
             bool codeParrain = false,
-            CodePromoInfo? codePromo = null)
+            CodePromoInfo? codePromo = null,
+            string? blocCodePromo = null)
         {
             // LE MESSAGE DE DIFFUSION (information, 20/11/2026) : à tous les parents joignables, sans lien de
             // désinscription, sans en-têtes `List-Unsubscribe`, avec la mention habituelle. Les OFFRES, elles, portent
@@ -883,6 +888,9 @@ namespace SchoolWebApp.Api.Services.Notifications
                     // LE MODE « HTML COMPLET » (24/11/2026) : le HTML collé part tel quel, composé pour ce parent (lien
                     // signé à la place de la balise). La liste, la case Promotion et `List-Unsubscribe` ne changent pas.
                     if (htmlComplet) valeurs[HtmlComplet.Cle] = ComposerHtmlComplet(texte, variables);
+
+                    // LE BLOC « CODE PROMO » (Min's 4605) : avant la formule de fin, comme dans l'aperçu et l'envoi à un parent.
+                    if (blocCodePromo is not null) SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Inserer(valeurs, blocCodePromo);
 
                     bool envoye;
 

@@ -535,10 +535,15 @@ namespace SchoolWebApp.Api.Controllers
 
             // LE CODE PROMO (Min's, 05/12/2026) : code saisi = SES vraies valeurs lues dans la table CodePromo ; code absent
             // ou refusé = les valeurs d'exemple, et un bandeau dit pourquoi (l'envoi, lui, serait refusé).
-            if (SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
+            // LE BLOC MIS EN VALEUR (Min's 4605) : un code choisi l'ajoute même si le texte n'emploie aucune variable.
+            var typeBloc = SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Type(detail, signature);
+            var avecBloc = SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Actif(codePromo, typeBloc, detail.Sujet, detail.Titre, detail.Texte);
+            Dictionary<string, ValeurVariable>? valeursBloc = null;
+            if (avecBloc || SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
             {
                 var (promo, refusPromo, _) = await VariablesCodePromoAsync(codesPromo, codePromo, ct);
-                foreach (var (cle, valeur) in promo ?? SchoolWebApp.Api.Services.Paiement.CodePromoMail.Exemples()) exemples[cle] = valeur;
+                valeursBloc = promo ?? SchoolWebApp.Api.Services.Paiement.CodePromoMail.Exemples();
+                foreach (var (cle, valeur) in valeursBloc) exemples[cle] = valeur;
                 if (refusPromo is not null)
                 {
                     var avis = "Code promo : valeurs d’exemple affichées. " + refusPromo;
@@ -582,6 +587,9 @@ namespace SchoolWebApp.Api.Controllers
             {
                 valeurs["signature"] = signataire.Signature;
             }
+
+            if (avecBloc) SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Inserer(
+                valeurs, SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Composer(typeBloc, valeursBloc!, Site()));
 
             var html = await email.RendreAsync(courriel.Sujet, "diffusion", valeurs);
 
@@ -648,7 +656,10 @@ namespace SchoolWebApp.Api.Controllers
             // (formule) sont ÉCARTÉS pendant la diffusion (comptés à part, ils ne reçoivent rien).
             Dictionary<string, ValeurVariable>? promo = null;
             SchoolWebApp.Domain.Models.CodePromoInfo? codeLu = null;
-            if (SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
+            // LE BLOC MIS EN VALEUR (Min's 4605) : un code choisi passe par le même chemin (refus, parents écartés).
+            var typeBloc = SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Type(detail, false);
+            var avecBloc = SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Actif(codePromo, typeBloc, detail.Sujet, detail.Titre, detail.Texte);
+            if (avecBloc || SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
             {
                 string? refusPromo;
                 (promo, refusPromo, codeLu) = await VariablesCodePromoAsync(codesPromo, codePromo, ct);
@@ -679,7 +690,8 @@ namespace SchoolWebApp.Api.Controllers
             var titre = string.IsNullOrWhiteSpace(detail.Titre) ? detail.Sujet : detail.Titre;
 
             // LES GROUPES DE PARENTS (Camara, 04/12/2026) : aucun coché = tous les parents, comme avant.
-            if (!_diffusion.Lancer(detail.Sujet, titre, detail.Texte, courriel.Images, courriel.Documents, modeLu, groupes, communes, codeParrain, codeLu))
+            var bloc = avecBloc ? SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Composer(typeBloc, promo!, Site()) : null;
+            if (!_diffusion.Lancer(detail.Sujet, titre, detail.Texte, courriel.Images, courriel.Documents, modeLu, groupes, communes, codeParrain, codeLu, bloc))
             {
                 return Conflict(new { message = "Une diffusion est déjà en cours. Attendez qu'elle se termine." });
             }
@@ -803,7 +815,10 @@ namespace SchoolWebApp.Api.Controllers
             // LE CODE PROMO (Min's, 05/12/2026) : lu dans la table CodePromo avant tout envoi. Ce parent l'a déjà utilisé,
             // il est réservé à un autre parent ou ce parent est abonné à une formule hors du code : refusé, rien ne part.
             Dictionary<string, ValeurVariable>? promo = null;
-            if (SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
+            // LE BLOC MIS EN VALEUR (Min's 4605) : un code choisi passe par le même chemin (refus, exclusion du parent).
+            var typeBloc = SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Type(detail, true);
+            var avecBloc = SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Actif(requete?.CodePromo, typeBloc, detail.Sujet, detail.Titre, detail.Texte);
+            if (avecBloc || SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
             {
                 string? refusPromo;
                 SchoolWebApp.Domain.Models.CodePromoInfo? codeLu;
@@ -911,6 +926,8 @@ namespace SchoolWebApp.Api.Controllers
             {
                 ["signature"] = boite.Signature,
             };
+            if (avecBloc) SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Inserer(
+                valeurs, SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Composer(typeBloc, promo!, Site()));
 
             var resultat = await email.DiffuserAsync(
                 new[] { adresse }, courriel.Sujet, "diffusion", valeurs,
