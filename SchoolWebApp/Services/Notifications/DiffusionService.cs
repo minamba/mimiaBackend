@@ -242,6 +242,12 @@ namespace SchoolWebApp.Api.Services.Notifications
         /// </summary>
         private static readonly Regex Variable = new(@"(\s?)\{\{(\w+)\}\}", RegexOptions.Compiled);
 
+        /// <summary>
+        /// L'espace devant une variable, sauf si sa valeur commence par une virgule : « {{duree_remise}} {{validite_code}} »
+        /// donne « sur le premier mois, valable jusqu’au … » et non « mois , valable » (maquettes de Slimane, 05/12).
+        /// </summary>
+        private static string EspaceAvant(string espace, string valeur) => valeur.StartsWith(',') ? string.Empty : espace;
+
         private readonly IServiceScopeFactory _scopes;
         private readonly IJetonDesabonnement _jetons;
         private readonly ILogger<DiffusionService> _logger;
@@ -378,7 +384,7 @@ namespace SchoolWebApp.Api.Services.Notifications
 
                         return string.IsNullOrEmpty(valeur.Texte)
                             ? string.Empty
-                            : m.Groups[1].Value + EnHtml(valeur);
+                            : EspaceAvant(m.Groups[1].Value, valeur.Texte) + EnHtml(valeur);
                     });
                 }
 
@@ -441,7 +447,7 @@ namespace SchoolWebApp.Api.Services.Notifications
                 if (variables is null || !variables.TryGetValue(cle, out var valeur)) return m.Value;
 
                 if (dansBalise) return espace + WebUtility.HtmlEncode(valeur.Lien ?? valeur.Texte);
-                return string.IsNullOrEmpty(valeur.Texte) ? string.Empty : espace + EnHtml(valeur);
+                return string.IsNullOrEmpty(valeur.Texte) ? string.Empty : EspaceAvant(espace, valeur.Texte) + EnHtml(valeur);
             });
 
             // Une 2e fois APRÈS les variables (contrôle d'Omar, v2) : ce qui part est jugé tel quel, valeurs comprises.
@@ -539,7 +545,7 @@ namespace SchoolWebApp.Api.Services.Notifications
 
                 return string.IsNullOrEmpty(valeur.Texte)
                     ? string.Empty
-                    : m.Groups[1].Value + valeur.Texte;
+                    : EspaceAvant(m.Groups[1].Value, valeur.Texte) + valeur.Texte;
             });
         }
 

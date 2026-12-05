@@ -57,7 +57,7 @@ namespace SchoolWebApp.Tests
             Assert.Equal("NOEL20", v["code_promo"].Texte); // le nom exact chez Stripe, pas la saisie
             Assert.Equal("20 %", v["remise"].Texte);
             Assert.Equal("sur le premier mois", v["duree_remise"].Texte);
-            Assert.Equal("valable jusqu’au 31 décembre 2026 inclus", v["validite_code"].Texte);
+            Assert.Equal(", valable jusqu’au 31 décembre 2026 inclus", v["validite_code"].Texte);
         }
 
         [Fact]
@@ -79,6 +79,25 @@ namespace SchoolWebApp.Tests
             Assert.Equal(string.Empty, v["validite_code"].Texte);
         }
 
+        /// <summary>
+        /// Cas figés des maquettes A/B de Slimane, qui écrivent « {{duree_remise}} {{validite_code}} » : la virgule de
+        /// {{validite_code}} se colle au mot d'avant ; sans date, ni espace ni virgule ne traînent. Texte ET maquette HTML.
+        /// </summary>
+        [Theory]
+        [InlineData(true, " sur le premier mois, valable jusqu’au 31 décembre 2026 inclus.")]
+        [InlineData(false, " sur le premier mois.")]
+        public void Duree_puis_validite_comme_dans_les_maquettes(bool avecDate, string suite)
+        {
+            var v = Ok(avecDate ? Code(expire: FinDecembre) : Code());
+            var attendu = v["remise"].Texte + suite; // « 20 % » porte une espace insécable
+            var diffusion = Construire(TexteAvecCode).Diffusion;
+            const string Phrase = "{{remise}} {{duree_remise}} {{validite_code}}.";
+
+            Assert.Equal(attendu, diffusion.RemplacerVariables(Phrase, v));
+            Assert.Contains("<p>" + attendu + "</p>",
+                WebUtility.HtmlDecode(diffusion.ComposerHtmlComplet("<html><body><p>" + Phrase + "</p></body></html>", v)));
+        }
+
         [Fact]
         public void Code_expire_refuse_avec_sa_date()
         {
@@ -87,7 +106,7 @@ namespace SchoolWebApp.Tests
 
             // La limite du COUPON (redeem_by) compte aussi, et la plus proche des deux s'affiche.
             Assert.Contains("a expiré le 04/12/2026", Refus(Code(expire: FinDecembre, couponJusqua: new DateTime(2026, 12, 4, 9, 0, 0, DateTimeKind.Utc))));
-            Assert.Equal("valable jusqu’au 20 décembre 2026 inclus",
+            Assert.Equal(", valable jusqu’au 20 décembre 2026 inclus",
                 Ok(Code(expire: FinDecembre, couponJusqua: new DateTime(2026, 12, 20, 18, 0, 0, DateTimeKind.Utc)))["validite_code"].Texte);
         }
 
@@ -323,7 +342,7 @@ namespace SchoolWebApp.Tests
             var envoi = Assert.Single(b.EnvoisParent);
             Assert.Equal("Votre code NOEL20", envoi["__sujet"]);
             var corps = WebUtility.HtmlDecode(envoi["corpsMessage"]);
-            Assert.Contains("<strong>20 %</strong> sur le premier mois avec le code <strong>NOEL20</strong> valable jusqu’au 31 décembre 2026 inclus.", corps);
+            Assert.Contains("<strong>20 %</strong> sur le premier mois avec le code <strong>NOEL20</strong>, valable jusqu’au 31 décembre 2026 inclus.", corps);
             Assert.DoesNotContain("{{", corps);
         }
 

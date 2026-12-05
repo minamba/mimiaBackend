@@ -155,7 +155,7 @@ namespace SchoolWebApp.Api.Services.Paiement
             ["code_promo"] = new("BIENVENUE20"),
             ["remise"] = new("20 %"),
             ["duree_remise"] = new("sur le premier mois"),
-            ["validite_code"] = new("valable jusqu’au 31 décembre 2026 inclus"),
+            ["validite_code"] = new(", valable jusqu’au 31 décembre 2026 inclus"),
         };
 
         public static (Dictionary<string, ValeurVariable>? Variables, string? Refus) Variables(
@@ -190,7 +190,7 @@ namespace SchoolWebApp.Api.Services.Paiement
                 ["code_promo"] = new(nom),
                 ["remise"] = new(remise),
                 ["duree_remise"] = new(duree),
-                ["validite_code"] = new(fin is { } jusqua ? $"valable jusqu’au {DernierJour(jusqua)} inclus" : string.Empty),
+                ["validite_code"] = new(fin is { } jusqua ? $", valable jusqu’au {DernierJour(jusqua)} inclus" : string.Empty),
             }, null);
         }
 

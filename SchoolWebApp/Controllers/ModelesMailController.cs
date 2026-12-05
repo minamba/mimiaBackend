@@ -1049,7 +1049,7 @@ namespace SchoolWebApp.Api.Controllers
                     V("code_promo", "Le code promo saisi à l'envoi (vérifié chez Stripe)"),
                     V("remise", "La remise du code : « 20 % » ou « 10 € »"),
                     V("duree_remise", "« sur le premier mois », « pendant 3 mois » ou « sur toute la durée de l’abonnement »"),
-                    V("validite_code", "« valable jusqu’au 31 décembre 2026 inclus », ou rien si le code n'expire pas"),
+                    V("validite_code", "« , valable jusqu’au 31 décembre 2026 inclus » (virgule en tête, collée au mot d'avant), ou rien si le code n'expire pas"),
 
                     // LE PARRAINAGE (05/12/2026) : le code du destinataire (créé s'il n'en a pas) et les réglages du moment.
                     V("code_parrain", "Le code de parrainage du parent (créé à l'envoi s'il n'en a pas)"),
