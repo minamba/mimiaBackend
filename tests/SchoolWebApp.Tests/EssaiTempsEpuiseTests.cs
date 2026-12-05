@@ -199,7 +199,10 @@ namespace SchoolWebApp.Tests
             Assert.Equal(1, Compter(Corps(envoi), "<!--mimia:bloc-code-promo-->"));
             Assert.Contains("ESSAI10", Corps(envoi));
             Assert.Contains("POUR CONTINUER AVEC SON PROFESSEUR", Corps(envoi));
-            Assert.Contains("10&#160;% sur une seule facture", Corps(envoi));
+            Assert.Contains("10&#160;% sur le premier mois", Corps(envoi));
+            // La ligne sous le ticket (Min's 4631) : « 10 % de réduction sur le premier mois ».
+            Assert.Contains("10&#160;% de r&#233;duction sur le premier mois", Corps(envoi));
+            Assert.DoesNotContain("seule facture", Corps(envoi));
             Assert.Contains("/tarifs?code=ESSAI10", Corps(envoi));
             Assert.Contains("Bonjour Camille", Corps(envoi));
             // Le bloc avant « À bientôt », après le bouton principal.

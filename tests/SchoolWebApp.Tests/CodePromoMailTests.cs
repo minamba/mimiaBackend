@@ -60,13 +60,13 @@ namespace SchoolWebApp.Tests
             var v = Ok(Code(expire: FinDecembre));
             Assert.Equal("NOEL20", v["code_promo"].Texte); // le code de la table, pas la saisie
             Assert.Equal("20 %", v["remise"].Texte); // espace insécable
-            Assert.Equal("sur une seule facture", v["duree_remise"].Texte);
+            Assert.Equal("sur le premier mois", v["duree_remise"].Texte);
             Assert.Equal(", valable jusqu’au 31 décembre 2026 inclus", v["validite_code"].Texte);
         }
 
         /// <summary>Les 3 durées de l'appli (« Une seule facture », « Plusieurs mois », « Tant que l'abonnement dure »).</summary>
         [Theory]
-        [InlineData(DureeCodePromo.UneFois, null, "sur une seule facture")]
+        [InlineData(DureeCodePromo.UneFois, null, "sur le premier mois")]
         [InlineData(DureeCodePromo.PlusieursMois, 3, "pendant 3 mois")]
         [InlineData(DureeCodePromo.PlusieursMois, 1, "pendant 1 mois")]
         [InlineData(DureeCodePromo.Toujours, null, "tant que l’abonnement dure")]
@@ -84,8 +84,8 @@ namespace SchoolWebApp.Tests
         /// {{validite_code}} se colle au mot d'avant ; sans date, ni espace ni virgule ne traînent. Texte ET maquette HTML.
         /// </summary>
         [Theory]
-        [InlineData(true, " sur une seule facture, valable jusqu’au 31 décembre 2026 inclus.")]
-        [InlineData(false, " sur une seule facture.")]
+        [InlineData(true, " sur le premier mois, valable jusqu’au 31 décembre 2026 inclus.")]
+        [InlineData(false, " sur le premier mois.")]
         public void Duree_puis_validite_comme_dans_les_maquettes(bool avecDate, string suite)
         {
             var v = Ok(avecDate ? Code(expire: FinDecembre) : Code());
@@ -345,7 +345,7 @@ namespace SchoolWebApp.Tests
             var envoi = Assert.Single(b.EnvoisParent);
             Assert.Equal("Votre code NOEL20", envoi["__sujet"]);
             var corps = WebUtility.HtmlDecode(envoi["corpsMessage"]);
-            Assert.Contains("<strong>20 %</strong> sur une seule facture avec le code <strong>NOEL20</strong>, valable jusqu’au 31 décembre 2026 inclus.", corps);
+            Assert.Contains("<strong>20 %</strong> sur le premier mois avec le code <strong>NOEL20</strong>, valable jusqu’au 31 décembre 2026 inclus.", corps);
             Assert.DoesNotContain("{{", corps);
         }
 
@@ -518,7 +518,7 @@ namespace SchoolWebApp.Tests
             var corps = WebUtility.HtmlDecode(Assert.Single(b.EnvoisParent)["corpsMessage"]).Replace(' ', ' ');
             Assert.Equal(1, Compter(corps, "<!--mimia:bloc-code-promo-->"));
             Assert.Contains(">NOEL20</span>", corps);
-            Assert.Contains("20 % sur une seule facture · valable jusqu’au 31 décembre 2026 inclus</p>", corps);
+            Assert.Contains("20 % de réduction sur le premier mois · valable jusqu’au 31 décembre 2026 inclus</p>", corps);
             Assert.Contains("https://mimia.fr/tarifs?code=NOEL20&utm_source=email", corps);
             Assert.Contains("support@mimia.fr", corps);
             Assert.DoesNotContain("répondez", corps, StringComparison.OrdinalIgnoreCase);
@@ -576,7 +576,7 @@ namespace SchoolWebApp.Tests
                 Assert.Equal(1, Compter(html, "<!--mimia:bloc-code-promo-->"));
                 // Diffusion d'un modèle hors liste = générique.
                 Assert.Contains("VOTRE CODE MIMIA", html);
-                Assert.Contains("20 % tant que l’abonnement dure</p>", html);
+                Assert.Contains("20 % de réduction tant que l’abonnement dure</p>", html);
                 Assert.True(html.IndexOf("<!--mimia:bloc", StringComparison.Ordinal) < html.IndexOf("À bientôt", StringComparison.Ordinal));
             }
         }
@@ -593,7 +593,7 @@ namespace SchoolWebApp.Tests
             var html = WebUtility.HtmlDecode(Assert.IsType<ContentResult>(r).Content!).Replace(' ', ' ');
 
             Assert.Equal(1, Compter(html, "<!--mimia:bloc-code-promo-->"));
-            Assert.Contains("10 % pendant 3 mois", html);
+            Assert.Contains("10 % de réduction pendant 3 mois", html);
             Assert.Contains("UN PETIT CADEAU POUR VOUS", html);
         }
 
@@ -622,7 +622,7 @@ namespace SchoolWebApp.Tests
         {
             var promo = CodePromoMail.Variables("NOEL20", Code(pourcent: 10), Maintenant).Variables!;
             var html = WebUtility.HtmlDecode(BlocCodePromo.Composer(CodeModeleMail.FinEssai, promo, "https://mimia.fr"));
-            Assert.Contains("voici un petit coup de pouce : " + promo["remise"].Texte + " sur une seule facture.", html);
+            Assert.Contains("voici un petit coup de pouce : " + promo["remise"].Texte + " sur le premier mois.", html);
         }
 
         [Fact]

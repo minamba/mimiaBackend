@@ -147,11 +147,11 @@ namespace SchoolWebApp.Api.Services.Paiement
 
             var code = V("code_promo");
 
-            // Texte de Slimane « {{remise}} {{duree_remise}} · valable … » : « 10 % sur une seule facture · valable jusqu’au
-            // 31 décembre 2026 inclus ». {{validite_code}} commence par « , » (vide sans date de fin : la ligne s'arrête
-            // alors à la durée).
+            // « {{remise}} de réduction {{duree_remise}} · valable … » (Min's, 05/12/2026, 4631) : « 10 % de réduction sur le
+            // premier mois · valable jusqu’au 31 décembre 2026 inclus ». {{validite_code}} commence par « , » (vide sans
+            // date de fin : la ligne s'arrête alors à la durée).
             var validite = V("validite_code").TrimStart(',', ' ');
-            var detail = $"{V("remise")} {V("duree_remise")}".Trim() + (validite.Length > 0 ? " · " + validite : string.Empty);
+            var detail = $"{V("remise")} de réduction {V("duree_remise")}".Trim() + (validite.Length > 0 ? " · " + validite : string.Empty);
 
             // LE TICKET À LA TAILLE DU CODE (v2, Ismail) : 34 px jusqu'à 7 caractères ; au-delà, plus petit et moins espacé,
             // et le retour à la ligne reste permis : un code de 12 caractères tient dans une carte de téléphone à 360 px.

@@ -108,7 +108,7 @@ namespace SchoolWebApp.Api.Services.Paiement
         {
             ["code_promo"] = new("BIENVENUE20"),
             ["remise"] = new("20 %"),
-            ["duree_remise"] = new("sur une seule facture"),
+            ["duree_remise"] = new("sur le premier mois"),
             ["validite_code"] = new(", valable jusqu’au 31 décembre 2026 inclus"),
         };
 
@@ -145,11 +145,12 @@ namespace SchoolWebApp.Api.Services.Paiement
 
         /// <summary>
         /// Les libellés de durée de l'appli (Admin › Codes promo : « Une seule facture », « Plusieurs mois », « Tant que
-        /// l’abonnement dure »), tournés en fin de phrase.
+        /// l’abonnement dure »), tournés en fin de phrase. « Une seule facture » se dit au parent « sur le premier mois »
+        /// (Min's, 05/12/2026, 4631 : « 10 % de réduction sur le premier mois »).
         /// </summary>
         public static string? Duree(CodePromoInfo lu) => lu.Duree switch
         {
-            DureeCodePromo.UneFois => "sur une seule facture",
+            DureeCodePromo.UneFois => "sur le premier mois",
             DureeCodePromo.PlusieursMois when lu.DureeMois is { } mois && mois > 0 => $"pendant {mois} mois",
             DureeCodePromo.Toujours => "tant que l’abonnement dure",
             _ => null,

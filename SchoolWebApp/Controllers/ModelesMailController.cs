@@ -1087,7 +1087,7 @@ namespace SchoolWebApp.Api.Controllers
                     // LE CODE PROMO (05/12/2026) : lu dans la table CodePromo (Admin › Codes promo) à partir du champ « Code promo ».
                     V("code_promo", "Le code promo choisi à l'envoi (Admin › Codes promo)"),
                     V("remise", "La réduction du code : « 20 % »"),
-                    V("duree_remise", "« sur une seule facture », « pendant 3 mois » ou « tant que l’abonnement dure »"),
+                    V("duree_remise", "« sur le premier mois », « pendant 3 mois » ou « tant que l’abonnement dure »"),
                     V("validite_code", "« , valable jusqu’au 31 décembre 2026 inclus » (virgule en tête, collée au mot d'avant), ou rien si le code n'expire pas"),
 
                     // LE PARRAINAGE (05/12/2026) : le code du destinataire (créé s'il n'en a pas) et les réglages du moment.
