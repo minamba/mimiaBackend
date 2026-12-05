@@ -479,7 +479,8 @@ namespace SchoolWebApp.Api.Controllers
             [FromQuery] bool promotion = false,
             [FromQuery] string? destinataire = null,
             [FromQuery] string? codePromo = null,
-            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodePromoMail? codesPromo = null)
+            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodePromoMail? codesPromo = null,
+            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodesPromoService? parrainage = null)
         {
             var detail = await _modeles.GetDetailAsync(id, ct);
             if (detail is null) return NotFound();
@@ -542,6 +543,28 @@ namespace SchoolWebApp.Api.Controllers
                 }
             }
 
+            // LE PARRAINAGE (Min's, 05/12/2026) : les vrais pourcentages du moment ; le code est un EXEMPLE (l'aperçu ne crée
+            // jamais de code). Parrainage éteint : des pourcentages d'exemple, et le bandeau dit que l'envoi serait refusé.
+            if (SchoolWebApp.Api.Services.Paiement.ParrainageMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
+            {
+                var (reductions, refusParrainage) = await VariablesParrainageAsync(parrainage, ct);
+                exemples[SchoolWebApp.Api.Services.Paiement.ParrainageMail.CleCode] = new(SchoolWebApp.Api.Services.Paiement.ParrainageMail.CodeExemple);
+                foreach (var (cle, valeur) in reductions ?? new Dictionary<string, ValeurVariable>
+                         {
+                             [SchoolWebApp.Api.Services.Paiement.ParrainageMail.CleReductionParrain] = new(SchoolWebApp.Api.Services.Paiement.ParrainageMail.Pourcentage(15)),
+                             [SchoolWebApp.Api.Services.Paiement.ParrainageMail.CleReductionFilleul] = new(SchoolWebApp.Api.Services.Paiement.ParrainageMail.Pourcentage(10)),
+                         })
+                {
+                    exemples[cle] = valeur;
+                }
+
+                if (refusParrainage is not null)
+                {
+                    var avis = "Parrainage : valeurs d’exemple affichées, l’envoi serait refusé. " + refusParrainage;
+                    bandeau = bandeau is null ? avis : bandeau + " — " + avis;
+                }
+            }
+
             var courriel = _composeur.Composer(
                 detail,
                 await _modeles.GetPiecesAsync(id, ct),
@@ -591,7 +614,8 @@ namespace SchoolWebApp.Api.Controllers
             [FromQuery] string? mode = null,
             [FromQuery] string? segments = null,
             [FromQuery] string? codePromo = null,
-            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodePromoMail? codesPromo = null)
+            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodePromoMail? codesPromo = null,
+            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodesPromoService? parrainage = null)
         {
             // LA CASE « PROMOTION » (décision finale de Min's, 20/11/2026) : décochée (par défaut, `mode` absent ou
             // « information »), une information à TOUS les parents ; cochée (`mode=offres`), une offre aux seuls parents
@@ -625,6 +649,21 @@ namespace SchoolWebApp.Api.Controllers
                 if (refusPromo is not null) return BadRequest(new { code = "code_promo_refuse", message = refusPromo });
             }
 
+            // LE PARRAINAGE (Min's, 05/12/2026) : les pourcentages lus maintenant, les mêmes pour tous ; le code, lui, est
+            // celui de CHAQUE parent (rempli par la diffusion). Parrainage éteint : refusé, rien ne part.
+            var communes = promo is null ? null : new Dictionary<string, ValeurVariable>(promo);
+            var codeParrain = false;
+            if (SchoolWebApp.Api.Services.Paiement.ParrainageMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
+            {
+                var (reductions, refusParrainage) = await VariablesParrainageAsync(parrainage, ct);
+                if (refusParrainage is not null)
+                    return BadRequest(new { code = SchoolWebApp.Api.Services.Paiement.ParrainageMail.CodeRefus, message = refusParrainage });
+
+                communes ??= [];
+                foreach (var (cle, valeur) in reductions!) communes[cle] = valeur;
+                codeParrain = SchoolWebApp.Api.Services.Paiement.ParrainageMail.EmploieLeCode(detail.Sujet, detail.Titre, detail.Texte);
+            }
+
             var courriel = _composeur.Composer(detail, await _modeles.GetPiecesAsync(id, ct));
 
             // Le sujet et le titre partent BRUTS : la diffusion remplace
@@ -632,7 +671,7 @@ namespace SchoolWebApp.Api.Controllers
             var titre = string.IsNullOrWhiteSpace(detail.Titre) ? detail.Sujet : detail.Titre;
 
             // LES GROUPES DE PARENTS (Camara, 04/12/2026) : aucun coché = tous les parents, comme avant.
-            if (!_diffusion.Lancer(detail.Sujet, titre, detail.Texte, courriel.Images, courriel.Documents, modeLu, groupes, promo))
+            if (!_diffusion.Lancer(detail.Sujet, titre, detail.Texte, courriel.Images, courriel.Documents, modeLu, groupes, communes, codeParrain))
             {
                 return Conflict(new { message = "Une diffusion est déjà en cours. Attendez qu'elle se termine." });
             }
@@ -672,7 +711,9 @@ namespace SchoolWebApp.Api.Controllers
             [FromServices] SchoolWebApp.Api.Services.Paiement.IMailPaiementRefuseService mailRefus,
             CancellationToken ct,
             [FromQuery(Name = "boite")] string? depuis = null,
-            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodePromoMail? codesPromo = null)
+            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodePromoMail? codesPromo = null,
+            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodesPromoService? parrainage = null,
+            [FromServices] ICodesPromoRepository? codesParrainage = null)
         {
             // DEPUIS SA BOÎTE, AVEC SA SIGNATURE (17/10/2026) — comme « Écrire à
             // un parent » sans template : le parent répond à qui lui a écrit.
@@ -760,6 +801,28 @@ namespace SchoolWebApp.Api.Controllers
                 if (refusPromo is not null) return BadRequest(new { code = "code_promo_refuse", message = refusPromo });
             }
 
+            // LE PARRAINAGE (Min's, 05/12/2026) : réglages lus maintenant (éteint = refusé) ; `{{code_parrain}}` = le code du
+            // parent de cette adresse, créé s'il n'en a pas — juste avant l'envoi, une fois tous les refus passés.
+            Dictionary<string, ValeurVariable>? reductionsParrainage = null;
+            Parent? parrain = null;
+            if (SchoolWebApp.Api.Services.Paiement.ParrainageMail.Emploie(detail.Sujet, detail.Titre, detail.Texte))
+            {
+                string? refusParrainage;
+                (reductionsParrainage, refusParrainage) = await VariablesParrainageAsync(parrainage, ct);
+                if (refusParrainage is not null)
+                    return BadRequest(new { code = SchoolWebApp.Api.Services.Paiement.ParrainageMail.CodeRefus, message = refusParrainage });
+
+                if (SchoolWebApp.Api.Services.Paiement.ParrainageMail.EmploieLeCode(detail.Sujet, detail.Titre, detail.Texte))
+                {
+                    if (codesParrainage is null)
+                        return BadRequest(new { code = SchoolWebApp.Api.Services.Paiement.ParrainageMail.CodeRefus, message = "Les codes de parrainage ne sont pas disponibles sur ce serveur." });
+
+                    parrain = await parents.GetParentByMailAsync(adresse);
+                    if (parrain is null)
+                        return BadRequest(new { code = SchoolWebApp.Api.Services.Paiement.ParrainageMail.CodeRefus, message = SchoolWebApp.Api.Services.Paiement.ParrainageMail.RefusParentInconnu });
+                }
+            }
+
             var categorie = CategorieEnvoiIndividuel(promotion);
             var commerciale = CategorieDesabonnement.EstCommerciale(categorie);
             var variables = new Dictionary<string, ValeurVariable> { ["prenom"] = new(string.Empty) };
@@ -810,6 +873,12 @@ namespace SchoolWebApp.Api.Controllers
             }
 
             if (promo is not null) foreach (var (cle, valeur) in promo) variables[cle] = valeur;
+            if (reductionsParrainage is not null) foreach (var (cle, valeur) in reductionsParrainage) variables[cle] = valeur;
+            if (parrain is not null)
+            {
+                variables[SchoolWebApp.Api.Services.Paiement.ParrainageMail.CleCode] =
+                    new(await codesParrainage!.CodeDeParrainageAsync(parrain.Id, parrain.Prenom ?? string.Empty, ct));
+            }
 
             var courriel = _composeur.Composer(
                 detail,
@@ -894,6 +963,13 @@ namespace SchoolWebApp.Api.Controllers
                 ? (null, "La vérification des codes promo n’est pas disponible sur ce serveur.")
                 : await codesPromo.VariablesAsync(code, ct);
 
+        /// <summary>Les deux pourcentages du parrainage, ou le refus (service absent ou parrainage éteint).</summary>
+        private static async Task<(Dictionary<string, ValeurVariable>? Variables, string? Refus)> VariablesParrainageAsync(
+            SchoolWebApp.Api.Services.Paiement.ICodesPromoService? parrainage, CancellationToken ct) =>
+            parrainage is null
+                ? (null, "La lecture des réglages du parrainage n’est pas disponible sur ce serveur.")
+                : SchoolWebApp.Api.Services.Paiement.ParrainageMail.Reductions(await parrainage.ReglagesAsync(ct));
+
         /// <summary>Le prénom (nettoyé) du parent inscrit à cette adresse ; vide s'il n'y en a pas.</summary>
         private static async Task<string> PrenomDuParentAsync(IParentRepository parents, string? adresse)
         {
@@ -974,6 +1050,11 @@ namespace SchoolWebApp.Api.Controllers
                     V("remise", "La remise du code : « 20 % » ou « 10 € »"),
                     V("duree_remise", "« sur le premier mois », « pendant 3 mois » ou « sur toute la durée de l’abonnement »"),
                     V("validite_code", "« valable jusqu’au 31 décembre 2026 inclus », ou rien si le code n'expire pas"),
+
+                    // LE PARRAINAGE (05/12/2026) : le code du destinataire (créé s'il n'en a pas) et les réglages du moment.
+                    V("code_parrain", "Le code de parrainage du parent (créé à l'envoi s'il n'en a pas)"),
+                    V("reduction_parrain", "La réduction du parrain, réglée dans Codes promo › Parrainage : « 15 % »"),
+                    V("reduction_filleul", "La réduction du filleul, réglée dans Codes promo › Parrainage : « 10 % »"),
                 ];
             }
 

@@ -95,6 +95,7 @@ namespace SchoolWebApp.Api.Services.Notifications
         /// cours — deux diffusions simultanées écriraient deux fois à tout le
         /// monde. `mode` : `ModeDiffusion.Information` (par défaut, à tous) ou `ModeDiffusion.Offres` (aux consentants).
         /// `communes` : des variables identiques pour tous les parents (le code promo, 05/12/2026).
+        /// `codeParrain` : remplir `{{code_parrain}}` avec le code de parrainage de CHAQUE parent, créé s'il manque (05/12/2026).
         /// </summary>
         bool Lancer(
             string sujet,
@@ -104,7 +105,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyList<PieceMail> documents,
             string mode = ModeDiffusion.Information,
             IReadOnlyList<string>? segments = null,
-            IReadOnlyDictionary<string, ValeurVariable>? communes = null);
+            IReadOnlyDictionary<string, ValeurVariable>? communes = null,
+            bool codeParrain = false);
     }
 
     /// <summary>
@@ -687,7 +689,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyList<PieceMail> documents,
             string mode = ModeDiffusion.Information,
             IReadOnlyList<string>? segments = null,
-            IReadOnlyDictionary<string, ValeurVariable>? communes = null)
+            IReadOnlyDictionary<string, ValeurVariable>? communes = null,
+            bool codeParrain = false)
         {
             // Un mode inconnu ne part pas : le contrôleur l'a déjà refusé, ceci est le dernier garde-fou.
             if (ModeDiffusion.Lire(mode) is not { } modeLu)
@@ -718,7 +721,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             // suite, et l'écran suit l'avancement en interrogeant `Etat`.
             // LES GROUPES DE PARENTS (04/12/2026) : aucun = tous, comme avant.
             var groupes = segments ?? [];
-            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes, communes));
+            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes, communes, codeParrain));
 
             return true;
         }
@@ -731,7 +734,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyList<PieceMail> documents,
             string mode,
             IReadOnlyList<string> segments,
-            IReadOnlyDictionary<string, ValeurVariable>? communes = null)
+            IReadOnlyDictionary<string, ValeurVariable>? communes = null,
+            bool codeParrain = false)
         {
             // LE MESSAGE DE DIFFUSION (information, 20/11/2026) : à tous les parents joignables, sans lien de
             // désinscription, sans en-têtes `List-Unsubscribe`, avec la mention habituelle. Les OFFRES, elles, portent
@@ -757,6 +761,9 @@ namespace SchoolWebApp.Api.Services.Notifications
                 using var portee = _scopes.CreateScope();
                 var envois = portee.ServiceProvider.GetRequiredService<IEnvoiAutomatiqueRepository>();
                 var email = portee.ServiceProvider.GetRequiredService<IServiceEmail>();
+                var parrainages = codeParrain
+                    ? portee.ServiceProvider.GetRequiredService<ICodesPromoRepository>()
+                    : null;
 
                 // LA MÊME LISTE QUE LE DÉCOMPTE DE L'ÉCRAN (`GET admin/diffusion/destinataires?mode=…`).
                 // Restreinte aux groupes cochés s'il y en a (04/12/2026) ; sinon à tous, par le même chemin qu'avant.
@@ -791,6 +798,31 @@ namespace SchoolWebApp.Api.Services.Notifications
                         ["prenom"] = new(destinataire.Prenom?.Trim() ?? string.Empty),
                     };
                     if (communes is not null) foreach (var (cle, valeur) in communes) variables[cle] = valeur;
+
+                    // LE CODE DE PARRAINAGE DE CE PARENT (Min's, 05/12/2026) : le sien, créé s'il n'en a pas (même chemin que
+                    // l'onglet « Parrainage et code promo », sans doublon). Impossible à lire ou créer : ce parent est compté
+                    // en échec et ne reçoit RIEN (jamais un « {{code_parrain}} » brut ni le code d'un autre).
+                    if (parrainages is not null)
+                    {
+                        try
+                        {
+                            variables[SchoolWebApp.Api.Services.Paiement.ParrainageMail.CleCode] = new(
+                                await parrainages.CodeDeParrainageAsync(destinataire.ParentId, destinataire.Prenom?.Trim() ?? string.Empty));
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogError(ex, "Diffusion : code de parrainage introuvable pour le parent {Parent}, rien envoye.", destinataire.ParentId);
+                            echecs++;
+                            lock (_verrou)
+                            {
+                                _etat.Traites = envoyes + echecs;
+                                _etat.Echecs = echecs;
+                            }
+
+                            continue;
+                        }
+                    }
+
                     if (offres) AjouterLienDesinscription(variables, lienDesinscription);
                     else RetirerLienDesinscription(variables);
 
