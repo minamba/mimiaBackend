@@ -647,5 +647,42 @@ namespace SchoolWebApp.Tests
             Assert.Equal("<p>A</p>BLOC<p>Merci pour votre aide,<br>L’équipe Mimia</p>",
                 BlocCodePromo.InsererAvantLaFin("<p>A</p><p>Merci pour votre aide,<br>L’équipe Mimia</p>", "BLOC", false));
         }
+
+        /// <summary>
+        /// LES CAPTURES DU BLOC (tâche Mins 1700) : `MIMIA_TEST_MODELES=<dossier>` (fichiers `<id>.txt` = textes des
+        /// templates) et `MIMIA_TEST_RENDU=<dossier>` : l'aperçu réel (gabarit compris) de 3 types de mail y est écrit.
+        /// Sans ces variables, le test ne fait rien.
+        /// </summary>
+        [Fact]
+        public async Task Bloc_rendus_pour_les_captures()
+        {
+            var source = Environment.GetEnvironmentVariable("MIMIA_TEST_MODELES");
+            var sortie = Environment.GetEnvironmentVariable("MIMIA_TEST_RENDU");
+            if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(sortie)) return;
+
+            foreach (var (id, code, individuel) in new (int, string?, bool)[] { (14, null, true), (9, null, false), (4, CodeModeleMail.FinEssai, true) })
+            {
+                var b = Construire("x");
+                var modeles = new Mock<IModeleMailRepository>();
+                modeles.Setup(m => m.GetDetailAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(new ModeleMailDetail
+                {
+                    Id = id, Code = code, Nature = code is null ? NatureModeleMail.Diffusion : NatureModeleMail.Automatique,
+                    Nom = "t", Sujet = "Objet", Titre = "", Texte = File.ReadAllText(Path.Combine(source, $"{id}.txt")),
+                });
+                modeles.Setup(m => m.GetPiecesAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+                var controleur = new ModelesMailController(
+                    modeles.Object, new ComposeurModeleMail(b.Diffusion), b.Diffusion,
+                    Options.Create(new OptionsEmail { UrlSite = "https://mimia.fr" }), NullLogger<ModelesMailController>.Instance);
+
+                var r = await controleur.Apercu(
+                    id, new ServiceEmail(Options.Create(new OptionsEmail { UrlSite = "https://mimia.fr" }), NullLogger<ServiceEmail>.Instance),
+                    Mock.Of<IEnvoiBilansService>(), Boites().Object, Mock.Of<IParentRepository>(), Mock.Of<IMailPaiementRefuseService>(),
+                    CancellationToken.None, signature: individuel, codePromo: "ESSAI10",
+                    codesPromo: Service(new Table(Code(code: "ESSAI10", pourcent: 10, expire: FinDecembre, portee: PorteeCodePromo.Essai))));
+                var html = Assert.IsType<ContentResult>(r).Content!;
+                Assert.Equal(1, Compter(html, "<!--mimia:bloc-code-promo-->"));
+                File.WriteAllText(Path.Combine(sortie, $"apercu-{id}.html"), html);
+            }
+        }
     }
 }
