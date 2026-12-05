@@ -442,6 +442,24 @@ namespace SchoolWebApp.Dal.Repositories
             }
         }
 
+        public async Task LibererApresEchecAsync(int id, CancellationToken ct = default)
+        {
+            // Lue puis enregistrée (pas ExecuteUpdate) : le même code tourne sur la base de test en mémoire.
+            var ligne = await _context.EnvoisAutomatiques.FirstOrDefaultAsync(e => e.Id == id, ct);
+            if (ligne is null) return;
+
+            ligne.Statut = StatutEnvoiAutomatique.Echec;
+
+            // La clé sort de l'index unique (code, clé) : « parent:12|echec:345 », ou plus de clé si elle dépasse 80 car.
+            if (ligne.Cle is { } cle)
+            {
+                var liberee = $"{cle}|echec:{id}";
+                ligne.Cle = liberee.Length <= 80 ? liberee : null;
+            }
+
+            await _context.SaveChangesAsync(ct);
+        }
+
         public Task MarquerAsync(int id, string statut, CancellationToken ct = default) =>
             _context.EnvoisAutomatiques
                 .Where(e => e.Id == id)

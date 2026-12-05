@@ -134,6 +134,10 @@ namespace SchoolWebApp.Api.Services.Paiement
         /// </summary>
         public static string Composer(string type, IReadOnlyDictionary<string, ValeurVariable> promo, string site)
         {
+            // « TEMPS ÉPUISÉ » (v2, Ismail) : son texte porte déjà « Une question ? … support@mimia.fr » ; le bloc ne la
+            // répète pas (envoi, aperçu et envoi manuel du même template : même rendu).
+            var avecQuestion = type != CodeModeleMail.EssaiTempsEpuise;
+
             var textes = ParType.TryGetValue(type, out var t) ? t : ParType[Generique];
 
             string V(string cle) => promo.TryGetValue(cle, out var v) ? v.Texte : string.Empty;
@@ -196,8 +200,12 @@ namespace SchoolWebApp.Api.Services.Paiement
                    + $"{WebUtility.HtmlEncode(textes.Bouton)}</a></td></tr></table>"
                    // 6. La petite ligne
                    + $"<p class=\"cC9D6F5\" style=\"margin:0;{police}font-size:13px;line-height:1.5;color:#C9D6F5;text-align:center\">"
-                   + "Code à saisir au moment du paiement. Une question ? Écrivez-nous à "
-                   + "<a href=\"mailto:support@mimia.fr\" class=\"cFFC83D\" style=\"color:#FFC83D;font-weight:700;text-decoration:underline\">support@mimia.fr</a>.</p>"
+                   + "Code à saisir au moment du paiement."
+                   + (avecQuestion
+                       ? " Une question ? Écrivez-nous à "
+                         + "<a href=\"mailto:support@mimia.fr\" class=\"cFFC83D\" style=\"color:#FFC83D;font-weight:700;text-decoration:underline\">support@mimia.fr</a>."
+                       : string.Empty)
+                   + "</p>"
                    + "</td></tr></table>";
         }
 

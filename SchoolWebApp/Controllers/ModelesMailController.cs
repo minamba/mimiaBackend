@@ -1044,6 +1044,7 @@ namespace SchoolWebApp.Api.Controllers
                 ["dateFinEssai"] = new(maintenant.AddDays(1).ToString("dddd d MMMM", Francais)),
                 ["lienTarifs"] = new("voir les formules", $"{site}/tarifs"),
                 ["lienAvis"] = new("donner mon avis", $"{site}{EnvoisAutomatiquesService.CheminAvis}"),
+                ["lienSupport"] = SchoolWebApp.Api.Services.Paiement.MailEssaiTempsEpuiseService.LienSupport,
 
                 // Le courriel « Paiement refusé » (04/12/2026).
                 ["formule"] = new("Solo"),
@@ -1105,7 +1106,8 @@ namespace SchoolWebApp.Api.Controllers
                      V("lienTarifs", "Le lien vers les formules")],
                 CodeModeleMail.EssaiTempsEpuise =>
                     [V("prenom", "Le prénom du parent"),
-                     V("lienTarifs", "Le lien vers les formules — en bouton : [[Voir les formules]]({{lienTarifs}})")],
+                     V("lienTarifs", "Le lien vers les formules — en bouton : [[Voir les formules]]({{lienTarifs}})"),
+                     V("lienSupport", "support@mimia.fr, cliquable")],
                 CodeModeleMail.AvisEssai or CodeModeleMail.AvisGeneral =>
                     [V("prenom", "Le prénom du parent"), V("lienAvis", "Le lien pour donner son avis"), desinscription],
                 CodeModeleMail.PrelevementRefuse =>

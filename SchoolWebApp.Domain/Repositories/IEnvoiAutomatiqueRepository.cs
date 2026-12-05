@@ -99,6 +99,12 @@ namespace SchoolWebApp.Domain.Repositories
 
         Task MarquerAsync(int id, string statut, CancellationToken ct = default);
 
+        /// <summary>
+        /// L'ENVOI A ÉCHOUÉ : la ligne passe en Echec ET rend sa clé (elle sort de l'index unique), pour qu'un nouvel essai
+        /// puisse la réserver. Le journal garde la trace de l'échec.
+        /// </summary>
+        Task LibererApresEchecAsync(int id, CancellationToken ct = default);
+
         /// <summary>Pour les offres (catégorie commerciale) : vrai tant que le parent n'a pas consenti.</summary>
         Task<bool> EstDesabonneAsync(int parentId, string categorie, CancellationToken ct = default);
 

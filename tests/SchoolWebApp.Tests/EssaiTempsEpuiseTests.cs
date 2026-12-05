@@ -55,12 +55,12 @@ namespace SchoolWebApp.Tests
             + "S’il souhaite continuer, il garde le même professeur, qui se souvient de tout ce qu’ils ont vu "
             + "ensemble. Il reprendra exactement là où il s’est arrêté, à son rythme.\n\n"
             + "[[Voir les formules]]({{lienTarifs}})\n\n"
-            + "Une question ? Envoyez-nous un message à support@mimia.fr.\n\n"
+            + "Une question ? Envoyez-nous un message à {{lienSupport}}.\n\n"
             + "À bientôt,\nL’équipe Mimia";
 
         private sealed record Envoi(string Destinataire, string Sujet, IDictionary<string, string> Valeurs);
 
-        private sealed class SessionFactice(List<Envoi> envois) : ISessionEnvoi
+        private sealed class SessionFactice(List<Envoi> envois, Func<bool>? reussit = null) : ISessionEnvoi
         {
             public int Envoyes { get; private set; }
 
@@ -74,6 +74,7 @@ namespace SchoolWebApp.Tests
                 IReadOnlyList<PieceMail>? images, IReadOnlyList<PieceMail>? documents, IReadOnlyDictionary<string, string>? enTetes,
                 CancellationToken ct = default)
             {
+                if (reussit is not null && !reussit()) return Task.FromResult(false);
                 lock (envois) envois.Add(new Envoi(destinataire, sujet, new Dictionary<string, string>(valeurs)));
                 Envoyes++;
                 return Task.FromResult(true);
@@ -120,14 +121,15 @@ namespace SchoolWebApp.Tests
             bool enEssai = true,
             bool actif = true,
             bool concerne = true,
-            string texte = Texte)
+            string texte = Texte,
+            Func<bool>? reussit = null)
         {
             var modeles = new Mock<IModeleMailRepository>();
             modeles.Setup(m => m.GetParCodeAsync(CodeModeleMail.EssaiTempsEpuise, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new ModeleMailDetail
                 {
                     Id = 30, Code = CodeModeleMail.EssaiTempsEpuise, Nature = NatureModeleMail.Automatique, Nom = "Fin d’essai : temps épuisé",
-                    Sujet = "Votre essai s’est-il bien passé ?", Titre = "Votre essai s’est-il bien passé ?", Texte = texte, Actif = actif,
+                    Sujet = "Votre essai Mimia est terminé", Titre = "Votre essai Mimia est terminé", Texte = texte, Actif = actif,
                 });
             modeles.Setup(m => m.GetPiecesAsync(30, It.IsAny<CancellationToken>())).ReturnsAsync([]);
 
@@ -158,7 +160,15 @@ namespace SchoolWebApp.Tests
 
             var envois = new List<Envoi>();
             var email = new Mock<IServiceEmail>();
-            email.Setup(e => e.OuvrirSession()).Returns(() => new SessionFactice(envois));
+            email.Setup(e => e.OuvrirSession()).Returns(() => new SessionFactice(envois, reussit));
+
+            // EN ÉCHEC, la clé est rendue (v2) : elle sort de l'index unique, comme le fait le dépôt.
+            journal.Setup(j => j.LibererApresEchecAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .Returns(() =>
+                {
+                    lock (cles) cles.Remove($"parent:{ParentId}");
+                    return Task.CompletedTask;
+                });
 
             var service = new MailEssaiTempsEpuiseService(
                 modeles.Object, journal.Object, codes, table.Object, new ComposeurModeleMail(Diffusion()), email.Object,
@@ -333,6 +343,54 @@ namespace SchoolWebApp.Tests
             Assert.Equal(ResultatEssaiTempsEpuise.Eteint, await b.Service.EnvoyerAsync(ParentId));
             Assert.Empty(b.Envois);
             Assert.Empty(b.Cles);
+        }
+
+        // ------------------------------------------------------------------ v2 (Ismail)
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task V2_une_seule_question_et_support_en_lien_mailto(bool consenti)
+        {
+            var b = Construire(consenti: consenti);
+            Assert.Equal(ResultatEssaiTempsEpuise.Envoye, await b.Service.EnvoyerAsync(ParentId));
+            var corps = Corps(Assert.Single(b.Envois));
+
+            Assert.Equal(consenti ? 1 : 0, Compter(corps, "<!--mimia:bloc-code-promo-->"));
+            Assert.Equal(1, Compter(corps, "Une question ?"));
+            Assert.Equal(1, Compter(corps, "href=\"mailto:support@mimia.fr\""));
+            Assert.Equal(1, Compter(corps, ">support@mimia.fr</a>"));
+            Assert.DoesNotContain("{{", corps);
+        }
+
+        [Fact]
+        public void V2_le_bloc_des_autres_courriels_garde_sa_question()
+        {
+            var promo = new Dictionary<string, ValeurVariable> { ["code_promo"] = new("ESSAI10") };
+            Assert.Contains("Une question ?", BlocCodePromo.Composer(CodeModeleMail.FinEssai, promo, "https://mimia.fr"));
+            Assert.DoesNotContain("Une question ?", BlocCodePromo.Composer(CodeModeleMail.EssaiTempsEpuise, promo, "https://mimia.fr"));
+            Assert.Contains("Code à saisir au moment du paiement.</p>", BlocCodePromo.Composer(CodeModeleMail.EssaiTempsEpuise, promo, "https://mimia.fr"));
+        }
+
+        [Fact]
+        public async Task V2_envoi_en_echec_la_cle_est_rendue_et_le_decompte_suivant_retente()
+        {
+            var tentatives = 0;
+            var b = Construire(reussit: () => ++tentatives > 1);
+
+            Assert.Equal(ResultatEssaiTempsEpuise.Echec, await b.Service.EnvoyerAsync(ParentId));
+            b.Journal.Verify(j => j.LibererApresEchecAsync(1, It.IsAny<CancellationToken>()), Times.Once);
+            b.Journal.Verify(j => j.MarquerAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            Assert.Empty(b.Cles);
+            Assert.Empty(b.Envois);
+
+            Assert.Equal(ResultatEssaiTempsEpuise.Envoye, await b.Service.EnvoyerAsync(ParentId));
+            Assert.Single(b.Envois);
+            b.Journal.Verify(j => j.MarquerAsync(1, StatutEnvoiAutomatique.Envoye, It.IsAny<CancellationToken>()), Times.Once);
+
+            // Parti une fois : plus rien ensuite.
+            Assert.Equal(ResultatEssaiTempsEpuise.NonConcerne, await b.Service.EnvoyerAsync(ParentId));
+            Assert.Single(b.Envois);
         }
 
         // ------------------------------------------------------------------ alerte de quota d'un essai

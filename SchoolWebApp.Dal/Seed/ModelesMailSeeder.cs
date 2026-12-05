@@ -180,14 +180,15 @@ namespace SchoolWebApp.Dal.Seed
                 Nom = "Fin d’essai : temps épuisé",
                 Description = "Envoyé tout seul au parent en essai dès qu’il reste 3 minutes ou moins à son temps d’essai "
                               + "(une seule fois), avec le code ESSAI10 mis en valeur s’il a accepté les offres.",
-                Sujet = "Votre essai s’est-il bien passé ?",
-                Titre = "Votre essai s’est-il bien passé ?",
+                // v2 (Ismail) : un sujet propre à ce courriel — « Votre essai s’est-il bien passé ? » est déjà celui du mail 14.
+                Sujet = "Votre essai Mimia est terminé",
+                Titre = "Votre essai Mimia est terminé",
                 Texte = "Bonjour {{prenom}},\n\n"
                         + "Le temps d’essai offert est maintenant écoulé. Merci d’avoir fait découvrir Mimia à votre enfant !\n\n"
                         + "S’il souhaite continuer, il garde le même professeur, qui se souvient de tout ce qu’ils ont vu "
                         + "ensemble. Il reprendra exactement là où il s’est arrêté, à son rythme.\n\n"
                         + "[[Voir les formules]]({{lienTarifs}})\n\n"
-                        + "Une question ? Envoyez-nous un message à support@mimia.fr.\n\n"
+                        + "Une question ? Envoyez-nous un message à {{lienSupport}}.\n\n"
                         + "À bientôt,\nL’équipe Mimia",
                 Frequence = FrequenceEnvoi.Aucune,
                 Actif = false,

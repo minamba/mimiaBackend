@@ -959,7 +959,9 @@ namespace SchoolWebApp.Dal.Repositories
             // deux requêtes concurrentes.
             var alerte = false;
 
-            if (abonnement.Offre!.EstEssai)
+            // `Offre` est chargée par `Courant` (Include, clé obligatoire) ; garde défensive quand même (v2, Ismail) : un
+            // décompte ne doit jamais planter sur elle.
+            if (abonnement.Offre?.EstEssai == true)
             {
                 // L'ESSAI : « TEMPS ÉPUISÉ » (Min's, 05/12/2026, 4622) plutôt que l'alerte des 80 %, qui ne part jamais pour
                 // un essai (AlerteQuotaService). Vrai à chaque décompte qui laisse 3 minutes ou moins : le courriel ne part

@@ -51,6 +51,9 @@ namespace SchoolWebApp.Api.Services.Paiement
         /// </summary>
         public static bool BlocSansConsentement { get; set; } = false;
 
+        /// <summary>`{{lienSupport}}` : l'adresse du support, cliquable (mailto) dans le corps du courriel (v2, Ismail).</summary>
+        public static readonly ValeurVariable LienSupport = new("support@mimia.fr", "mailto:support@mimia.fr");
+
         private readonly IModeleMailRepository _modeles;
         private readonly IEnvoiAutomatiqueRepository _envois;
         private readonly ICodePromoMail _codes;
@@ -130,8 +133,11 @@ namespace SchoolWebApp.Api.Services.Paiement
                 parti = false;
             }
 
-            await _envois.MarquerAsync(
-                reservation.Value, parti ? StatutEnvoiAutomatique.Envoye : StatutEnvoiAutomatique.Echec, ct);
+            // EN ÉCHEC, LA CLÉ `parent:{id}` EST RENDUE (v2, Ismail) : la ligne reste au journal (statut Echec), mais le
+            // prochain décompte sous 3 minutes peut retenter. Les retentatives s'arrêtent d'elles-mêmes : plus de décompte
+            // une fois l'essai à 0.
+            if (parti) await _envois.MarquerAsync(reservation.Value, StatutEnvoiAutomatique.Envoye, ct);
+            else await _envois.LibererApresEchecAsync(reservation.Value, ct);
 
             _logger.LogInformation(
                 "Courriel « temps d'essai epuise » {Resultat} pour le parent {Parent} ({Bloc}).",
@@ -179,6 +185,7 @@ namespace SchoolWebApp.Api.Services.Paiement
             {
                 ["prenom"] = new(destinataire.Prenom?.Trim() ?? string.Empty),
                 ["lienTarifs"] = new("voir les formules", $"{site.TrimEnd('/')}/tarifs"),
+                ["lienSupport"] = LienSupport,
             };
 
             foreach (var cle in CodePromoMail.Cles)

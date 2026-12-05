@@ -73,6 +73,23 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public async Task V2_echec_la_cle_est_rendue_a_l_index_unique()
+        {
+            // L'INDEX UNIQUE (code, clé) est celui de SQL Server : une clé prise refuse ; rendue après un échec, elle repasse.
+            var p = await CreerParentAsync();
+            await EssaiAsync(p.Id);
+            var cle = $"parent:{p.Id}";
+
+            var premiere = await Envois.ReserverAsync(CodeModeleMail.EssaiTempsEpuise, p.Id, cle, DateTime.UtcNow);
+            Assert.NotNull(premiere);
+            Assert.Null(await Envois.ReserverAsync(CodeModeleMail.EssaiTempsEpuise, p.Id, cle, DateTime.UtcNow));
+
+            await Envois.LibererApresEchecAsync(premiere!.Value);
+            Assert.NotNull(await Envois.GetEssaiTempsEpuiseAsync(p.Id));
+            Assert.NotNull(await Envois.ReserverAsync(CodeModeleMail.EssaiTempsEpuise, p.Id, cle, DateTime.UtcNow));
+        }
+
+        [Fact]
         public async Task Periode_d_essai_ne_repart_pas_apres_temps_epuise()
         {
             var p = await CreerParentAsync();
