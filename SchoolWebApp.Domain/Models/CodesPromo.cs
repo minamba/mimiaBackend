@@ -24,7 +24,13 @@ namespace SchoolWebApp.Domain.Models
         public const string Formules = "formules";
         public const string Parent = "parent";
 
-        public static bool EstValide(string? portee) => portee is Tous or Formules or Parent;
+        /// <summary>
+        /// LES PARENTS EN ESSAI (Camara, 05/12/2026) : un essai ouvert (non résilié) et aucune formule payante en cours —
+        /// la même définition que le groupe « essai » de la diffusion en masse.
+        /// </summary>
+        public const string Essai = "essai";
+
+        public static bool EstValide(string? portee) => portee is Tous or Formules or Parent or Essai;
     }
 
     /// <summary>Un code promo, tel que l'administration le lit et l'écrit.</summary>

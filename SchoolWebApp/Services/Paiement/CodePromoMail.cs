@@ -69,6 +69,9 @@ namespace SchoolWebApp.Api.Services.Paiement
 
             if (await _codes.DejaUtiliseAsync(code.Id, parentId, ct)) return "a déjà utilisé ce code";
 
+            // LES PARENTS EN ESSAI (05/12/2026) : les autres ne pourraient pas l'utiliser.
+            if (code.Portee == PorteeCodePromo.Essai && !await _codes.EstEnEssaiAsync(parentId, ct)) return "n’est pas en essai";
+
             // FORMULES : un abonné en cours à une formule que le code ne vise pas ne pourrait pas l'utiliser dans son compte
             // (« Ce code n'est pas valable pour cette formule ») ; un non-abonné peut encore choisir une formule visée.
             if (code.Portee == PorteeCodePromo.Formules && code.Formules.Count > 0

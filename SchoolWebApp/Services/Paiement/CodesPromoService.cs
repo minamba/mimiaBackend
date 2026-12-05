@@ -152,6 +152,9 @@ namespace SchoolWebApp.Api.Services.Paiement
                 if (await _codes.DejaUtiliseAsync(promo.Id, parentId, ct))
                     return ResultatCode.Refus("Vous avez déjà utilisé ce code.");
 
+                if (promo.Portee == PorteeCodePromo.Essai && !await _codes.EstEnEssaiAsync(parentId, ct))
+                    return ResultatCode.Refus("Ce code est réservé aux parents en période d’essai.");
+
                 return new ResultatCode(new CodeAccepte(
                     CodeAccepte.TypePromo, promo.Code, promo.Pourcentage, promo.Duree, promo.DureeMois,
                     promo.Id, null, 0,

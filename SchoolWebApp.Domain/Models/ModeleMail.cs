@@ -43,6 +43,9 @@ namespace SchoolWebApp.Domain.Models
     {
         public int Id { get; set; }
 
+        /// <summary>Le code promo choisi pour ce template (05/12/2026), ou null.</summary>
+        public string? CodePromo { get; set; }
+
         public string Nature { get; set; } = string.Empty;
 
         public string? Code { get; set; }

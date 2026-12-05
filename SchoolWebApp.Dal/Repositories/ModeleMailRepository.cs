@@ -133,6 +133,7 @@ namespace SchoolWebApp.Dal.Repositories
                 Code = m.Code,
                 Nom = m.Nom,
                 Description = m.Description,
+                CodePromo = m.CodePromo,
                 Sujet = m.Sujet,
                 Frequence = m.Frequence,
                 HeureEnvoi = m.HeureEnvoi,
@@ -178,6 +179,7 @@ namespace SchoolWebApp.Dal.Repositories
                     Code = m.Code,
                     Nom = m.Nom,
                     Description = m.Description,
+                    CodePromo = m.CodePromo,
                     Sujet = m.Sujet,
                     Titre = m.Titre,
                     Texte = m.Texte,
@@ -284,7 +286,8 @@ namespace SchoolWebApp.Dal.Repositories
             string texte,
             IReadOnlyList<NouvellePieceMail> images,
             IReadOnlyList<NouvellePieceMail> documents,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            string? codePromo = null)
         {
             var maintenant = DateTime.UtcNow;
 
@@ -296,6 +299,7 @@ namespace SchoolWebApp.Dal.Repositories
                 Nature = nature,
                 Nom = nom,
                 Description = description,
+                CodePromo = string.IsNullOrWhiteSpace(codePromo) ? null : codePromo.Trim().ToUpperInvariant(),
                 Sujet = sujet,
                 Titre = titre,
                 Texte = texte,
@@ -342,7 +346,8 @@ namespace SchoolWebApp.Dal.Repositories
             string sujet,
             string titre,
             string texte,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            string? codePromo = null)
         {
             // Sans `Include` : les pièces et leurs octets restent en base, seul
             // le texte du modèle est chargé pour être modifié.
@@ -351,6 +356,10 @@ namespace SchoolWebApp.Dal.Repositories
 
             if (nom is not null) modele.Nom = nom;
             if (description is not null) modele.Description = description;
+
+            // Null : écran qui ne l'envoie pas, on garde. Vide : « Aucun code » choisi, on efface.
+            if (codePromo is not null)
+                modele.CodePromo = string.IsNullOrWhiteSpace(codePromo) ? null : codePromo.Trim().ToUpperInvariant();
 
             modele.Sujet = sujet;
             modele.Titre = titre;

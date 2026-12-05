@@ -152,7 +152,8 @@ namespace SchoolWebApp.Api.Controllers
             [FromForm] string? texte,
             [FromForm] List<IFormFile>? images,
             [FromForm] List<IFormFile>? documents,
-            CancellationToken ct)
+            CancellationToken ct,
+            [FromForm] string? codePromo = null)
         {
             var automatique = nature == NatureModeleMail.Automatique;
 
@@ -204,7 +205,8 @@ namespace SchoolWebApp.Api.Controllers
                 texte ?? string.Empty,
                 lesImages,
                 lesDocuments,
-                ct);
+                ct,
+                CodePromoValide(codePromo));
 
             _logger.LogInformation(
                 "Template de courriel {Id} ({Nature}) cree : « {Nom} », {Images} image(s), {Docs} document(s).",
@@ -239,7 +241,8 @@ namespace SchoolWebApp.Api.Controllers
                 requete.Sujet ?? string.Empty,
                 requete.Titre ?? string.Empty,
                 requete.Texte ?? string.Empty,
-                ct);
+                ct,
+                requete.CodePromo is null ? null : CodePromoValide(requete.CodePromo) ?? string.Empty);
 
             return date is null ? NotFound() : Ok(new { dateModification = Utc(date) });
         }
@@ -1329,6 +1332,7 @@ namespace SchoolWebApp.Api.Controllers
             d.Code,
             d.Nom,
             d.Description,
+            d.CodePromo,
             d.Sujet,
             d.Titre,
             d.Texte,
@@ -1381,6 +1385,18 @@ namespace SchoolWebApp.Api.Controllers
             public string? Titre { get; set; }
 
             public string? Texte { get; set; }
+
+            /// <summary>Le code promo choisi (05/12/2026) ; vide = aucun ; absent = inchangé.</summary>
+            public string? CodePromo { get; set; }
+        }
+
+        /// <summary>Un code promo à ranger : lettres, chiffres, tiret, 40 au plus ; sinon rien (il est revérifié à l'envoi).</summary>
+        public static string? CodePromoValide(string? code)
+        {
+            var texte = (code ?? string.Empty).Trim();
+            return texte.Length is > 0 and <= 40 && System.Text.RegularExpressions.Regex.IsMatch(texte, "^[A-Za-z0-9_-]+$")
+                ? texte.ToUpperInvariant()
+                : null;
         }
 
         public class EnvoiParentRequest

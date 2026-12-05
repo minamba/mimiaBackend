@@ -2012,6 +2012,7 @@ namespace SchoolWebApp.Dal.Entities
                 entity.Property(e => e.Code).HasMaxLength(40).HasColumnName("code");
                 entity.Property(e => e.Nom).IsRequired().HasMaxLength(120).HasColumnName("nom");
                 entity.Property(e => e.Description).HasMaxLength(500).HasColumnName("description");
+                entity.Property(e => e.CodePromo).HasMaxLength(40).HasColumnName("code_promo");
                 entity.Property(e => e.Sujet).IsRequired().HasMaxLength(150).HasColumnName("sujet");
                 entity.Property(e => e.Titre).IsRequired().HasMaxLength(150).HasColumnName("titre");
                 entity.Property(e => e.Texte).IsRequired().HasColumnName("texte");

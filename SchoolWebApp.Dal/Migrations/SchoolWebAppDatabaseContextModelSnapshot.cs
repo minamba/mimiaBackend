@@ -3713,6 +3713,11 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasColumnType("nvarchar(40)")
                         .HasColumnName("code");
 
+                    b.Property<string>("CodePromo")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasColumnName("code_promo");
+
                     b.Property<DateTime>("DateCreation")
                         .HasColumnType("datetime2")
                         .HasColumnName("date_creation");

@@ -36,6 +36,12 @@ namespace SchoolWebApp.Dal.Entities
         /// <summary>À quoi sert ce courriel, en une ou deux phrases.</summary>
         public string? Description { get; set; }
 
+        /// <summary>
+        /// LE CODE PROMO CHOISI POUR CE TEMPLATE (Camara, 05/12/2026 : « la sélection n'est pas sauvegardée ») : celui qui
+        /// remplit {{code_promo}}, {{remise}}… Enregistré avec le reste, retrouvé à la réouverture. Null : aucun.
+        /// </summary>
+        public string? CodePromo { get; set; }
+
         public string Sujet { get; set; } = string.Empty;
 
         public string Titre { get; set; } = string.Empty;

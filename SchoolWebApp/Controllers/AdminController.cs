@@ -2585,11 +2585,25 @@ namespace SchoolWebApp.Api.Controllers
             [FromQuery] bool signature = false,
             [FromQuery] string? boite = null,
             [FromQuery] string? mode = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            [FromQuery] string? codePromo = null,
+            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodePromoMail? codesPromo = null)
         {
             // L'APERÇU SELON LA CASE « PROMOTION » (20/11/2026) : cochée (`mode=offres`, à tous ou à un parent), il montre
             // le lien de désinscription et le pied commercial ; décochée, ni l'un ni l'autre.
             var offres = ModeDiffusion.Lire(mode) == ModeDiffusion.Offres;
+
+            // LES VARIABLES DU CODE PROMO DANS L'APERÇU D'UN MESSAGE SANS TEMPLATE (Camara, 05/12/2026 : « je ne récupère
+            // pas les valeurs quand j'utilise les variables en mode HTML ») : lues comme à l'envoi, dans la table des codes.
+            var variablesApercu = offres ? LienDesinscriptionApercu() : signature ? null : SansLienDesinscription();
+            if (codesPromo is not null
+                && SchoolWebApp.Api.Services.Paiement.CodePromoMail.Emploie(sujet, titre, texte))
+            {
+                var (promo, refusPromo, _) = await codesPromo.VariablesAsync(codePromo, ct);
+                if (refusPromo is not null) return BadRequest(new { code = "code_promo_refuse", message = refusPromo });
+                variablesApercu ??= SansLienDesinscription();
+                foreach (var (cle, valeur) in promo!) variablesApercu[cle] = valeur;
+            }
 
             var valeurs = new Dictionary<string, string>
             {
@@ -2597,8 +2611,7 @@ namespace SchoolWebApp.Api.Controllers
                 // Le Titre est du texte, échappé comme à l'envoi (22/11/2026).
                 ["titreMessage"] = System.Net.WebUtility.HtmlEncode(titre ?? string.Empty),
                 // `{{lien_desinscription}}` montré à sa place dans l'aperçu d'une diffusion (19/11/2026) ; il ne mène nulle part d'ici.
-                ["corpsMessage"] = diffusion.ComposerCorps(texte ?? string.Empty, images?.Count ?? 0,
-                    offres ? LienDesinscriptionApercu() : signature ? null : SansLienDesinscription()),
+                ["corpsMessage"] = diffusion.ComposerCorps(texte ?? string.Empty, images?.Count ?? 0, variablesApercu),
                 ["blocPiecesJointes"] = diffusion.ComposerPiecesJointes(
                     documents?.Select(d => d.FileName).ToList() ?? []),
                 // LE LIEN DE DÉSABONNEMENT DANS L'APERÇU D'UNE OFFRE : à l'envoi,
@@ -2624,7 +2637,7 @@ namespace SchoolWebApp.Api.Controllers
             {
                 valeurs["corpsMessage"] = string.Empty;
                 valeurs[SchoolWebApp.Domain.Emails.HtmlComplet.Cle] = diffusion.ComposerHtmlComplet(
-                    texte!, offres ? LienDesinscriptionApercu() : SansLienDesinscription());
+                    texte!, variablesApercu ?? SansLienDesinscription());
             }
 
             var html = await email.RendreAsync(sujet ?? string.Empty, "diffusion", valeurs);

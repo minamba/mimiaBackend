@@ -104,6 +104,11 @@ namespace SchoolWebApp.Dal.Repositories
         public Task<bool> DejaUtiliseAsync(int codePromoId, int parentId, CancellationToken ct = default) =>
             _context.UtilisationsCodesPromo.AnyAsync(u => u.CodePromoId == codePromoId && u.ParentId == parentId, ct);
 
+        public Task<bool> EstEnEssaiAsync(int parentId, CancellationToken ct = default) =>
+            _context.Parents.AsNoTracking().AnyAsync(p => p.Id == parentId
+                && p.Abonnements.Any(a => a.Offre!.EstEssai && a.Statut != StatutAbonnement.Resilie)
+                && !p.Abonnements.Any(a => a.Statut != StatutAbonnement.Resilie && !a.Offre!.EstEssai), ct);
+
         public async Task<bool> InscrireUtilisationAsync(int codePromoId, int parentId, CancellationToken ct = default)
         {
             if (await DejaUtiliseAsync(codePromoId, parentId, ct)) return false;

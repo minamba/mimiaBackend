@@ -169,6 +169,29 @@ namespace SchoolWebApp.Tests
             Assert.Equal("Vous avez déjà utilisé ce code.", resultat.Erreur);
         }
 
+        [Theory]
+        [InlineData(true, null)]
+        [InlineData(false, "Ce code est réservé aux parents en période d’essai.")]
+        public async Task Un_code_d_essai_ne_vaut_que_pour_un_parent_en_essai(bool enEssai, string? attendu)
+        {
+            var (service, codes, _) = Service();
+            codes.Setup(c => c.TrouverAsync("ESSAI10", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Code(c => { c.Code = "ESSAI10"; c.Portee = PorteeCodePromo.Essai; }));
+            codes.Setup(c => c.EstEnEssaiAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(enEssai);
+
+            var resultat = await service.VerifierAsync(1, "essai10", null, enCours: false);
+
+            Assert.Equal(attendu, resultat.Erreur);
+            Assert.Equal(enEssai, resultat.Accepte is not null);
+        }
+
+        [Fact]
+        public void La_portee_essai_est_acceptee_par_l_admin() =>
+            Assert.Null(CodesPromoAdminController.Verifier(new CodePromoInfo
+            {
+                Code = "ESSAI10", Pourcentage = 10, Duree = DureeCodePromo.UneFois, Portee = PorteeCodePromo.Essai,
+            }));
+
         [Fact]
         public async Task Un_code_de_parrainage_donne_la_remise_du_filleul()
         {

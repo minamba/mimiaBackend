@@ -21,6 +21,9 @@ namespace SchoolWebApp.Domain.Repositories
 
         Task<bool> DejaUtiliseAsync(int codePromoId, int parentId, CancellationToken ct = default);
 
+        /// <summary>Le parent est-il en essai : un essai ouvert, aucune formule payante en cours (groupe « essai »).</summary>
+        Task<bool> EstEnEssaiAsync(int parentId, CancellationToken ct = default);
+
         /// <summary>Idempotente : faux si l'utilisation était déjà inscrite.</summary>
         Task<bool> InscrireUtilisationAsync(int codePromoId, int parentId, CancellationToken ct = default);
 
