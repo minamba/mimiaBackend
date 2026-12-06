@@ -43,7 +43,8 @@ namespace SchoolWebApp.Api.Controllers
         [HttpGet("offres")]
         [AllowAnonymous]
         [SwaggerResponse(200, "Les formules et les recharges.")]
-        public async Task<IActionResult> Offres(CancellationToken ct)
+        public async Task<IActionResult> Offres(CancellationToken ct,
+            [FromServices] ICodesPromoService? codes = null)
         {
             try
             {
@@ -51,12 +52,34 @@ namespace SchoolWebApp.Api.Controllers
                 {
                     formules = await _abonnements.GetOffresAsync(ct),
                     recharges = await _abonnements.GetOffresRechargeAsync(ct),
+                    parrainage = await ParrainagePublicAsync(codes, ct),
                 });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Erreur lors du chargement de la grille tarifaire.");
                 return StatusCode(500, new { message = "Une erreur est survenue, veuillez réessayer." });
+            }
+        }
+
+        /// <summary>
+        /// L'ENCART PARRAINAGE DE /tarifs (Min's, 06/12/2026) : les deux pourcentages réglés dans l'administration, pour que
+        /// la page n'affiche jamais un chiffre écrit en dur. Lecture seule. `null` (et l'encart se masque) si le parrainage
+        /// est éteint, si l'un des deux pourcentages est à 0, ou si les réglages ne se lisent pas — la grille, elle, reste.
+        /// </summary>
+        private async Task<object?> ParrainagePublicAsync(ICodesPromoService? codes, CancellationToken ct)
+        {
+            if (codes is null) return null;
+            try
+            {
+                var reglages = await codes.ReglagesAsync(ct);
+                if (reglages.PourcentageParrain <= 0 || reglages.PourcentageFilleul <= 0) return null;
+                return new { reglages.PourcentageParrain, reglages.PourcentageFilleul };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Réglages du parrainage illisibles : encart masqué sur /tarifs.");
+                return null;
             }
         }
 
