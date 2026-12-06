@@ -8,15 +8,18 @@ namespace SchoolWebApp.Domain.Services.impl
         private readonly IParentRepository _parentRepository;
         private readonly IAbonnementRepository? _abonnements;
         private readonly Microsoft.Extensions.Logging.ILogger<ParentService>? _logger;
+        private readonly ISignalEssaiOuvert? _signalEssai;
 
         public ParentService(
             IParentRepository parentRepository,
             IAbonnementRepository? abonnements = null,
-            Microsoft.Extensions.Logging.ILogger<ParentService>? logger = null)
+            Microsoft.Extensions.Logging.ILogger<ParentService>? logger = null,
+            ISignalEssaiOuvert? signalEssai = null)
         {
             _parentRepository = parentRepository ?? throw new ArgumentNullException(nameof(parentRepository));
             _abonnements = abonnements;
             _logger = logger;
+            _signalEssai = signalEssai;
         }
 
         public Task<IEnumerable<Parent>> GetParentsAsync() =>
@@ -92,6 +95,7 @@ namespace SchoolWebApp.Domain.Services.impl
                     {
                         Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(_logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ParentService>.Instance,
                             "Essai ouvert pour le nouveau parent {ParentId}.", cree.Id);
+                        await SignalerEssaiAsync(cree.Id);
                     }
                 }
                 catch (Exception ex)
@@ -103,6 +107,25 @@ namespace SchoolWebApp.Domain.Services.impl
             }
 
             return cree;
+        }
+
+        /// <summary>
+        /// COURSE REPÈRE / ESSAI (06/12/2026) : voir <see cref="ISignalEssaiOuvert"/>. L'essai est déjà enregistré ; si le
+        /// repère publicitaire l'a précédé, c'est ici que part le StartTrial. Jamais bloquant : la connexion du parent ne
+        /// dépend pas de Meta (même un délai dépassé de l'appel Graph est avalé).
+        /// </summary>
+        private async Task SignalerEssaiAsync(int parentId)
+        {
+            if (_signalEssai is null) return;
+            try
+            {
+                await _signalEssai.EssaiOuvertAsync(parentId);
+            }
+            catch (Exception ex)
+            {
+                Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(_logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ParentService>.Instance,
+                    ex, "Signal de l'essai ouvert en echec (parent {ParentId}).", parentId);
+            }
         }
 
         public Task<Parent> AddParentAsync(Parent model) =>

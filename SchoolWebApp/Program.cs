@@ -323,6 +323,8 @@ builder.Services.Configure<SchoolWebApp.Api.Services.Publicite.OptionsMeta>(
     builder.Configuration.GetSection(SchoolWebApp.Api.Services.Publicite.OptionsMeta.Section));
 builder.Services.AddHttpClient<SchoolWebApp.Api.Services.Publicite.IConversionsMetaService,
     SchoolWebApp.Api.Services.Publicite.ConversionsMetaService>(client => client.Timeout = TimeSpan.FromSeconds(10));
+// COURSE REPÈRE / ESSAI (06/12/2026) : l'essai né avec la fiche (ParentService) prévient Meta si le repère l'a précédé.
+builder.Services.AddScoped<SchoolWebApp.Domain.Services.ISignalEssaiOuvert, SchoolWebApp.Api.Services.Publicite.SignalEssaiOuvert>();
 builder.Services.AddScoped<ICalendrierExamensRepository, CalendrierExamensRepository>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.CalendrierExamensService>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.ExamensBlancsService>();
