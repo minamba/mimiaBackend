@@ -389,7 +389,7 @@ namespace SchoolWebApp.Api.Services.Paiement
         private async Task RecompenserAsync(ParrainageInfo parrainage, CancellationToken ct)
         {
             var posee = parrainage.PourcentageParrain > 0 && await PoserReductionsDuParrainAsync(parrainage.ParrainId, ct);
-            var total = await ReductionTotaleAsync(parrainage.ParrainId, ct);
+            var (total, rythme) = await ReductionTotaleAsync(parrainage.ParrainId, ct);
 
             var parrain = await _parents.GetParentByIdAsync(parrainage.ParrainId);
             var filleul = await _parents.GetParentByIdAsync(parrainage.FilleulId);
@@ -397,7 +397,7 @@ namespace SchoolWebApp.Api.Services.Paiement
             var envoye = false;
             if (parrain is not null && parrainage.PourcentageParrain > 0)
             {
-                envoye = await EcrireAuParrainAsync(parrain, parrainage, total, posee, ct);
+                envoye = await EcrireAuParrainAsync(parrain, parrainage, total, rythme, posee, ct);
             }
 
             _logger.LogWarning(
@@ -422,45 +422,125 @@ namespace SchoolWebApp.Api.Services.Paiement
         /// Ce qui attend le parrain : la remise déjà posée sur sa prochaine facture, plus ce qui n'a pas encore pu
         /// l'être.
         /// </summary>
-        private async Task<int> ReductionTotaleAsync(int parrainId, CancellationToken ct)
+        private async Task<(int Total, RythmeParrain? Rythme)> ReductionTotaleAsync(int parrainId, CancellationToken ct)
         {
             var enAttente = (await _codes.ReductionsEnAttenteAsync(parrainId, ct)).Sum(p => p.ReductionRestante);
-            return enAttente + await ReductionPoseeAsync(parrainId, ct);
+            var (pose, rythme) = await ReductionPoseeAsync(parrainId, ct);
+            return (enAttente + pose, rythme);
         }
 
-        private async Task<int> ReductionPoseeAsync(int parrainId, CancellationToken ct)
+        private async Task<(int Pose, RythmeParrain? Rythme)> ReductionPoseeAsync(int parrainId, CancellationToken ct)
         {
-            if (!_options.Value.EstConfigure) return 0;
+            if (!_options.Value.EstConfigure) return (0, null);
             var identifiant = await _abonnements.AbonnementStripeCourantAsync(parrainId, ct);
-            if (string.IsNullOrWhiteSpace(identifiant)) return 0;
+            if (string.IsNullOrWhiteSpace(identifiant)) return (0, null);
 
             try
             {
                 var abonnement = await new SubscriptionService(Client()).GetAsync(
                     identifiant, new SubscriptionGetOptions { Expand = ["discounts"] }, cancellationToken: ct);
-                return PourcentageParrainPose(abonnement);
+                return (PourcentageParrainPose(abonnement), await RythmeAsync(parrainId, abonnement, ct));
             }
             catch (StripeException ex)
             {
                 _logger.LogWarning(ex, "Remises de l'abonnement {Sub} illisibles.", identifiant);
-                return 0;
+                return (0, null);
             }
         }
 
-        /// <summary>Le pourcentage du coupon de parrain posé sur cet abonnement (« mimia-parrain-30 » → 30), ou 0.</summary>
+        /// <summary>
+        /// Les points de parrainage posés sur cet abonnement, ou 0 : « mimia-parrain-30 » (mensuel, 30 % de la facture)
+        /// → 30 ; « mimia-parrain-an-105-9900 » (annuel, 105 % du prix mensuel de 99 €) → 105.
+        /// </summary>
         public static int PourcentageParrainPose(Subscription abonnement) =>
             (abonnement.Discounts ?? [])
                 .Where(d => d is not null && !d.Deleted.GetValueOrDefault())
                 .Select(CouponDe)
                 .Where(c => c is not null && c.StartsWith(PrefixeCouponParrain, StringComparison.Ordinal))
-                .Select(c => int.TryParse(c![PrefixeCouponParrain.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var p) ? p : 0)
+                .Select(c => PointsDuCoupon(c![PrefixeCouponParrain.Length..]))
                 .DefaultIfEmpty(0)
                 .Max();
 
+        private static int PointsDuCoupon(string suffixe)
+        {
+            if (suffixe.StartsWith(MarqueAnnuel, StringComparison.Ordinal))
+            {
+                var morceaux = suffixe[MarqueAnnuel.Length..].Split('-');
+                suffixe = morceaux[0];
+            }
+
+            return int.TryParse(suffixe, NumberStyles.Integer, CultureInfo.InvariantCulture, out var p) ? p : 0;
+        }
+
+        // ---- Parrain en abonnement ANNUEL (Min's, 06/12/2026) -----------
+        //
+        // Un point de parrainage = 1 % du prix MENSUEL de la formule du parrain. Les réductions en attente sont
+        // toujours comptées en points (−15 par filleul payé, lu dans `Reglage`) : rien ne change en base.
+        //  • Parrain MENSUEL : les points sont un pourcentage de sa prochaine facture (coupon « mimia-parrain-30 »),
+        //    plafond 100 points = 100 % de la facture. Inchangé.
+        //  • Parrain ANNUEL : les points deviennent des EUROS sur sa prochaine facture annuelle : 15 points × 99 € par
+        //    mois = 14,85 € (coupon à montant fixe « mimia-parrain-an-15-9900 »). Plafond = le montant de sa facture
+        //    annuelle (100 % de la facture) ; le reste attend la facture suivante, comme en mensuel.
+
+        private const string MarqueAnnuel = "an-";
+
+        /// <summary>Le rythme de la prochaine facture du parrain.</summary>
+        /// <param name="PrixMensuelCentimes">Prix mensuel de SA formule (base du calcul en annuel).</param>
+        /// <param name="FactureCentimes">Montant de sa prochaine facture annuelle (le plafond).</param>
+        public record RythmeParrain(bool Annuel, long PrixMensuelCentimes, long FactureCentimes)
+        {
+            public static readonly RythmeParrain Mensuel = new(false, 0, 0);
+        }
+
+        /// <summary>Le plafond, en points : 100 en mensuel ; en annuel, autant de points que la facture en contient.</summary>
+        public static int PlafondEnPoints(RythmeParrain rythme) =>
+            !rythme.Annuel ? 100
+            : rythme.PrixMensuelCentimes <= 0 ? 0
+            : (int)Math.Min(int.MaxValue, rythme.FactureCentimes * 100 / rythme.PrixMensuelCentimes);
+
+        /// <summary>Le montant, en centimes, de <paramref name="points"/> points d'un prix mensuel (arrondi au centime).</summary>
+        public static long MontantEnCentimes(int points, long prixMensuelCentimes) =>
+            (long)Math.Round(points * prixMensuelCentimes / 100m, MidpointRounding.AwayFromZero);
+
+        public static string IdentifiantCouponParrainAnnuel(int points, long prixMensuelCentimes) =>
+            $"{PrefixeCouponParrain}{MarqueAnnuel}{points}-{prixMensuelCentimes.ToString(CultureInfo.InvariantCulture)}";
+
+        /// <summary>« 14,85 € » (espace insécable avant le symbole).</summary>
+        public static string Euros(long centimes) =>
+            (centimes / 100m).ToString("#,##0.00", CultureInfo.GetCultureInfo("fr-FR")) + " €";
+
         /// <summary>
-        /// POSE LES RÉDUCTIONS EN ATTENTE DU PARRAIN SUR SA PROCHAINE FACTURE, jusqu'à 100 %. Le coupon déjà posé (pas
-        /// encore consommé) est remplacé par le nouveau total. Faux si rien n'a pu être posé (pas d'abonnement payant
-        /// en cours, Stripe indisponible) : les réductions restent en attente.
+        /// Lit le rythme de l'abonnement Stripe du parrain. Null si l'abonnement est annuel mais que le prix mensuel de
+        /// sa formule est introuvable : mieux vaut laisser la réduction en attente que la calculer faux.
+        /// </summary>
+        private async Task<RythmeParrain?> RythmeAsync(int parrainId, Subscription abonnement, CancellationToken ct)
+        {
+            var article = abonnement.Items?.Data?.FirstOrDefault(a => a?.Price is not null);
+            if (article?.Price?.Recurring?.Interval != "year") return RythmeParrain.Mensuel;
+
+            var offres = (await _abonnements.GetOffresAsync(ct)).ToList();
+            var offre = offres.FirstOrDefault(o => o.StripePrixAnnuelId is not null && o.StripePrixAnnuelId == article.Price.Id);
+            if (offre is null)
+            {
+                var etat = await _abonnements.GetEtatQuotaAsync(parrainId, ct);
+                offre = offres.FirstOrDefault(o => string.Equals(o.Code, etat?.OffreCode, StringComparison.OrdinalIgnoreCase));
+            }
+
+            var facture = (article.Price.UnitAmount ?? offre?.PrixAnnuelCentimes ?? 0) * Math.Max(1, article.Quantity);
+            if (offre is null || offre.PrixMensuelCentimes <= 0 || facture <= 0)
+            {
+                _logger.LogError("Parrain {Parent} en annuel : prix mensuel de sa formule introuvable, reduction en attente.",
+                    parrainId);
+                return null;
+            }
+
+            return new RythmeParrain(true, offre.PrixMensuelCentimes, facture);
+        }
+
+        /// <summary>
+        /// POSE LES RÉDUCTIONS EN ATTENTE DU PARRAIN SUR SA PROCHAINE FACTURE, jusqu'à 100 % de cette facture. Le
+        /// coupon déjà posé (pas encore consommé) est remplacé par le nouveau total. Faux si rien n'a pu être posé
+        /// (pas d'abonnement payant en cours, Stripe indisponible) : les réductions restent en attente.
         /// </summary>
         public async Task<bool> PoserReductionsDuParrainAsync(int parrainId, CancellationToken ct = default)
         {
@@ -476,18 +556,32 @@ namespace SchoolWebApp.Api.Services.Paiement
                 var abonnement = await new SubscriptionService(client).GetAsync(
                     identifiant, new SubscriptionGetOptions { Expand = ["discounts"] }, cancellationToken: ct);
 
+                var rythme = await RythmeAsync(parrainId, abonnement, ct);
+                if (rythme is null) return false;
+
                 var dejaPose = PourcentageParrainPose(abonnement);
-                var (total, pris) = Cumuler(dejaPose, enAttente);
+                var (total, pris) = Cumuler(dejaPose, enAttente, PlafondEnPoints(rythme));
                 if (pris <= 0) return dejaPose > 0;
 
-                var coupon = await AssurerCouponAsync(
-                    client, IdentifiantCouponParrain(total), $"Parrainage (-{total} %)", total, DureeCodePromo.UneFois, null, ct);
+                string? coupon;
+                if (rythme.Annuel)
+                {
+                    var montant = MontantEnCentimes(total, rythme.PrixMensuelCentimes);
+                    coupon = await AssurerCouponMontantAsync(
+                        client, IdentifiantCouponParrainAnnuel(total, rythme.PrixMensuelCentimes),
+                        $"Parrainage (-{Euros(montant)})", montant, ct);
+                }
+                else
+                {
+                    coupon = await AssurerCouponAsync(
+                        client, IdentifiantCouponParrain(total), $"Parrainage (-{total} %)", total, DureeCodePromo.UneFois, null, ct);
+                }
 
                 await AjouterCouponAsync(client, identifiant, coupon!, PrefixeCouponParrain, ct);
                 await _codes.ConsommerAsync(parrainId, pris, ct);
 
-                _logger.LogWarning("Reduction de parrain posee : parent {Parent}, {Total} % sur l'abonnement {Sub}.",
-                    parrainId, total, identifiant);
+                _logger.LogWarning("Reduction de parrain posee : parent {Parent}, {Total} points ({Rythme}) sur l'abonnement {Sub}.",
+                    parrainId, total, rythme.Annuel ? "annuel" : "mensuel", identifiant);
                 return true;
             }
             catch (StripeException ex)
@@ -497,16 +591,71 @@ namespace SchoolWebApp.Api.Services.Paiement
             }
         }
 
-        /// <summary>Le nouveau total posé (plafond 100 %) et ce qu'il prend aux réductions en attente.</summary>
-        public static (int Total, int Pris) Cumuler(int dejaPose, int enAttente)
+        /// <summary>Un coupon Stripe « une fois » à montant fixe en euros, créé s'il n'existe pas.</summary>
+        private static async Task<string> AssurerCouponMontantAsync(
+            StripeClient client, string id, string nom, long centimes, CancellationToken ct)
         {
-            var place = Math.Max(0, 100 - dejaPose);
+            var service = new CouponService(client);
+
+            try
+            {
+                await service.GetAsync(id, cancellationToken: ct);
+                return id;
+            }
+            catch (StripeException e) when (e.HttpStatusCode == HttpStatusCode.NotFound)
+            {
+                // Pas encore créé : on le crée.
+            }
+
+            try
+            {
+                await service.CreateAsync(new CouponCreateOptions
+                {
+                    Id = id,
+                    Name = Tronquer(nom, 40),
+                    AmountOff = centimes,
+                    Currency = "eur",
+                    Duration = DureeCodePromo.UneFois,
+                }, cancellationToken: ct);
+            }
+            catch (StripeException e) when (e.StripeError?.Code == "resource_already_exists")
+            {
+                // Créé entre-temps par une autre requête : c'est le même.
+            }
+
+            return id;
+        }
+
+        /// <summary>Le nouveau total posé (plafond en points, 100 par défaut) et ce qu'il prend aux réductions en attente.</summary>
+        public static (int Total, int Pris) Cumuler(int dejaPose, int enAttente, int plafond = 100)
+        {
+            var place = Math.Max(0, plafond - dejaPose);
             var pris = Math.Min(place, Math.Max(0, enAttente));
             return (dejaPose + pris, pris);
         }
 
+        /// <summary>
+        /// Les variables {{reduction}} et {{reductionTotale}} du courriel au parrain : des pourcentages en mensuel (ou
+        /// sans abonnement payant), des euros en annuel (« 14,85 € », « 103,95 € »).
+        /// </summary>
+        public static (string Reduction, string Totale) TextesReduction(int pourcentageParrain, int total, RythmeParrain? rythme)
+        {
+            if (rythme is { Annuel: true } annuel)
+            {
+                var plafond = PlafondEnPoints(annuel);
+                var totale = Euros(MontantEnCentimes(total, annuel.PrixMensuelCentimes));
+                return (Euros(MontantEnCentimes(pourcentageParrain, annuel.PrixMensuelCentimes)),
+                    total > plafond
+                        ? $"{totale} ({Euros(MontantEnCentimes(plafond, annuel.PrixMensuelCentimes))} sur votre prochaine facture, le reste sur les suivantes)"
+                        : totale);
+            }
+
+            return ($"{pourcentageParrain} %",
+                total > 100 ? $"{total} % (100 % sur votre prochaine facture, le reste sur les suivantes)" : $"{total} %");
+        }
+
         private async Task<bool> EcrireAuParrainAsync(
-            Parent parrain, ParrainageInfo parrainage, int total, bool posee, CancellationToken ct)
+            Parent parrain, ParrainageInfo parrainage, int total, RythmeParrain? rythme, bool posee, CancellationToken ct)
         {
             if (string.IsNullOrWhiteSpace(parrain.Mail) || _modeles is null || _composeur is null || _email is null
                 || _envois is null) return false;
@@ -522,14 +671,13 @@ namespace SchoolWebApp.Api.Services.Paiement
             var site = (_optionsEmail?.Value.UrlSite ?? "https://mimia.fr").TrimEnd('/');
             var filleuls = (await _codes.ParrainagesDuParrainAsync(parrain.Id, ct)).Count;
             var code = await _codes.CodeDeParrainageAsync(parrain.Id, parrain.Prenom ?? string.Empty, ct);
+            var (reduction, reductionTotale) = TextesReduction(parrainage.PourcentageParrain, total, rythme);
 
             var variables = new Dictionary<string, ValeurVariable>
             {
                 ["prenom"] = new(parrain.Prenom?.Trim() ?? string.Empty),
-                ["reduction"] = new($"{parrainage.PourcentageParrain} %"),
-                ["reductionTotale"] = new(total > 100
-                    ? $"{total} % (100 % sur votre prochaine facture, le reste sur les suivantes)"
-                    : $"{total} %"),
+                ["reduction"] = new(reduction),
+                ["reductionTotale"] = new(reductionTotale),
                 ["quandReduction"] = new(posee
                     ? "sur votre prochaine facture"
                     : "dès que vous reprendrez un abonnement"),
