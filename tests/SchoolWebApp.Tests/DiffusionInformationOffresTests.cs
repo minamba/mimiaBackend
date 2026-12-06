@@ -192,9 +192,10 @@ namespace SchoolWebApp.Tests
         }
 
         [Theory]
-        [InlineData("Bonjour {{prenom}}, profitez de -50 % : {{lien_desinscription}}", null, true)]
-        [InlineData("Texte sans variable", "Titre {{lienDesinscription}}", true)]
-        [InlineData("Texte {{ Lien_Desinscription }}", null, true)]
+        // SÉCURITÉ RETIRÉE (Camara, 06/12/2026) : plus aucun refus, le message part à tous.
+        [InlineData("Bonjour {{prenom}}, profitez de -50 % : {{lien_desinscription}}", null, false)]
+        [InlineData("Texte sans variable", "Titre {{lienDesinscription}}", false)]
+        [InlineData("Texte {{ Lien_Desinscription }}", null, false)]
         [InlineData("Nos prix changent le 1er décembre, {{prenom}}.", "Nouveaux prix", false)]
         [InlineData("Le lien de désinscription n'existe pas ici.", null, false)]
         public async Task Un_modele_d_offre_envoye_comme_message_de_diffusion_est_renvoye_vers_offres(

@@ -103,11 +103,9 @@ namespace SchoolWebApp.Api.Services.Notifications
             // après la programmation) : mieux vaut un envoi manqué, visible dans l'écran, qu'une offre à tous.
             var categorie = CodeModeleMail.Categorie(modele.Code, modele.Promotion);
 
-            if (CodeModeleMail.PorteCasePromotion(modele.Code) && categorie is null
-                && DiffusionService.ContientLienDesinscription(modele.Sujet, modele.Titre, modele.Texte))
-            {
-                return "Contient {{lien_desinscription}} sans la case « Promotion » : rien n’a été envoyé.";
-            }
+            // SÉCURITÉ RETIRÉE (Camara, 06/12/2026, averti du risque juridique : une offre peut partir à des parents qui ont refusé les offres) : sans la case, le courriel part à toute sa cible ; `{{lien_desinscription}}` y est un vrai lien.
+            var lienDansLeTexte = CodeModeleMail.PorteCasePromotion(modele.Code) && categorie is null && _jetons.Disponible
+                && DiffusionService.ContientLienDesinscription(modele.Sujet, modele.Titre, modele.Texte);
 
             if (categorie is not null && !_jetons.Disponible)
             {
@@ -158,13 +156,15 @@ namespace SchoolWebApp.Api.Services.Notifications
 
                 if (reservation is null) continue;
 
-                var lien = categorie is null ? null : _jetons.Lien(destinataire.ParentId, categorie);
+                var lien = categorie is not null
+                    ? _jetons.Lien(destinataire.ParentId, categorie)
+                    : lienDansLeTexte ? _jetons.Lien(destinataire.ParentId, CategorieDesabonnement.Diffusion) : null;
 
                 var courriel = _composeur.Composer(
                     modele,
                     pieces,
                     Variables(destinataire, site, lien),
-                    lien is null ? null : _diffusion.ComposerMentionPied(lien, categorie));
+                    lien is null ? null : _diffusion.ComposerMentionPied(lien, categorie ?? CategorieDesabonnement.Diffusion));
 
                 bool envoye;
 

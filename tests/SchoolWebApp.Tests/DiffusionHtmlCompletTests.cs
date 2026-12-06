@@ -544,7 +544,7 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
-        public async Task Un_template_html_complet_envoye_comme_information_avec_la_balise_est_refuse()
+        public async Task Un_template_html_complet_envoye_comme_information_avec_la_balise_part()
         {
             var modeles = new Mock<IModeleMailRepository>();
             modeles.Setup(m => m.GetDetailAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync(new ModeleMailDetail
@@ -556,9 +556,8 @@ namespace SchoolWebApp.Tests
             var controleur = new ModelesMailController(modeles.Object, new ComposeurModeleMail(diffusion), diffusion,
                 Microsoft.Extensions.Options.Options.Create(new OptionsEmail()), NullLogger<ModelesMailController>.Instance);
 
-            Assert.IsType<BadRequestObjectResult>(await controleur.Diffuser(7, CancellationToken.None));
-            Assert.Empty(envois);
-            Assert.False(diffusion.Etat.EnCours);
+            // SÉCURITÉ RETIRÉE (Camara, 06/12/2026) : il part à tous.
+            Assert.IsType<AcceptedResult>(await controleur.Diffuser(7, CancellationToken.None));
         }
 
         [Fact]

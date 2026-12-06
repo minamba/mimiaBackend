@@ -116,6 +116,9 @@ namespace SchoolWebApp.Dal.Entities
         /// <summary>Les avis laissés par les familles sur le produit.</summary>
         public virtual DbSet<AvisClient> AvisClients { get; set; }
 
+        /// <summary>La fenêtre d'avis montrée d'elle-même au parent (06/12/2026).</summary>
+        public virtual DbSet<DemandeAvis> DemandesAvis { get; set; }
+
         public virtual DbSet<BandeauPromo> BandeauxPromo { get; set; }
 
         // Les modèles de courriel : diffusions réutilisables et courriels
@@ -2245,6 +2248,23 @@ namespace SchoolWebApp.Dal.Entities
 
                 entity.HasIndex(e => e.FilleulId).IsUnique();
                 entity.HasIndex(e => e.ParrainId);
+            });
+
+            // La fenêtre d'avis montrée d'elle-même au parent (06/12/2026).
+            modelBuilder.Entity<DemandeAvis>(entity =>
+            {
+                entity.ToTable("DemandeAvis");
+                entity.HasKey(e => e.ParentId);
+
+                entity.Property(e => e.ParentId).ValueGeneratedNever().HasColumnName("parent_id");
+                entity.Property(e => e.Nombre).HasColumnName("nombre");
+                entity.Property(e => e.DerniereLe).HasColumnName("derniere_le");
+                entity.Property(e => e.NePlusDemander).HasColumnName("ne_plus_demander");
+
+                entity.HasOne<Parent>()
+                      .WithMany()
+                      .HasForeignKey(e => e.ParentId)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<DesabonnementMail>(entity =>

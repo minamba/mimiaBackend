@@ -294,6 +294,42 @@ namespace SchoolWebApp.Api.Controllers
         /// déposer un avis au nom du foyer, et c'est accepté — la note vient de
         /// la famille, pas d'une personne.
         /// </summary>
+        // ---------------------------------------------------------------
+        // LA FENÊTRE D'AVIS MONTRÉE D'ELLE-MÊME AU PARENT — Camara, le 06/12/2026 : sur « Mes enfants » et la fiche
+        // d'un enfant, après au moins 3 séances, 3 fois au plus, espacées de 10 jours, jamais après un avis ni après
+        // « Ne plus me demander ». AU PARENT SEUL : sans `[AutoriseEleve]`, le filtre des sessions enfants les refuse.
+        // ---------------------------------------------------------------
+
+        /// <summary>La fenêtre doit-elle s'ouvrir maintenant ? `{ afficher, seances }`.</summary>
+        [HttpGet("demande")]
+        [Authorize]
+        public Task<IActionResult> Demande([FromServices] IDemandeAvisRepository demandes, CancellationToken ct) =>
+            Executer(async parentId =>
+            {
+                var seances = await demandes.SeancesSiADemanderAsync(parentId, DateTime.UtcNow, ct);
+                return Ok(new { afficher = seances is not null, seances = seances ?? 0 });
+            });
+
+        /// <summary>La fenêtre vient de s'ouvrir : comptée, pour l'écart de 10 jours et le maximum de 3.</summary>
+        [HttpPost("demande/vue")]
+        [Authorize]
+        public Task<IActionResult> DemandeVue([FromServices] IDemandeAvisRepository demandes, CancellationToken ct) =>
+            Executer(async parentId =>
+            {
+                await demandes.NoterAsync(parentId, DateTime.UtcNow, ct);
+                return NoContent();
+            });
+
+        /// <summary>« Ne plus me demander ».</summary>
+        [HttpPost("demande/arret")]
+        [Authorize]
+        public Task<IActionResult> DemandeArret([FromServices] IDemandeAvisRepository demandes, CancellationToken ct) =>
+            Executer(async parentId =>
+            {
+                await demandes.ArreterAsync(parentId, DateTime.UtcNow, ct);
+                return NoContent();
+            });
+
         private async Task<IActionResult> Executer(Func<int, Task<IActionResult>> action)
         {
             try

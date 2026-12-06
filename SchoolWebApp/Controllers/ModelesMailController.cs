@@ -310,11 +310,8 @@ namespace SchoolWebApp.Api.Controllers
             // toute sa cible ; cochée, aux seuls parents de la cible qui ont accepté les offres, avec le lien pour se
             // désinscrire. Un texte qui porte `{{lien_desinscription}}` ne se programme pas sans elle.
             var promotion = CodeModeleMail.PorteCasePromotion(detail.Code) && requete.Promotion;
-            if (requete.Actif && CodeModeleMail.PorteCasePromotion(detail.Code) && !promotion
-                && DiffusionService.ContientLienDesinscription(detail.Sujet, detail.Titre, detail.Texte))
-            {
-                return BadRequest(new { message = DiffusionService.RefusLienDansInformation });
-            }
+            // SÉCURITÉ RETIRÉE (Camara, 06/12/2026, averti du risque juridique : une offre peut partir à des parents qui ont refusé les offres) : un texte qui porte `{{lien_desinscription}}` se programme aussi sans la case ; le lien y reste
+            // un vrai lien de désinscription, propre à chaque parent.
 
             if (!FrequenceEnvoi.EstConnue(requete.Frequence) || requete.Frequence == FrequenceEnvoi.Aucune)
             {
@@ -645,11 +642,8 @@ namespace SchoolWebApp.Api.Controllers
 
             // UN MESSAGE DE DIFFUSION QUI CONTIENT `{{lien_desinscription}}` SANS LA CASE « PROMOTION » (20/11/2026, revue
             // d'Omar) : c'est un modèle d'offre (Black Friday…). Il ne part pas à tous les parents.
-            if (modeLu == ModeDiffusion.Information
-                && DiffusionService.ContientLienDesinscription(detail.Sujet, detail.Titre, detail.Texte))
-            {
-                return BadRequest(new { message = DiffusionService.RefusLienDansInformation });
-            }
+            // SÉCURITÉ RETIRÉE (Camara, 06/12/2026, averti du risque juridique : une offre peut partir à des parents qui ont refusé les offres) : un message de diffusion qui contient `{{lien_desinscription}}` part aussi à tous ; le lien y
+            // reste un vrai lien de désinscription, propre à chaque parent.
 
             // LE CODE PROMO (Min's, 05/12/2026) : lu dans la table CodePromo AVANT le départ ; le même pour tous les parents.
             // Réservé à un parent précis : jamais en diffusion. Les parents qui l'ont déjà utilisé ou hors de sa portée
@@ -807,10 +801,7 @@ namespace SchoolWebApp.Api.Controllers
 
             // `{{lien_desinscription}}` SANS LA CASE : un modèle d'offre envoyé comme une correspondance. Refusé, comme pour
             // la diffusion à tous : cocher « Promotion » ou retirer la variable.
-            if (!promotion && DiffusionService.ContientLienDesinscription(detail.Sujet, detail.Titre, detail.Texte))
-            {
-                return BadRequest(new { code = "lien_sans_promotion", message = DiffusionService.RefusLienDansInformation });
-            }
+            // SÉCURITÉ RETIRÉE (Camara, 06/12/2026, averti du risque juridique : une offre peut partir à des parents qui ont refusé les offres) : sans la case, `{{lien_desinscription}}` n'est plus refusé (voir le lien posé plus bas).
 
             // LE CODE PROMO (Min's, 05/12/2026) : lu dans la table CodePromo avant tout envoi. Ce parent l'a déjà utilisé,
             // il est réservé à un autre parent ou ce parent est abonné à une formule hors du code : refusé, rien ne part.
@@ -886,9 +877,15 @@ namespace SchoolWebApp.Api.Controllers
                 // SON prénom ; une adresse hors parents ou un prénom absent : la variable disparaît proprement (« Bonjour, »).
                 variables["prenom"] = new(await PrenomDuParentAsync(parents, adresse));
 
-                // `{{lien_desinscription}}` disparaît aussi : hors offre, un message à un parent est une correspondance,
-                // sans lien de désinscription — mieux vaut un blanc que le marqueur brut dans sa boîte (19/11/2026).
+                // `{{lien_desinscription}}` hors offre : un vrai lien de désinscription pour un parent inscrit qui en a un
+                // dans le texte (Camara, 06/12/2026) ; sinon la variable disparaît (mieux vaut un blanc que le marqueur brut).
                 foreach (var cle in DiffusionService.ClesLienDesinscription) variables[cle] = new(string.Empty);
+                if (jetons.Disponible && DiffusionService.ContientLienDesinscription(detail.Sujet, detail.Titre, detail.Texte)
+                    && await parents.GetParentByMailAsync(adresse) is { } parentDuLien)
+                {
+                    DiffusionService.AjouterLienDesinscription(
+                        variables, jetons.Lien(parentDuLien.Id, CategorieDesabonnement.Diffusion));
+                }
             }
 
             // « PAIEMENT REFUSÉ » À LA MAIN (Min's, 04/12/2026) : les 8 variables du courriel automatique, pour CE parent.

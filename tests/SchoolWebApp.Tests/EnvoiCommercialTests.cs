@@ -213,19 +213,22 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
-        public async Task Variable_du_lien_sans_la_case_refusee_rien_ne_part()
+        public async Task Variable_du_lien_sans_la_case_part_avec_un_vrai_lien()
         {
-            // Un modèle d'offre (il porte `{{lien_desinscription}}`) envoyé case décochée : refusé, même à un parent
-            // consentant — cocher « Promotion » ou retirer la variable.
+            // SÉCURITÉ RETIRÉE (Camara, 06/12/2026) : `{{lien_desinscription}}` case décochée n'est plus refusé ; le
+            // parent inscrit reçoit un vrai lien de désinscription, propre à lui.
             var consentant = await CreerParentAsync(consenti: true);
             var p = Preparer(Jetons);
+            var parents = new Mock<IParentRepository>();
+            parents.Setup(r => r.GetParentByMailAsync(consentant.Mail!)).ReturnsAsync(consentant);
 
-            var r = await EnvoyerAsync(p, Jetons, consentant.Mail!, promotion: false);
-
-            var refus = Assert.IsType<BadRequestObjectResult>(r);
-            Assert.Equal("lien_sans_promotion", (string)refus.Value!.GetType().GetProperty("code")!.GetValue(refus.Value)!);
-            Assert.Contains("Cochez « Promotion »", Message(r));
-            Assert.Empty(p.Envois);
+            Assert.IsType<OkObjectResult>(await p.Controleur.EnvoyerAUnParent(
+                IdModele, new ModelesMailController.EnvoiParentRequest { Destinataire = consentant.Mail, Promotion = false },
+                p.Email.Object, p.Bannis.Object, p.Boites.Object, Envois, Jetons,
+                parents.Object, Mock.Of<SchoolWebApp.Api.Services.Paiement.IMailPaiementRefuseService>(),
+                CancellationToken.None));
+            var envoi = Assert.Single(p.Envois);
+            Assert.Contains("/desabonnement?jeton=", envoi.Valeurs["corpsMessage"]);
         }
 
         [Fact]

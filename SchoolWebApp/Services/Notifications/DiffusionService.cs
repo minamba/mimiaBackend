@@ -831,7 +831,10 @@ namespace SchoolWebApp.Api.Services.Notifications
                         continue;
                     }
 
-                    var lienDesinscription = offres
+                    // `{{lien_desinscription}}` DANS UNE INFORMATION (Camara, 06/12/2026, sécurité retirée) : un vrai lien,
+                    // propre à ce parent, comme dans une offre.
+                    var lienDansLeTexte = !offres && _jetons.Disponible && ContientLienDesinscription(sujet, titre, texte);
+                    var lienDesinscription = offres || lienDansLeTexte
                         ? _jetons.Lien(destinataire.ParentId, CategorieDesabonnement.Diffusion)
                         : null;
 
@@ -865,7 +868,7 @@ namespace SchoolWebApp.Api.Services.Notifications
                         }
                     }
 
-                    if (offres) AjouterLienDesinscription(variables, lienDesinscription);
+                    if (offres || lienDansLeTexte) AjouterLienDesinscription(variables, lienDesinscription);
                     else RetirerLienDesinscription(variables);
 
                     var sujetPersonnel = RemplacerVariables(sujet, variables);

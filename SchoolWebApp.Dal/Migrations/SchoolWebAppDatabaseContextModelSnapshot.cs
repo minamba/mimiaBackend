@@ -1757,6 +1757,29 @@ namespace SchoolWebApp.Dal.Migrations
                     b.ToTable("DateEpreuveOfficielle", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.DemandeAvis", b =>
+                {
+                    b.Property<int>("ParentId")
+                        .HasColumnType("int")
+                        .HasColumnName("parent_id");
+
+                    b.Property<DateTime>("DerniereLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("derniere_le");
+
+                    b.Property<bool>("NePlusDemander")
+                        .HasColumnType("bit")
+                        .HasColumnName("ne_plus_demander");
+
+                    b.Property<int>("Nombre")
+                        .HasColumnType("int")
+                        .HasColumnName("nombre");
+
+                    b.HasKey("ParentId");
+
+                    b.ToTable("DemandeAvis", (string)null);
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.DesabonnementMail", b =>
                 {
                     b.Property<int>("Id")
@@ -5814,6 +5837,15 @@ namespace SchoolWebApp.Dal.Migrations
                         .IsRequired();
 
                     b.Navigation("Parent");
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.DemandeAvis", b =>
+                {
+                    b.HasOne("SchoolWebApp.Dal.Entities.Parent", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.DesabonnementMail", b =>

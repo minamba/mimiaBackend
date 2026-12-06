@@ -175,18 +175,21 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
-        public async Task Variable_du_lien_sans_la_case_rien_ne_part()
+        public async Task Variable_du_lien_sans_la_case_part_a_toute_la_cible()
         {
-            // Le texte a pu recevoir `{{lien_desinscription}}` après la programmation : un modèle d'offre ne part pas à
-            // toute la cible. L'envoi est manqué, et l'écran le dit.
-            await CreerParentAsync(consenti: true);
-            await CreerParentAsync();
+            // SÉCURITÉ RETIRÉE (Camara, 06/12/2026) : sans la case, le courriel part à toute la cible, avec un vrai lien.
+            var consentant = await CreerParentAsync(consenti: true);
+            var nonConsentant = await CreerParentAsync();
             var (service, _, envois) = Preparer(Jetons);
 
             var resultat = await service.ExecuterAsync(ModeleDeLEcran(TexteAvecLien, promotion: false), DateTime.UtcNow);
 
-            Assert.Contains("sans la case « Promotion »", resultat);
-            Assert.Empty(envois);
+            Assert.DoesNotContain("sans la case « Promotion »", resultat ?? string.Empty);
+            foreach (var parent in new[] { consentant, nonConsentant })
+            {
+                var envoi = Assert.Single(envois, e => e.Destinataire == parent.Mail);
+                Assert.Contains("/desabonnement?jeton=", envoi.Valeurs["corpsMessage"]);
+            }
         }
 
         // ------------------------------------------------------------ la programmation (écran → API)
@@ -246,18 +249,14 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
-        public async Task Programmer_un_modele_d_offre_sans_la_case_est_refuse()
+        public async Task Programmer_un_modele_d_offre_sans_la_case_est_accepte()
         {
-            var (controleur, modeles) = Controleur(ModeleDeLEcran(TexteAvecLien));
+            // SÉCURITÉ RETIRÉE (Camara, 06/12/2026) : il se programme aussi sans la case.
+            var (controleur, _) = Controleur(ModeleDeLEcran(TexteAvecLien));
 
-            var refus = Assert.IsType<BadRequestObjectResult>(
-                await controleur.Planifier(IdModele, Regle(promotion: false), CancellationToken.None));
-            Assert.Contains("Cochez « Promotion »", (string)refus.Value!.GetType().GetProperty("message")!.GetValue(refus.Value)!);
-            modeles.Verify(m => m.DefinirPlanificationAsync(
-                It.IsAny<int>(), It.IsAny<string>(), It.IsAny<TimeOnly?>(), It.IsAny<int?>(), It.IsAny<int?>(),
-                It.IsAny<bool>(), It.IsAny<DateTime?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+            Assert.IsType<OkObjectResult>(await controleur.Planifier(IdModele, Regle(promotion: false), CancellationToken.None));
 
-            // Cochée, il se programme ; et on peut toujours l'éteindre sans cocher.
+            // Cochée aussi ; et on peut toujours l'éteindre sans cocher.
             Assert.IsType<OkObjectResult>(await controleur.Planifier(IdModele, Regle(promotion: true), CancellationToken.None));
             Assert.IsType<OkObjectResult>(await controleur.Planifier(IdModele, Regle(promotion: false, actif: false), CancellationToken.None));
         }
