@@ -57,6 +57,13 @@ namespace SchoolWebApp.Api.Services.Paiement
         Task ApresFacturePayeeAsync(Invoice facture, CancellationToken ct = default);
 
         Task<EtatParrainage> EtatPourParentAsync(Parent parent, CancellationToken ct = default);
+
+        /// <summary>
+        /// Changement de rythme (mensuel ⇄ annuel) : les remises à poser avec le nouveau tarif, le coupon de parrain
+        /// converti dans la forme du nouveau rythme (euros en annuel, % en mensuel). Null : rien à changer.
+        /// </summary>
+        Task<List<SubscriptionDiscountOptions>?> RemisesAuChangementDeRythmeAsync(
+            StripeClient client, Subscription abonnement, OffreTarif offre, bool annuel, CancellationToken ct = default);
     }
 
     public class CodesPromoService : ICodesPromoService
@@ -589,6 +596,69 @@ namespace SchoolWebApp.Api.Services.Paiement
                 _logger.LogError(ex, "Reduction du parrain {Parent} non posee : elle reste en attente.", parrainId);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// CHANGEMENT DE RYTHME (« Passer à l'année », ou retour au mois) AVEC UN COUPON DE PARRAIN DÉJÀ POSÉ — Ismail,
+        /// 06/12/2026. Le coupon « une fois » s'applique à la PROCHAINE facture : après le passage à l'année, c'est la
+        /// facture annuelle. Un « mimia-parrain-15 » (15 %) y vaudrait 163,35 € au lieu de 14,85 € (décision 4716).
+        /// Les points posés sont donc re-posés dans la forme du NOUVEAU rythme : euros (points × prix mensuel de la
+        /// formule visée, plafonné à sa facture annuelle) vers l'annuel, pourcentage (plafond 100) vers le mensuel.
+        /// Rend la liste complète des remises à donner à Stripe DANS LA MÊME mise à jour que le changement de tarif
+        /// (Stripe facture tout de suite un changement d'intervalle), ou null s'il n'y a rien à changer.
+        /// </summary>
+        /// <param name="abonnement">L'abonnement Stripe actuel, remises développées (`discounts`).</param>
+        public async Task<List<SubscriptionDiscountOptions>?> RemisesAuChangementDeRythmeAsync(
+            StripeClient client, Subscription abonnement, OffreTarif offre, bool annuel, CancellationToken ct = default)
+        {
+            var remises = (abonnement.Discounts ?? []).Where(d => d is not null && !d.Deleted.GetValueOrDefault()).ToList();
+            var duParrain = remises.Where(d => CouponDe(d)?.StartsWith(PrefixeCouponParrain, StringComparison.Ordinal) ?? false).ToList();
+            var points = PourcentageParrainPose(abonnement);
+            if (duParrain.Count == 0 || points <= 0) return null;
+
+            var gardees = remises.Except(duParrain).Select(d => new SubscriptionDiscountOptions { Discount = d.Id }).ToList();
+            string? coupon;
+            int total;
+
+            if (annuel)
+            {
+                var rythme = new RythmeParrain(true, offre.PrixMensuelCentimes, offre.PrixAnnuelCentimes);
+                total = Math.Min(points, PlafondEnPoints(rythme));
+                if (total <= 0)
+                {
+                    // Jamais un pourcentage sur une facture annuelle : sans prix pour convertir, le coupon est retiré.
+                    _logger.LogError(
+                        "Passage a l'annee de l'abonnement {Sub} : prix de la formule {Offre} introuvable, coupon de "
+                        + "parrain ({Points} points) RETIRE, a reposer a la main.", abonnement.Id, offre.Code, points);
+                    return gardees;
+                }
+
+                var montant = MontantEnCentimes(total, offre.PrixMensuelCentimes);
+                var id = IdentifiantCouponParrainAnnuel(total, offre.PrixMensuelCentimes);
+                if (duParrain.Count == 1 && CouponDe(duParrain[0]) == id) return null; // déjà dans la bonne forme
+                coupon = await AssurerCouponMontantAsync(client, id, $"Parrainage (-{Euros(montant)})", montant, ct);
+            }
+            else
+            {
+                total = Math.Min(points, 100);
+                var id = IdentifiantCouponParrain(total);
+                if (duParrain.Count == 1 && CouponDe(duParrain[0]) == id) return null;
+                coupon = await AssurerCouponAsync(
+                    client, id, $"Parrainage (-{total} %)", total, DureeCodePromo.UneFois, null, ct);
+            }
+
+            if (total < points)
+            {
+                _logger.LogError(
+                    "Changement de rythme de l'abonnement {Sub} : {Perdus} points de parrain au-dela du plafond, a reposer a la main.",
+                    abonnement.Id, points - total);
+            }
+
+            gardees.Add(new SubscriptionDiscountOptions { Coupon = coupon });
+
+            _logger.LogWarning("Coupon de parrain converti au changement de rythme : {Sub}, {Points} points ({Rythme}).",
+                abonnement.Id, total, annuel ? "annuel, en euros" : "mensuel, en %");
+            return gardees;
         }
 
         /// <summary>Un coupon Stripe « une fois » à montant fixe en euros, créé s'il n'existe pas.</summary>

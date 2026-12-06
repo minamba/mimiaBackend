@@ -136,6 +136,9 @@ namespace SchoolWebApp.Api.Services.Paiement
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
+        /// <summary>Remplaçable par les tests : l'accès à Stripe (changement de formule).</summary>
+        public Func<StripeClient>? FabriqueClient { get; init; }
+
         public async Task<OuvertureCaisse?> OuvrirAsync(
             int parentId, string codeOffre, string periodicite, CancellationToken ct = default,
             CodeAccepte? code = null)
@@ -439,7 +442,7 @@ namespace SchoolWebApp.Api.Services.Paiement
                 return null;
             }
 
-            var client = new StripeClient(reglages.CleSecrete);
+            var client = FabriqueClient?.Invoke() ?? new StripeClient(reglages.CleSecrete);
 
             // MONTÉE OU DESCENTE ? LA RÉPONSE CHANGE TOUT.
             //
@@ -473,7 +476,9 @@ namespace SchoolWebApp.Api.Services.Paiement
 
             var service = new SubscriptionService(client);
 
-            var abonnement = await service.GetAsync(identifiant, cancellationToken: ct);
+            // Remises développées : le coupon de parrain déjà posé doit suivre le nouveau rythme (ci-dessous).
+            var abonnement = await service.GetAsync(
+                identifiant, new SubscriptionGetOptions { Expand = ["discounts"] }, cancellationToken: ct);
 
             // On REMPLACE l'article existant au lieu d'en ajouter un : sans son
             // identifiant, Stripe empilerait les deux formules sur le même
@@ -487,9 +492,16 @@ namespace SchoolWebApp.Api.Services.Paiement
                 return null;
             }
 
-            await service.UpdateAsync(
-                identifiant,
-                new SubscriptionUpdateOptions
+            // COUPON DE PARRAIN ET CHANGEMENT DE RYTHME (Ismail, 06/12/2026) : un changement d'intervalle est
+            // facturé tout de suite par Stripe, avec les coupons « une fois » en place. Un coupon de parrain en %
+            // posé en mensuel tomberait sur la facture ANNUELLE (15 % de 1 089 € au lieu de 14,85 €, décision
+            // 4716) : il est converti dans la forme du nouveau rythme DANS CETTE MÊME mise à jour. Null : rien
+            // ne change dans les remises.
+            var remises = _codes is null
+                ? null
+                : await _codes.RemisesAuChangementDeRythmeAsync(client, abonnement, offre, annuel, ct);
+
+            var miseAJour = new SubscriptionUpdateOptions
                 {
                     Items =
                     [
@@ -505,8 +517,13 @@ namespace SchoolWebApp.Api.Services.Paiement
                     // Les étiquettes suivent la nouvelle formule, sinon le
                     // rattrapage et les webhooks rouvriraient l'ancienne.
                     Metadata = Etiquettes(parentId, offre.Code!, annuel),
-                },
-                cancellationToken: ct);
+                };
+
+            // Seulement s'il y a quelque chose à changer : chez Stripe.net, `Discounts = null` écrit « discounts= »,
+            // ce qui EFFACERAIT toutes les remises de l'abonnement.
+            if (remises is not null) miseAJour.Discounts = remises;
+
+            await service.UpdateAsync(identifiant, miseAJour, cancellationToken: ct);
 
             _logger.LogWarning(
                 "Formule changee pour le parent {ParentId} : {Offre} {Rythme} "
