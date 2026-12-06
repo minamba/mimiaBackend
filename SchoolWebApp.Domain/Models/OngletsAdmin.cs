@@ -58,6 +58,9 @@ namespace SchoolWebApp.Domain.Models
             CreationEnfant,
 
             "mails",
+
+            // L'HISTORIQUE DES COURRIELS ENVOYÉS (06/12/2026), à côté des mails.
+            "historique_mails",
             "promos",
 
             // LES CODES PROMO ET LE PARRAINAGE (05/12/2026) : des prix, donc un droit à part.

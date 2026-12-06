@@ -563,10 +563,16 @@ builder.Services.Configure<OptionsEmail>(options =>
 // l'enveloppe filtrée ; le service réel n'est jamais demandé directement.
 builder.Services.AddScoped<ServiceEmail>();
 builder.Services.AddScoped<IFiltreEnvoi, SchoolWebApp.Api.Services.FiltreEnvoiBannissement>();
-builder.Services.AddScoped<IServiceEmail>(fournisseur => new ServiceEmailFiltre(
-    fournisseur.GetRequiredService<ServiceEmail>(),
-    fournisseur.GetRequiredService<IFiltreEnvoi>(),
-    fournisseur.GetRequiredService<ILogger<ServiceEmailFiltre>>()));
+// L'HISTORIQUE DES COURRIELS (Camara, 06/12/2026) : par-dessus le filtre, chaque courriel réellement parti est noté
+// (Admin › Historique des mails). Jamais bloquant pour l'envoi.
+builder.Services.AddScoped<SchoolWebApp.Domain.Repositories.IJournalMailRepository, SchoolWebApp.Dal.Repositories.JournalMailRepository>();
+builder.Services.AddScoped<IServiceEmail>(fournisseur => new SchoolWebApp.Api.Services.Notifications.ServiceEmailJournal(
+    new ServiceEmailFiltre(
+        fournisseur.GetRequiredService<ServiceEmail>(),
+        fournisseur.GetRequiredService<IFiltreEnvoi>(),
+        fournisseur.GetRequiredService<ILogger<ServiceEmailFiltre>>()),
+    fournisseur.GetRequiredService<SchoolWebApp.Domain.Repositories.IJournalMailRepository>(),
+    fournisseur.GetRequiredService<ILogger<SchoolWebApp.Api.Services.Notifications.ServiceEmailJournal>>()));
 
 // ---------------------------------------------------------------------------
 // La boîte de support, lue et répondue depuis l'administration.

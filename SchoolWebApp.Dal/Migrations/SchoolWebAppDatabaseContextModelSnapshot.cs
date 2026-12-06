@@ -3379,6 +3379,63 @@ namespace SchoolWebApp.Dal.Migrations
                     b.ToTable("ConsentementOffresJournal", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.JournalMail", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<byte[]>("Contenu")
+                        .HasColumnType("varbinary(max)")
+                        .HasColumnName("contenu");
+
+                    b.Property<DateTime>("DateEnvoi")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("date_envoi");
+
+                    b.Property<string>("Destinataire")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)")
+                        .HasColumnName("destinataire");
+
+                    b.Property<bool>("EnCopie")
+                        .HasColumnType("bit")
+                        .HasColumnName("en_copie");
+
+                    b.Property<string>("Fichier")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("fichier");
+
+                    b.Property<string>("Gabarit")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("gabarit");
+
+                    b.Property<int?>("ParentId")
+                        .HasColumnType("int")
+                        .HasColumnName("parent_id");
+
+                    b.Property<string>("Sujet")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)")
+                        .HasColumnName("sujet");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DateEnvoi");
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable("JournalMail", (string)null);
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.LigneDeTest", b =>
                 {
                     b.Property<int>("Id")
@@ -6188,6 +6245,14 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.JournalMail", b =>
+                {
+                    b.HasOne("SchoolWebApp.Dal.Entities.Parent", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.LigneDeTest", b =>

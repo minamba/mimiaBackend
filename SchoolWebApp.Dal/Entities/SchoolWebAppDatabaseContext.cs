@@ -119,6 +119,9 @@ namespace SchoolWebApp.Dal.Entities
         /// <summary>La fenêtre d'avis montrée d'elle-même au parent (06/12/2026).</summary>
         public virtual DbSet<DemandeAvis> DemandesAvis { get; set; }
 
+        /// <summary>L'historique des courriels envoyés (06/12/2026).</summary>
+        public virtual DbSet<JournalMail> JournalMails { get; set; }
+
         public virtual DbSet<BandeauPromo> BandeauxPromo { get; set; }
 
         // Les modèles de courriel : diffusions réutilisables et courriels
@@ -2248,6 +2251,31 @@ namespace SchoolWebApp.Dal.Entities
 
                 entity.HasIndex(e => e.FilleulId).IsUnique();
                 entity.HasIndex(e => e.ParrainId);
+            });
+
+            // L'historique des courriels envoyés (06/12/2026).
+            modelBuilder.Entity<JournalMail>(entity =>
+            {
+                entity.ToTable("JournalMail");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.DateEnvoi).HasColumnName("date_envoi");
+                entity.Property(e => e.Destinataire).IsRequired().HasMaxLength(320).HasColumnName("destinataire");
+                entity.Property(e => e.ParentId).HasColumnName("parent_id");
+                entity.Property(e => e.Sujet).IsRequired().HasMaxLength(400).HasColumnName("sujet");
+                entity.Property(e => e.Gabarit).IsRequired().HasMaxLength(60).HasColumnName("gabarit");
+                entity.Property(e => e.EnCopie).HasColumnName("en_copie");
+                entity.Property(e => e.Fichier).HasMaxLength(200).HasColumnName("fichier");
+                entity.Property(e => e.Contenu).HasColumnName("contenu");
+
+                // Cascade : l'historique d'un compte effacé ne lui survit pas.
+                entity.HasOne<Parent>()
+                      .WithMany()
+                      .HasForeignKey(e => e.ParentId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(e => e.DateEnvoi);
             });
 
             // La fenêtre d'avis montrée d'elle-même au parent (06/12/2026).
