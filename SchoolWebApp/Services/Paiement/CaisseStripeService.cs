@@ -497,7 +497,7 @@ namespace SchoolWebApp.Api.Services.Paiement
             // posé en mensuel tomberait sur la facture ANNUELLE (15 % de 1 089 € au lieu de 14,85 €, décision
             // 4716) : il est converti dans la forme du nouveau rythme DANS CETTE MÊME mise à jour. Null : rien
             // ne change dans les remises.
-            var remises = _codes is null
+            var conversion = _codes is null
                 ? null
                 : await _codes.RemisesAuChangementDeRythmeAsync(client, abonnement, offre, annuel, ct);
 
@@ -521,9 +521,15 @@ namespace SchoolWebApp.Api.Services.Paiement
 
             // Seulement s'il y a quelque chose à changer : chez Stripe.net, `Discounts = null` écrit « discounts= »,
             // ce qui EFFACERAIT toutes les remises de l'abonnement.
-            if (remises is not null) miseAJour.Discounts = remises;
+            if (conversion is not null) miseAJour.Discounts = conversion.Remises;
 
             await service.UpdateAsync(identifiant, miseAJour, cancellationToken: ct);
+
+            // Les points qui ne tiennent plus dans le coupon converti (au-delà de 100 au retour au mois, coupon retiré
+            // faute de prix) repartent EN ATTENTE, APRÈS l'accord de Stripe : un échec de la mise à jour ne les
+            // double pas.
+            if (conversion is { PointsARendre: > 0 } && _codes is not null)
+                await _codes.RendrePointsAsync(parentId, conversion.PointsARendre, ct);
 
             _logger.LogWarning(
                 "Formule changee pour le parent {ParentId} : {Offre} {Rythme} "
@@ -573,7 +579,15 @@ namespace SchoolWebApp.Api.Services.Paiement
             // sa descente. On repart du sien plutôt que d'en créer un second,
             // que Stripe refuserait.
             var abonnement = await new SubscriptionService(client)
-                .GetAsync(identifiant, cancellationToken: ct);
+                .GetAsync(identifiant, new SubscriptionGetOptions { Expand = ["discounts"] }, cancellationToken: ct);
+
+            // DESCENTE + CHANGEMENT DE RYTHME (ex. Duo mensuel -> Solo annuel, v3 du parrain annuel) : le coupon de
+            // parrain en % tomberait sur la 1re facture ANNUELLE de la nouvelle phase. Il est converti comme pour un
+            // changement immédiat (euros = points x prix MENSUEL de la nouvelle formule ; % vers le mensuel), et posé
+            // sur la NOUVELLE phase seulement. Null : rien à changer, la phase n'est pas touchée (mensuel -> mensuel).
+            var conversion = _codes is null
+                ? null
+                : await _codes.RemisesAuChangementDeRythmeAsync(client, abonnement, offre, annuel, ct);
 
             var calendrier = string.IsNullOrWhiteSpace(abonnement.ScheduleId)
                 ? await calendriers.CreateAsync(
@@ -585,14 +599,7 @@ namespace SchoolWebApp.Api.Services.Paiement
             // tarif sont ceux que le parent a payés, on n'y touche pas.
             var phase = calendrier.Phases[^1];
 
-            await calendriers.UpdateAsync(
-                calendrier.Id,
-                new SubscriptionScheduleUpdateOptions
-                {
-                    EndBehavior = "release",
-                    Phases =
-                    [
-                        new SubscriptionSchedulePhaseOptions
+            var phaseActuelle = new SubscriptionSchedulePhaseOptions
                         {
                             // `PriceId` et non `Price.Id` : sur un calendrier,
                             // Stripe ne développe pas l'objet tarif — il n'en
@@ -608,8 +615,9 @@ namespace SchoolWebApp.Api.Services.Paiement
                                 .ToList(),
                             StartDate = phase.StartDate,
                             EndDate = phase.EndDate,
-                        },
-                        new SubscriptionSchedulePhaseOptions
+                        };
+
+            var nouvellePhase = new SubscriptionSchedulePhaseOptions
                         {
                             Items =
                             [
@@ -631,8 +639,42 @@ namespace SchoolWebApp.Api.Services.Paiement
                             // frontière de période, il n'y a rien à répartir.
                             ProrationBehavior = "none",
                             Metadata = Etiquettes(parentId, offre.Code!, annuel),
-                        },
-                    ],
+                        };
+
+            if (conversion is not null)
+            {
+                // La phase en cours garde EXACTEMENT ses remises (le % reste valable sur ses factures mensuelles) ;
+                // la nouvelle reçoit la liste convertie. Jamais `Discounts = null` (Stripe.net écrirait « discounts= »).
+                phaseActuelle.Discounts = (phase.Discounts ?? [])
+                    .Select(d => new SubscriptionSchedulePhaseDiscountOptions
+                    {
+                        Coupon = d.CouponId, Discount = d.DiscountId, PromotionCode = d.PromotionCodeId,
+                    })
+                    .ToList();
+                nouvellePhase.Discounts = conversion.Remises
+                    .Select(d => new SubscriptionSchedulePhaseDiscountOptions
+                    {
+                        Coupon = d.Coupon, Discount = d.Discount, PromotionCode = d.PromotionCode,
+                    })
+                    .ToList();
+
+                // Points au-delà du plafond : PAS remis en attente ici. La descente peut encore être annulée (montée,
+                // ou annulation par le parent) : le coupon d'origine resterait alors en place et les points seraient
+                // comptés deux fois.
+                if (conversion.PointsARendre > 0)
+                {
+                    _logger.LogError(
+                        "Descente programmee du parent {ParentId} : {Points} points de parrain au-dela du plafond de la "
+                        + "nouvelle phase, a reposer a la main.", parentId, conversion.PointsARendre);
+                }
+            }
+
+            await calendriers.UpdateAsync(
+                calendrier.Id,
+                new SubscriptionScheduleUpdateOptions
+                {
+                    EndBehavior = "release",
+                    Phases = [phaseActuelle, nouvellePhase],
                 },
                 cancellationToken: ct);
 

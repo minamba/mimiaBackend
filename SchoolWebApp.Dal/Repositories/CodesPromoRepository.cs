@@ -289,6 +289,28 @@ namespace SchoolWebApp.Dal.Repositories
             await _context.SaveChangesAsync(ct);
         }
 
+        public async Task<int> RendreAsync(int parrainId, int points, CancellationToken ct = default)
+        {
+            if (points <= 0) return 0;
+
+            var lignes = await _context.Parrainages
+                .Where(p => p.ParrainId == parrainId && p.ReductionRestante < p.PourcentageParrain)
+                .OrderByDescending(p => p.DateRecompense).ThenByDescending(p => p.Id)
+                .ToListAsync(ct);
+
+            var reste = points;
+            foreach (var ligne in lignes)
+            {
+                if (reste <= 0) break;
+                var rendu = Math.Min(reste, ligne.PourcentageParrain - ligne.ReductionRestante);
+                ligne.ReductionRestante += rendu;
+                reste -= rendu;
+            }
+
+            await _context.SaveChangesAsync(ct);
+            return reste;
+        }
+
         public async Task<IReadOnlyList<ParrainageInfo>> ParrainagesDuParrainAsync(int parrainId, CancellationToken ct = default) =>
             (await _context.Parrainages.AsNoTracking()
                 .Where(p => p.ParrainId == parrainId)

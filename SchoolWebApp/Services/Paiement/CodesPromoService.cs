@@ -61,10 +61,18 @@ namespace SchoolWebApp.Api.Services.Paiement
         /// <summary>
         /// Changement de rythme (mensuel ⇄ annuel) : les remises à poser avec le nouveau tarif, le coupon de parrain
         /// converti dans la forme du nouveau rythme (euros en annuel, % en mensuel). Null : rien à changer.
+        /// `PointsARendre` : les points qui ne tiennent plus dans le coupon (au-delà de 100 au retour au mois, ou coupon
+        /// retiré faute de prix), à remettre EN ATTENTE par l'appelant une fois le changement accepté par Stripe.
         /// </summary>
-        Task<List<SubscriptionDiscountOptions>?> RemisesAuChangementDeRythmeAsync(
+        Task<ConversionParrain?> RemisesAuChangementDeRythmeAsync(
             StripeClient client, Subscription abonnement, OffreTarif offre, bool annuel, CancellationToken ct = default);
+
+        /// <summary>Remet des points du parrain EN ATTENTE (jamais d'exception : un échec est journalisé).</summary>
+        Task RendrePointsAsync(int parrainId, int points, CancellationToken ct = default);
     }
+
+    /// <summary>Remises à poser au changement de rythme, et points du parrain qui n'y tiennent plus.</summary>
+    public sealed record ConversionParrain(List<SubscriptionDiscountOptions> Remises, int PointsARendre);
 
     public class CodesPromoService : ICodesPromoService
     {
@@ -608,7 +616,7 @@ namespace SchoolWebApp.Api.Services.Paiement
         /// (Stripe facture tout de suite un changement d'intervalle), ou null s'il n'y a rien à changer.
         /// </summary>
         /// <param name="abonnement">L'abonnement Stripe actuel, remises développées (`discounts`).</param>
-        public async Task<List<SubscriptionDiscountOptions>?> RemisesAuChangementDeRythmeAsync(
+        public async Task<ConversionParrain?> RemisesAuChangementDeRythmeAsync(
             StripeClient client, Subscription abonnement, OffreTarif offre, bool annuel, CancellationToken ct = default)
         {
             var remises = (abonnement.Discounts ?? []).Where(d => d is not null && !d.Deleted.GetValueOrDefault()).ToList();
@@ -629,8 +637,8 @@ namespace SchoolWebApp.Api.Services.Paiement
                     // Jamais un pourcentage sur une facture annuelle : sans prix pour convertir, le coupon est retiré.
                     _logger.LogError(
                         "Passage a l'annee de l'abonnement {Sub} : prix de la formule {Offre} introuvable, coupon de "
-                        + "parrain ({Points} points) RETIRE, a reposer a la main.", abonnement.Id, offre.Code, points);
-                    return gardees;
+                        + "parrain ({Points} points) RETIRE, remis en attente.", abonnement.Id, offre.Code, points);
+                    return new ConversionParrain(gardees, points);
                 }
 
                 var montant = MontantEnCentimes(total, offre.PrixMensuelCentimes);
@@ -650,7 +658,7 @@ namespace SchoolWebApp.Api.Services.Paiement
             if (total < points)
             {
                 _logger.LogError(
-                    "Changement de rythme de l'abonnement {Sub} : {Perdus} points de parrain au-dela du plafond, a reposer a la main.",
+                    "Changement de rythme de l'abonnement {Sub} : {Perdus} points de parrain au-dela du plafond, remis en attente.",
                     abonnement.Id, points - total);
             }
 
@@ -658,7 +666,27 @@ namespace SchoolWebApp.Api.Services.Paiement
 
             _logger.LogWarning("Coupon de parrain converti au changement de rythme : {Sub}, {Points} points ({Rythme}).",
                 abonnement.Id, total, annuel ? "annuel, en euros" : "mensuel, en %");
-            return gardees;
+            return new ConversionParrain(gardees, points - total);
+        }
+
+        public async Task RendrePointsAsync(int parrainId, int points, CancellationToken ct = default)
+        {
+            if (points <= 0) return;
+
+            try
+            {
+                var sansPlace = await _codes.RendreAsync(parrainId, points, ct);
+                _logger.LogWarning("Parrain {Parent} : {Points} points remis en attente au changement de rythme.",
+                    parrainId, points - sansPlace);
+                if (sansPlace > 0)
+                    _logger.LogError("Parrain {Parent} : {Points} points sans place, a reposer a la main.", parrainId, sansPlace);
+            }
+            catch (Exception ex)
+            {
+                // Le changement de formule est déjà fait chez Stripe : il ne doit pas échouer pour autant.
+                _logger.LogError(ex, "Parrain {Parent} : {Points} points NON remis en attente, a reposer a la main.",
+                    parrainId, points);
+            }
         }
 
         /// <summary>Un coupon Stripe « une fois » à montant fixe en euros, créé s'il n'existe pas.</summary>

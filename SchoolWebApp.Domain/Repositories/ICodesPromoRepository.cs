@@ -51,6 +51,13 @@ namespace SchoolWebApp.Domain.Repositories
         /// <summary>Retire <paramref name="pourcentage"/> points des remises en attente, les plus anciennes d'abord.</summary>
         Task ConsommerAsync(int parrainId, int pourcentage, CancellationToken ct = default);
 
+        /// <summary>
+        /// Remet <paramref name="points"/> points EN ATTENTE (inverse de <see cref="ConsommerAsync"/>), les parrainages
+        /// les plus récents d'abord, sans dépasser le pourcentage d'origine de chaque ligne. Rend les points qui n'ont
+        /// trouvé aucune place (0 dans le cas normal).
+        /// </summary>
+        Task<int> RendreAsync(int parrainId, int points, CancellationToken ct = default);
+
         Task<IReadOnlyList<ParrainageInfo>> ParrainagesDuParrainAsync(int parrainId, CancellationToken ct = default);
 
         Task<IReadOnlyList<ParrainageInfo>> TousLesParrainagesAsync(CancellationToken ct = default);
