@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
         [JsonPropertyName("version")] public int Version { get; set; }
         [JsonPropertyName("reseau")] public string? Reseau { get; set; }
         [JsonPropertyName("source")] public string? Source { get; set; }
-        [JsonPropertyName("releve_le")] public DateTime? ReleveLe { get; set; }
+        [JsonPropertyName("releve_le"), JsonConverter(typeof(DateHeureSouple))] public DateTime? ReleveLe { get; set; }
         [JsonPropertyName("compte")] public CompteEntrant? Compte { get; set; }
         [JsonPropertyName("elements")] public List<ElementEntrant>? Elements { get; set; }
         [JsonPropertyName("releves")] public List<ReleveEntrant>? Releves { get; set; }
@@ -36,7 +37,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
         [JsonPropertyName("statut")] public string? Statut { get; set; }
         [JsonPropertyName("lien")] public string? Lien { get; set; }
         [JsonPropertyName("vignette_url")] public string? VignetteUrl { get; set; }
-        [JsonPropertyName("publie_le")] public DateTime? PublieLe { get; set; }
+        [JsonPropertyName("publie_le"), JsonConverter(typeof(DateHeureSouple))] public DateTime? PublieLe { get; set; }
         [JsonPropertyName("cumule")] public bool Cumule { get; set; }
     }
 
@@ -70,6 +71,38 @@ namespace SchoolWebApp.Api.Services.Reseaux
         [JsonPropertyName("portee_compte")] public long? PorteeCompte { get; set; }
     }
 
+    /// <summary>
+    /// DATE-HEURE ENTRANTE TOLÉRANTE (contrôle Omar 07/12) : Meta envoie « 2026-12-06T15:40:27+0100 » (décalage SANS
+    /// deux-points), que System.Text.Json refuse → 400 sur TOUT le relevé. Ici la valeur est lue comme texte puis convertie par
+    /// <see cref="DateTimeOffset.TryParse(string, IFormatProvider, DateTimeStyles, out DateTimeOffset)"/> (culture invariante,
+    /// accepte +0100, +01:00, Z) et ramenée en UTC. Illisible, vide ou d'un autre type JSON → null, JAMAIS d'erreur.
+    /// </summary>
+    public sealed class DateHeureSouple : JsonConverter<DateTime?>
+    {
+        public override bool HandleNull => true;
+
+        public static DateTime? Lire(string? texte)
+        {
+            if (string.IsNullOrWhiteSpace(texte)) return null;
+            return DateTimeOffset.TryParse(texte.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d)
+                ? d.UtcDateTime
+                : null;
+        }
+
+        public override DateTime? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String) return Lire(reader.GetString());
+            reader.Skip();
+            return null;
+        }
+
+        public override void Write(Utf8JsonWriter writer, DateTime? value, JsonSerializerOptions options)
+        {
+            if (value is { } v) writer.WriteStringValue(DateTime.SpecifyKind(v, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture));
+            else writer.WriteNullValue();
+        }
+    }
+
     public sealed record ResultatReleves(int Elements, int Releves, int ComptesJour, int Ignores);
 
     /// <summary>
@@ -82,6 +115,13 @@ namespace SchoolWebApp.Api.Services.Reseaux
     {
         public static readonly string[] ReseauxConnus = ["meta_ads", "instagram", "facebook", "x"];
         public static readonly string[] TypesConnus = ["campagne", "ensemble", "pub", "post", "reel", "carrousel", "story", "tweet"];
+        /// <summary>Type pris par un élément envoyé SANS type (contrat : « type par défaut du réseau »).</summary>
+        public static string TypeParDefaut(string? reseau) => reseau switch { "instagram" or "facebook" => "post", "x" => "tweet", _ => "pub" };
+
+        /// <summary>Type normalisé : minuscules ; vide → type par défaut du réseau.</summary>
+        public static string TypeNormalise(string? type, string? reseau) =>
+            string.IsNullOrWhiteSpace(type) ? TypeParDefaut(reseau) : type.Trim().ToLowerInvariant();
+
         public const int MaxElements = 5000;
         public const int MaxReleves = 50000;
 
@@ -95,7 +135,6 @@ namespace SchoolWebApp.Api.Services.Reseaux
             if (corps is null) return "Corps vide.";
             if (corps.Version != 1) return "Version inconnue (attendu : 1).";
             if (string.IsNullOrWhiteSpace(corps.Reseau) || !ReseauxConnus.Contains(corps.Reseau)) return "Réseau inconnu.";
-            if (corps.ReleveLe is null) return "releve_le manquant.";
             if (string.IsNullOrWhiteSpace(corps.Compte?.IdExterne)) return "compte.id_externe manquant.";
             var elements = corps.Elements ?? [];
             var releves = corps.Releves ?? [];
@@ -104,7 +143,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             foreach (var e in elements)
             {
                 if (string.IsNullOrWhiteSpace(e.IdExterne)) return "Élément sans id_externe.";
-                if (string.IsNullOrWhiteSpace(e.Type) || !TypesConnus.Contains(e.Type)) return $"Type d'élément inconnu : {e.Type}.";
+                if (!TypesConnus.Contains(TypeNormalise(e.Type, corps.Reseau))) return $"Type d'élément inconnu : {e.Type}.";
             }
             foreach (var r in releves)
                 if (string.IsNullOrWhiteSpace(r.IdExterne) || r.Jour is null) return "Relevé sans id_externe ou sans jour.";
@@ -116,7 +155,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
         public async Task<ResultatReleves> EnregistrerAsync(CorpsReleves corps, DateTime maintenantUtc, CancellationToken ct)
         {
             var reseau = corps.Reseau!;
-            var releveLe = DateTime.SpecifyKind(corps.ReleveLe!.Value.ToUniversalTime(), DateTimeKind.Utc);
+            // releve_le absent ou illisible → heure de réception (jamais de 400 pour une date)
+            var releveLe = corps.ReleveLe is { } rl ? DateTime.SpecifyKind(rl.ToUniversalTime(), DateTimeKind.Utc) : maintenantUtc;
             var elements = corps.Elements ?? [];
             var releves = corps.Releves ?? [];
 
@@ -146,7 +186,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
                     _db.ReseauElements.Add(el);
                     connus[id] = el;
                 }
-                el.Type = e.Type!;
+                el.Type = TypeNormalise(e.Type, reseau);
                 el.Nom = Couper(e.Nom, 400) ?? el.Nom;
                 el.Statut = Couper(string.IsNullOrWhiteSpace(e.Statut) ? "INCONNU" : e.Statut, 40)!;
                 el.Lien = Couper(e.Lien, 1000) ?? el.Lien;

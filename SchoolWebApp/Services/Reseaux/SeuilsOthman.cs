@@ -11,8 +11,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
     public sealed record Pastille(string Code, string? Jeu, string Raison, string? Tendance);
 
     /// <summary>
-    /// LES SEUILS PAR PUB D'OTHMAN (02/12/2026, `seuils-par-pub-othman.md`) — AFFICHAGE SEULEMENT : l'écran ne coupe
-    /// rien et ne propose jamais de couper la campagne (cas figé 11). Règles appliquées dans l'ordre, la 1re gagne :
+    /// LES SEUILS PAR PUB D'OTHMAN (02/12/2026, `seuils-par-pub-othman.md`) — AFFICHAGE SEULEMENT, simple indicateur aux libellés neutres :
+    /// l'écran ne propose JAMAIS de couper ni de mettre en pause une pub (règle de Min's, cas figé 11). Règles appliquées dans l'ordre, la 1re gagne :
     /// 0. moins de 1 € sur les dernières 24 h → « en veille Meta », on ne touche pas ;
     /// seuil minimal 8 € ET 800 impressions → sinon « trop tôt » (avec la tendance, comme dans le tableau d'Othman) ;
     /// jeu A (suivi fiable : coût par essai) ou jeu B (repli : CTR lien et CPC lien).
@@ -49,7 +49,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
 
             if (depense24h < SeuilVeille24h)
                 return new Pastille("veille", jeu,
-                    $"En veille Meta : {Euros(depense24h)} sur les dernières 24 h (moins de 1 €). Ne pas toucher : la couper ne rapporte rien.", null);
+                    $"En veille Meta : {Euros(depense24h)} sur les dernières 24 h (moins de 1 €).", null);
 
             var (code, raison) = suiviFiable ? JeuA(p, depense) : JeuB(p, depense);
 
@@ -64,16 +64,16 @@ namespace SchoolWebApp.Api.Services.Reseaux
         {
             if (p.EssaisMeta == 0)
                 return depense >= 12m
-                    ? ("rouge", $"Couper : 0 essai vu par Meta après {Euros(depense)} (seuil 12 €).")
-                    : ("jaune", $"Surveiller : aucun essai vu par Meta pour l’instant ({Euros(depense)}).");
+                    ? ("rouge", $"Sous les seuils : 0 essai vu par Meta après {Euros(depense)} (seuil 12 €).")
+                    : ("jaune", $"À surveiller : aucun essai vu par Meta pour l’instant ({Euros(depense)}).");
             var coutEssai = depense / p.EssaisMeta;
             if (coutEssai > 8m && depense >= 16m)
-                return ("rouge", $"Couper : {Euros(coutEssai)} par essai (> 8 €) après {Euros(depense)}.");
+                return ("rouge", $"Sous les seuils : {Euros(coutEssai)} par essai (> 8 €) après {Euros(depense)}.");
             if (depense >= 60m && (p.AbonnementsMeta == 0 || depense / p.AbonnementsMeta > 40m))
-                return ("rouge", $"Couper : coût pub par abonné > 40 € après {Euros(depense)} ({p.AbonnementsMeta} abonné(s) vu(s) par Meta).");
+                return ("rouge", $"Sous les seuils : coût pub par abonné > 40 € après {Euros(depense)} ({p.AbonnementsMeta} abonné(s) vu(s) par Meta).");
             if (coutEssai > 4m)
-                return ("jaune", $"Surveiller : {Euros(coutEssai)} par essai (entre 4 et 8 €).");
-            return ("vert", $"Garder : {Euros(coutEssai)} par essai (≤ 4 €).");
+                return ("jaune", $"À surveiller : {Euros(coutEssai)} par essai (entre 4 et 8 €).");
+            return ("vert", $"Dans les seuils : {Euros(coutEssai)} par essai (≤ 4 €).");
         }
 
         private static (string, string) JeuB(PubAJuger p, decimal depense)
@@ -81,9 +81,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
             var ctr = p.Impressions > 0 ? (decimal)p.ClicsLien * 100m / p.Impressions : 0m;
             decimal? cpc = p.ClicsLien > 0 ? depense / p.ClicsLien : null;
             var chiffres = $"CTR lien {ctr:0.00} % · CPC lien {(cpc is { } c ? Euros(c) : "—")}";
-            if (ctr < 0.8m || cpc is null || cpc > 1.00m) return ("rouge", $"Couper (repli CTR/CPC) : {chiffres} (seuils < 0,8 % ou > 1,00 €).");
-            if (ctr >= 1.2m && cpc <= 0.70m) return ("vert", $"Garder (repli CTR/CPC) : {chiffres}.");
-            return ("jaune", $"Surveiller (repli CTR/CPC) : {chiffres}.");
+            if (ctr < 0.8m || cpc is null || cpc > 1.00m) return ("rouge", $"Sous les seuils (repli CTR/CPC) : {chiffres} (seuils < 0,8 % ou > 1,00 €).");
+            if (ctr >= 1.2m && cpc <= 0.70m) return ("vert", $"Dans les seuils (repli CTR/CPC) : {chiffres}.");
+            return ("jaune", $"À surveiller (repli CTR/CPC) : {chiffres}.");
         }
 
         private static string Euros(decimal v) =>

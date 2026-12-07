@@ -310,7 +310,9 @@ namespace SchoolWebApp.Tests
         [InlineData(10, 1000, 20, "vert")]    // CTR 2 %, CPC 0,60 €
         public void Cas11_JeuB_Seuils(decimal dep, long impr, long clics, string attendu)
         {
-            Assert.Equal(attendu, SeuilsOthman.Juger(Pub(dep, impr, clics), false).Code);
+            var p = SeuilsOthman.Juger(Pub(dep, impr, clics), false);
+            Assert.Equal(attendu, p.Code);
+            Assert.DoesNotMatch("(?i)coup|pause|garder", p.Raison); // règle de Min's : libellés neutres
         }
 
         [Theory]
@@ -321,8 +323,12 @@ namespace SchoolWebApp.Tests
         [InlineData(20, 8, 0, "vert")]     // 3 €/essai
         [InlineData(60, 20, 1, "rouge")]   // 72 € réels, 72 € par abonné > 40 €
         [InlineData(60, 20, 2, "vert")]    // 36 € par abonné, 3,60 €/essai
-        public void Cas11_JeuA_Seuils(decimal dep, int essais, int abos, string attendu) =>
-            Assert.Equal(attendu, SeuilsOthman.Juger(Pub(dep, 5000, 100, essais, abos), true).Code);
+        public void Cas11_JeuA_Seuils(decimal dep, int essais, int abos, string attendu)
+        {
+            var p = SeuilsOthman.Juger(Pub(dep, 5000, 100, essais, abos), true);
+            Assert.Equal(attendu, p.Code);
+            Assert.DoesNotMatch("(?i)coup|pause|garder", p.Raison);
+        }
 
         [Fact]
         public void Cas11_PasDePastilleSurInactiveNiInteraction_EtTropTotJamaisRouge()
@@ -416,6 +422,91 @@ namespace SchoolWebApp.Tests
             var nouveau = ContexteEnMemoire.Fabrique();
             await using var db = nouveau();
             Assert.Equal(403, Statut(await Controleur(db, superAdmin: false, onglets: ["parents"]).Instagram(default)));
+        }
+
+        // ---------------------------------------------------------------- contrôle Omar 07/12 : VRAI corps JSON du collecteur
+
+        /// <summary>Corps tel que le collecteur l'envoie, avec les dates BRUTES de Meta (« +0100 » sans deux-points).</summary>
+        private const string CorpsMetaBrut = """
+            {
+              "version": 1, "reseau": "meta_ads", "source": "graph_api", "releve_le": "2026-12-07T09:30:00+0100",
+              "compte": { "id_externe": "act_1", "nom": "mimia" },
+              "elements": [
+                { "type": "campagne", "id_externe": "C1", "parent_id_externe": null, "nom": "CBO", "statut": "ACTIVE", "vignette_url": null, "publie_le": "2026-12-01T04:48:54+0100", "cumule": false },
+                { "type": "ensemble", "id_externe": "E1", "parent_id_externe": "C1", "nom": "Broad", "statut": "ACTIVE", "vignette_url": null, "publie_le": "2026-12-01T04:48:54+0000", "cumule": false },
+                { "type": "pub", "id_externe": "P1", "parent_id_externe": "E1", "nom": "Fil rouge", "statut": "ACTIVE", "vignette_url": "https://x/v.jpg", "publie_le": "2026-12-06T15:40:27+0100", "cumule": false },
+                { "type": "pub", "id_externe": "P2", "parent_id_externe": "77", "nom": "Supprimée", "statut": "INCONNU", "vignette_url": null, "publie_le": "pas une date", "cumule": false },
+                { "id_externe": "P3", "parent_id_externe": "E1", "nom": "Sans type", "statut": "PAUSED", "publie_le": 1733500000, "cumule": false }
+              ],
+              "releves": [
+                { "id_externe": "P1", "jour": "2026-12-06", "depense": 12.34, "impressions": 900, "portee": 800, "clics": 20, "clics_lien": 12, "vues": null, "vues_3s": 300,
+                  "jaime": null, "commentaires": null, "enregistrements": null, "partages": null, "duree_moyenne_vue_ms": null, "taux_passage": null,
+                  "essais_meta": 2, "abonnements_meta": 0, "autres": { "cpm": 13.7 } },
+                { "id_externe": "P2", "jour": "2026-12-06", "depense": 1.5, "impressions": 100, "essais_meta": null, "autres": null }
+              ],
+              "comptes_jour": []
+            }
+            """;
+
+        [Fact]
+        public async Task CorpsReelDuCollecteur_DatesMetaSansDeuxPoints_DeserialiseEtEnregistre()
+        {
+            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web); // = options MVC du site (AddControllers sans AddJsonOptions)
+            var corps = JsonSerializer.Deserialize<CorpsReleves>(CorpsMetaBrut, options);
+            Assert.NotNull(corps);
+            Assert.Null(ReseauxReleves.Verifier(corps));
+            Assert.Equal(new DateTime(2026, 12, 7, 8, 30, 0, DateTimeKind.Utc), corps!.ReleveLe);
+            Assert.Equal(new DateTime(2026, 12, 6, 14, 40, 27, DateTimeKind.Utc), corps.Elements![2].PublieLe); // +0100 → UTC
+            Assert.Equal(new DateTime(2026, 12, 1, 4, 48, 54, DateTimeKind.Utc), corps.Elements[1].PublieLe);   // +0000
+            Assert.Null(corps.Elements[3].PublieLe); // illisible → null, pas 400
+            Assert.Null(corps.Elements[4].PublieLe); // nombre au lieu d'un texte → null, pas 400
+
+            var nouveau = ContexteEnMemoire.Fabrique();
+            await using (var db = nouveau())
+            {
+                var res = await new ReseauxReleves(db).EnregistrerAsync(corps, DateTime.UtcNow, default);
+                Assert.Equal(2, res.Releves);
+                Assert.Equal(0, res.Ignores);
+            }
+            await using var verif = nouveau();
+            Assert.Equal(5, await verif.ReseauElements.CountAsync());
+            var p1 = await verif.ReseauElements.SingleAsync(e => e.IdExterne == "P1");
+            Assert.Equal(new DateTime(2026, 12, 6, 14, 40, 27), p1.PublieLe);
+            var p3 = await verif.ReseauElements.SingleAsync(e => e.IdExterne == "P3");
+            Assert.Equal("pub", p3.Type); // sans type → type par défaut du réseau (meta_ads → pub)
+            var ligne = await verif.ReseauRelevesJour.SingleAsync(r => r.Element.IdExterne == "P1");
+            Assert.Equal(12.34m, ligne.Depense);
+            Assert.Equal(new DateTime(2026, 12, 7, 8, 30, 0), ligne.ReleveLe);
+        }
+
+        [Fact]
+        public async Task CorpsReelPassantParLeControleur_DatesMeta_200()
+        {
+            var nouveau = ContexteEnMemoire.Fabrique();
+            await using var db = nouveau();
+            var corps = JsonSerializer.Deserialize<CorpsReleves>(CorpsMetaBrut, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            Assert.Equal(200, Statut(await Controleur(db, cleRecue: Cle).Releves(corps, default)));
+        }
+
+        [Fact]
+        public void TypesInstagram_Connus_EtTypeParDefautDuReseau()
+        {
+            foreach (var t in new[] { "post", "carrousel", "reel", "story" }) Assert.Contains(t, ReseauxReleves.TypesConnus);
+            Assert.Equal("post", ReseauxReleves.TypeNormalise(null, "instagram"));
+            Assert.Equal("pub", ReseauxReleves.TypeNormalise("", "meta_ads"));
+            Assert.Equal("reel", ReseauxReleves.TypeNormalise(" REEL ", "instagram"));
+            var json = """
+                { "version": 1, "reseau": "instagram", "releve_le": "2026-12-07T08:00:00.000Z", "compte": { "id_externe": "ig1", "nom": "@mimiaoff" },
+                  "elements": [
+                    { "type": "post", "id_externe": "M1", "publie_le": "2026-12-06T15:40:27+0000", "cumule": true },
+                    { "type": "carrousel", "id_externe": "M2", "publie_le": "2026-12-05T10:00:00.000Z", "cumule": true },
+                    { "type": "reel", "id_externe": "M3", "publie_le": "2026-12-04T10:00:00+0100", "cumule": true },
+                    { "type": "story", "id_externe": "M4", "publie_le": null, "cumule": true },
+                    { "id_externe": "M5", "cumule": true } ],
+                  "releves": [], "comptes_jour": [ { "jour": "2026-12-07", "abonnes": 120 } ] }
+                """;
+            var corps = JsonSerializer.Deserialize<CorpsReleves>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Assert.Null(ReseauxReleves.Verifier(corps));
         }
     }
 }
