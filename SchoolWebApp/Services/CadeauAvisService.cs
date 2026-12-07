@@ -91,14 +91,26 @@ namespace SchoolWebApp.Api.Services
             {
                 await _context.SaveChangesAsync(ct);
             }
-            catch (DbUpdateException ex)
+            catch (DbUpdateException ex) when (EstDoublon(ex))
             {
                 _context.Entry(cadeau).State = EntityState.Detached;
                 _logger.LogInformation(ex, "Cadeau avis : deja pose pour le parent {Parent} (depot simultane).", parentId);
                 return ResultatCadeauAvis.DejaDonne;
             }
+            catch (DbUpdateException ex)
+            {
+                // Correctif Omar (07/12) : SEUL le doublon SQL veut dire « déjà donné ». Toute autre erreur d'écriture ne
+                // doit pas perdre le cadeau en silence : sans ligne, Admin › Avis l'affiche « en attente » (voir
+                // AvisRepository.GetPourRelectureAsync) et « Créditer l'heure » le reprend.
+                _context.Entry(cadeau).State = EntityState.Detached;
+                _logger.LogError(ex,
+                    "Cadeau avis EN ATTENTE pour le parent {Parent} : ecriture du cadeau en echec, 1 h non ajoutee "
+                    + "(a crediter depuis Admin > Avis).", parentId);
+                return ResultatCadeauAvis.EnAttente;
+            }
 
-            return await CrediterAsync(cadeau, ct) ? ResultatCadeauAvis.Credite : ResultatCadeauAvis.EnAttente;
+            _context.Entry(cadeau).State = EntityState.Detached;
+            return await CrediterAsync(cadeau.Id, parentId, ct) ? ResultatCadeauAvis.Credite : ResultatCadeauAvis.EnAttente;
         }
 
         public async Task<bool> CrediterEnAttenteAsync(int avisId, CancellationToken ct = default)
@@ -107,35 +119,134 @@ namespace SchoolWebApp.Api.Services
                 .FirstOrDefaultAsync(ct);
             if (parentId is null) return false;
 
-            var cadeau = await _context.CadeauxAvis
-                .FirstOrDefaultAsync(c => c.ParentId == parentId && c.Statut == CadeauAvis.EnAttente, ct);
+            var cadeau = await _context.CadeauxAvis.AsNoTracking()
+                .Where(c => c.ParentId == parentId)
+                .Select(c => new { c.Id, c.Statut })
+                .FirstOrDefaultAsync(ct);
 
-            return cadeau is not null && await CrediterAsync(cadeau, ct);
+            int cadeauId;
+            if (cadeau is null)
+            {
+                // Cadeau jamais écrit (erreur au dépôt) : on pose la ligne maintenant, puis on la crédite comme les autres.
+                var ligne = new CadeauAvis
+                {
+                    ParentId = parentId.Value,
+                    Statut = CadeauAvis.EnAttente,
+                    Minutes = CadeauAvis.MinutesOffertes,
+                    CreeLe = DateTime.UtcNow,
+                };
+                _context.CadeauxAvis.Add(ligne);
+                try
+                {
+                    await _context.SaveChangesAsync(ct);
+                }
+                catch (DbUpdateException ex) when (EstDoublon(ex))
+                {
+                    // Un autre onglet vient de la poser : c'est lui qui crédite.
+                    _context.Entry(ligne).State = EntityState.Detached;
+                    return false;
+                }
+                _context.Entry(ligne).State = EntityState.Detached;
+                cadeauId = ligne.Id;
+            }
+            else if (cadeau.Statut == CadeauAvis.EnAttente) cadeauId = cadeau.Id;
+            else return false;
+
+            return await CrediterAsync(cadeauId, parentId.Value, ct);
         }
 
-        private async Task<bool> CrediterAsync(CadeauAvis cadeau, CancellationToken ct)
+        /// <summary>
+        /// Correctif Omar (07/12) : plus de double crédit (2 onglets admin, double clic, échec de sauvegarde après crédit).
+        /// La ligne passe `EnAttente → Credite` par une mise à jour CONDITIONNELLE (exactement 1 ligne touchée) AVANT le
+        /// crédit, dans une transaction : si le crédit échoue (pas d'abonnement, exception), tout est annulé et le cadeau
+        /// reste « en attente ». Le 2e appel ne touche aucune ligne et ne crédite rien.
+        /// </summary>
+        private async Task<bool> CrediterAsync(int cadeauId, int parentId, CancellationToken ct)
         {
-            var etat = await _abonnements.AjusterHeuresAsync(
-                cadeau.ParentId, CadeauAvis.MinutesOffertes, CadeauAvis.Motif, ct);
-
-            if (etat is null)
+            EtatQuota? etat;
+            var relationnel = _context.Database.IsRelational();
+            await using (var transaction = relationnel ? await _context.Database.BeginTransactionAsync(ct) : null)
             {
-                _logger.LogWarning(
-                    "Cadeau avis EN ATTENTE pour le parent {Parent} : aucun abonnement en cours, 1 h non ajoutee "
-                    + "(a crediter depuis Admin > Avis).", cadeau.ParentId);
-                return false;
-            }
+                if (!await PasserACrediteAsync(cadeauId, relationnel, ct)) return false;
 
-            cadeau.Statut = CadeauAvis.Credite;
-            cadeau.CrediteLe = DateTime.UtcNow;
-            await _context.SaveChangesAsync(ct);
+                try
+                {
+                    etat = await _abonnements.AjusterHeuresAsync(parentId, CadeauAvis.MinutesOffertes, CadeauAvis.Motif, ct);
+                }
+                catch
+                {
+                    await AnnulerAsync(transaction, cadeauId, CancellationToken.None);
+                    throw;
+                }
+
+                if (etat is null)
+                {
+                    await AnnulerAsync(transaction, cadeauId, CancellationToken.None);
+                    _logger.LogWarning(
+                        "Cadeau avis EN ATTENTE pour le parent {Parent} : aucun abonnement en cours, 1 h non ajoutee "
+                        + "(a crediter depuis Admin > Avis).", parentId);
+                    return false;
+                }
+
+                if (transaction is not null) await transaction.CommitAsync(ct);
+            }
 
             _logger.LogWarning(
                 "Heures ajustees AUTOMATIQUEMENT : {Minutes} min sur le compte {ParentId}. Motif : {Motif}",
-                CadeauAvis.MinutesOffertes, cadeau.ParentId, CadeauAvis.Motif);
+                CadeauAvis.MinutesOffertes, parentId, CadeauAvis.Motif);
 
-            await PrevenirAsync(cadeau.ParentId, etat, ct);
+            await PrevenirAsync(parentId, etat, ct);
             return true;
+        }
+
+        /// <summary>`UPDATE CadeauAvis SET statut='Credite' WHERE id=@id AND statut='EnAttente'` : vrai si 1 ligne touchée.</summary>
+        private async Task<bool> PasserACrediteAsync(int cadeauId, bool relationnel, CancellationToken ct)
+        {
+            var maintenant = DateTime.UtcNow;
+            if (relationnel)
+            {
+                return await _context.CadeauxAvis
+                    .Where(c => c.Id == cadeauId && c.Statut == CadeauAvis.EnAttente)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(c => c.Statut, CadeauAvis.Credite)
+                        .SetProperty(c => c.CrediteLe, maintenant), ct) == 1;
+            }
+
+            // Base en mémoire des tests (ExecuteUpdate non pris en charge) : même règle, écrite tout de suite.
+            var ligne = await _context.CadeauxAvis.FirstOrDefaultAsync(c => c.Id == cadeauId && c.Statut == CadeauAvis.EnAttente, ct);
+            if (ligne is null) return false;
+            ligne.Statut = CadeauAvis.Credite;
+            ligne.CrediteLe = maintenant;
+            await _context.SaveChangesAsync(ct);
+            _context.Entry(ligne).State = EntityState.Detached;
+            return true;
+        }
+
+        /// <summary>Remet le cadeau « en attente » : rollback en SQL, retour arrière explicite en mémoire.</summary>
+        private async Task AnnulerAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction, int cadeauId,
+            CancellationToken ct)
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(ct);
+                _context.ChangeTracker.Clear();
+                return;
+            }
+
+            var ligne = await _context.CadeauxAvis.FirstOrDefaultAsync(c => c.Id == cadeauId, ct);
+            if (ligne is null) return;
+            ligne.Statut = CadeauAvis.EnAttente;
+            ligne.CrediteLe = null;
+            await _context.SaveChangesAsync(ct);
+            _context.Entry(ligne).State = EntityState.Detached;
+        }
+
+        /// <summary>Violation d'index unique SQL Server (2601) ou de clé (2627) : le cadeau est déjà posé.</summary>
+        public static bool EstDoublon(DbUpdateException ex)
+        {
+            for (Exception? e = ex; e is not null; e = e.InnerException)
+                if (e is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 }) return true;
+            return false;
         }
 
         /// <summary>Le courriel « 1 h cadeau ». Toute erreur est avalée : l'heure, elle, reste acquise.</summary>

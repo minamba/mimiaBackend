@@ -62,6 +62,9 @@ namespace SchoolWebApp.Tests
 
             public int Credits => Abonnements.Invocations.Count(i => i.Method.Name == nameof(IAbonnementRepository.AjusterHeuresAsync));
             public int CreditsReussis { get; set; }
+            /// <summary>Joué PENDANT « Ajuster les heures » (2e onglet admin, double clic…), une seule fois.</summary>
+            public Func<Task>? PendantLeCredit { get; set; }
+            public bool CreditPlante { get; set; }
 
             public CadeauAvisService Service(SchoolWebAppDatabaseContext ctx)
             {
@@ -122,11 +125,17 @@ namespace SchoolWebApp.Tests
             Banc? banc = null;
             var abonnements = new Mock<IAbonnementRepository>();
             abonnements.Setup(a => a.AjusterHeuresAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(() =>
+                .Returns(async () =>
                 {
-                    if (!banc!.AbonnementEnCours) return null;
+                    if (banc!.PendantLeCredit is { } pendant)
+                    {
+                        banc.PendantLeCredit = null;
+                        await pendant();
+                    }
+                    if (banc.CreditPlante) throw new InvalidOperationException("Ajuster les heures en panne (test)");
+                    if (!banc.AbonnementEnCours) return null;
                     banc.CreditsReussis++;
-                    return new EtatQuota { PeriodeFin = FinPeriode, OffreLibelle = "Solo" };
+                    return (EtatQuota?)new EtatQuota { PeriodeFin = FinPeriode, OffreLibelle = "Solo" };
                 });
 
             banc = new Banc { Contexte = fabrique, Abonnements = abonnements, Envois = [], Cles = [] };
@@ -312,14 +321,125 @@ namespace SchoolWebApp.Tests
             Assert.Equal(nameof(CadeauAvis.ParentId), Assert.Single(index.Properties).Name);
         }
 
-        [Fact]
-        public async Task Erreur_d_index_unique_au_depot_simultane_rien_n_est_credite()
+        [Theory]
+        [InlineData(2601)]
+        [InlineData(2627)]
+        public async Task Erreur_d_index_unique_au_depot_simultane_rien_n_est_credite(int numero)
         {
             var b = Construire();
-            using var ctx = new ContexteIndexViole();
+            using var ctx = new ContexteIndexViole(ErreurSql(numero));
             Assert.Equal(ResultatCadeauAvis.DejaDonne, await b.Service(ctx).OffrirAsync(ParentId));
             Assert.Equal(0, b.Credits);
             Assert.Empty(b.Envois);
+        }
+
+        // ------------------------------------------------------------------ correctifs Omar (07/12)
+
+        [Fact]
+        public async Task Double_appel_admin_simultane_un_seul_credit()
+        {
+            var b = Construire();
+            b.AbonnementEnCours = false;
+            await Deposer(b, 5);
+            Assert.Equal(CadeauAvis.EnAttente, Ligne(b)!.Statut);
+
+            b.AbonnementEnCours = true;
+            int avisId;
+            using (var ctx = b.Contexte()) avisId = ctx.AvisClients.Single().Id;
+
+            // Le 2e onglet clique PENDANT que le 1er est en train de créditer (il a lu la ligne « en attente » avant).
+            bool? second = null;
+            b.PendantLeCredit = async () =>
+            {
+                using var ctx2 = b.Contexte();
+                second = await b.Service(ctx2).CrediterEnAttenteAsync(avisId);
+            };
+
+            using (var ctx = b.Contexte()) Assert.True(await b.Service(ctx).CrediterEnAttenteAsync(avisId));
+            Assert.False(second);
+
+            // Double clic après coup : rien non plus.
+            using (var ctx = b.Contexte()) Assert.False(await b.Service(ctx).CrediterEnAttenteAsync(avisId));
+
+            Assert.Equal(1, b.CreditsReussis);
+            Assert.Single(b.Envois);
+            Assert.Equal(CadeauAvis.Credite, Ligne(b)!.Statut);
+        }
+
+        [Fact]
+        public async Task Credit_en_echec_le_cadeau_reste_en_attente_et_se_credite_ensuite_une_fois()
+        {
+            var b = Construire();
+            b.AbonnementEnCours = false;
+            await Deposer(b, 5);
+            int avisId;
+            using (var ctx = b.Contexte()) avisId = ctx.AvisClients.Single().Id;
+
+            b.AbonnementEnCours = true;
+            b.CreditPlante = true;
+            using (var ctx = b.Contexte())
+                await Assert.ThrowsAsync<InvalidOperationException>(() => b.Service(ctx).CrediterEnAttenteAsync(avisId));
+            Assert.Equal(CadeauAvis.EnAttente, Ligne(b)!.Statut);
+            Assert.Null(Ligne(b)!.CrediteLe);
+
+            b.CreditPlante = false;
+            using (var ctx = b.Contexte()) Assert.True(await b.Service(ctx).CrediterEnAttenteAsync(avisId));
+            using (var ctx = b.Contexte()) Assert.False(await b.Service(ctx).CrediterEnAttenteAsync(avisId));
+            Assert.Equal(1, b.CreditsReussis);
+        }
+
+        [Fact]
+        public async Task Autre_erreur_d_ecriture_au_depot_cadeau_en_attente_visible_puis_creditable()
+        {
+            var b = Construire();
+            using (var ctx = b.Contexte())
+            {
+                ctx.AvisClients.Add(new AvisClient { ParentId = ParentId, Note = 5, DateCreation = DateTime.UtcNow });
+                ctx.SaveChanges();
+            }
+
+            // Erreur SQL qui n'est PAS un doublon (ex. délai dépassé) : pas « déjà donné ».
+            using (var ctx = new ContexteIndexViole(new DbUpdateException("Execution Timeout Expired.")))
+                Assert.Equal(ResultatCadeauAvis.EnAttente, await b.Service(ctx).OffrirAsync(ParentId));
+            Assert.Equal(0, b.Credits);
+            Assert.Null(Ligne(b));
+
+            // Visible « en attente » dans Admin › Avis.
+            int avisId;
+            using (var ctx = b.Contexte())
+            {
+                var admin = Assert.Single(await new AvisRepository(ctx).GetPourRelectureAsync());
+                Assert.Equal(CadeauAvis.EnAttente, admin.Cadeau);
+                avisId = admin.Id;
+            }
+
+            // « Créditer l'heure » le reprend, une seule fois.
+            using (var ctx = b.Contexte()) Assert.True(await b.Service(ctx).CrediterEnAttenteAsync(avisId));
+            using (var ctx = b.Contexte()) Assert.False(await b.Service(ctx).CrediterEnAttenteAsync(avisId));
+            Assert.Equal(1, b.CreditsReussis);
+            Assert.Equal(CadeauAvis.Credite, Ligne(b)!.Statut);
+        }
+
+        /// <summary>Une vraie `SqlException` (n° 2601 / 2627) dans une DbUpdateException, comme EF la remonte.</summary>
+        private static DbUpdateException ErreurSql(int numero)
+        {
+            const System.Reflection.BindingFlags Interne = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var asm = typeof(Microsoft.Data.SqlClient.SqlException).Assembly;
+            var typeErreur = asm.GetType("Microsoft.Data.SqlClient.SqlError")!;
+            var ctorErreur = typeErreur.GetConstructors(Interne).OrderByDescending(c => c.GetParameters().Length).First();
+            var args = ctorErreur.GetParameters().Select(p => p.Name == "infoNumber" ? (object)numero
+                : p.ParameterType == typeof(string) ? "test"
+                : p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType)
+                : null).ToArray();
+            var erreur = ctorErreur.Invoke(args);
+
+            var collection = Activator.CreateInstance(typeof(Microsoft.Data.SqlClient.SqlErrorCollection), true)!;
+            typeof(Microsoft.Data.SqlClient.SqlErrorCollection).GetMethod("Add", Interne)!.Invoke(collection, [erreur]);
+            var creer = typeof(Microsoft.Data.SqlClient.SqlException).GetMethod("CreateException",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static, [typeof(Microsoft.Data.SqlClient.SqlErrorCollection), typeof(string)])!;
+            var sql = (Microsoft.Data.SqlClient.SqlException)creer.Invoke(null, [collection, "16.0"])!;
+            Assert.Equal(numero, sql.Number);
+            return new DbUpdateException("Cannot insert duplicate key row in object 'dbo.CadeauAvis' with unique index 'IX_CadeauAvis_parent_id'.", sql);
         }
 
         [Fact]
@@ -386,13 +506,15 @@ namespace SchoolWebApp.Tests
         /// <summary>Un contexte dont l'écriture du cadeau bute sur l'index unique, comme SQL Server au 2e dépôt simultané.</summary>
         private sealed class ContexteIndexViole : SchoolWebAppDatabaseContext
         {
-            public ContexteIndexViole()
+            private readonly DbUpdateException _erreur;
+
+            public ContexteIndexViole(DbUpdateException erreur)
                 : base(new DbContextOptionsBuilder<SchoolWebAppDatabaseContext>().UseInMemoryDatabase("viole-" + Guid.NewGuid()).Options)
             {
+                _erreur = erreur;
             }
 
-            public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
-                throw new DbUpdateException("Cannot insert duplicate key row in object 'dbo.CadeauAvis' with unique index 'IX_CadeauAvis_parent_id'.");
+            public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => throw _erreur;
 
             protected override void OnModelCreating(ModelBuilder modelBuilder)
             {

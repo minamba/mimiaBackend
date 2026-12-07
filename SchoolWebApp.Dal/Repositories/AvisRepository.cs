@@ -227,8 +227,10 @@ namespace SchoolWebApp.Dal.Repositories
                     a.Parent.Prenom,
                     Abonne = a.Parent.Abonnements.Any(
                         ab => ab.Statut == "Actif" && !ab.Offre!.EstEssai),
+                    // Pas de ligne = cadeau jamais écrit (erreur au dépôt, correctif Omar 07/12) : « en attente », pas
+                    // perdu. Les avis d'avant la mise en ligne ont tous leur ligne « Anterieur » (migration).
                     Cadeau = _context.CadeauxAvis.Where(c => c.ParentId == a.ParentId)
-                        .Select(c => c.Statut).FirstOrDefault(),
+                        .Select(c => c.Statut).FirstOrDefault() ?? CadeauAvis.EnAttente,
                 })
                 .ToListAsync(ct);
 
