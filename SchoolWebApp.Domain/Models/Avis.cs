@@ -55,11 +55,20 @@ namespace SchoolWebApp.Domain.Models
         /// la différence sans qu'on décide à sa place.
         /// </summary>
         public bool Abonne { get; set; }
+
+        /// <summary>
+        /// L'auteur a reçu l'heure offerte pour son avis (07/12/2026) : la page `/avis` affiche « 1 h de cours offerte en
+        /// remerciement de cet avis » (Code de la consommation, L.111-7-2 et D.111-16 à D.111-19).
+        /// </summary>
+        public bool Recompense { get; set; }
     }
 
     /// <summary>Un avis tel que l'administration le voit, avant décision.</summary>
     public class AvisAdmin : AvisPublic
     {
+        /// <summary>Le cadeau de l'auteur : « Credite », « EnAttente » (aucun abonnement en cours), « Anterieur » ou null.</summary>
+        public string? Cadeau { get; set; }
+
         public string? Mail { get; set; }
 
         public bool Publie { get; set; }

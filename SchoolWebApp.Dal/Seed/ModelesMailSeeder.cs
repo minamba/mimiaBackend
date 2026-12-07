@@ -194,6 +194,22 @@ namespace SchoolWebApp.Dal.Seed
                 Actif = false,
             }];
 
+            // L'HEURE OFFERTE POUR UN AVIS (Min's, 07/12/2026, 5256) : au parent qui écrit son PREMIER avis, juste après le
+            // crédit automatique de 60 minutes. ALLUMÉ : c'est la demande de Min's (« en les prévenant par mail »).
+            // Courriel de service, HTML complet (voir `ModeleAvisCadeau`).
+            modeles = [.. modeles, new ModeleMail
+            {
+                Code = CodeModeleMail.AvisCadeau,
+                Nom = "Avis : 1 h cadeau",
+                Description = "Envoyé tout seul au parent qui écrit son tout premier avis, juste après l’ajout automatique "
+                              + "d’1 heure offerte à son forfait (une seule fois par parent).",
+                Sujet = ModeleAvisCadeau.Sujet,
+                Titre = ModeleAvisCadeau.Titre,
+                Texte = ModeleAvisCadeau.Html.Replace("\r\n", "\n"),
+                Frequence = FrequenceEnvoi.Aucune,
+                Actif = true,
+            }];
+
             var dejaSemes = await context.ModelesMail
                 .AnyAsync(m => m.Nature == NatureModeleMail.Automatique, ct);
 

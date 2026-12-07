@@ -49,6 +49,12 @@ namespace SchoolWebApp.Domain.Models
         public const string EssaiNonCommenceSansEnfant = "ESSAI_NON_COMMENCE_SANS_ENFANT";
 
         /// <summary>
+        /// L'HEURE OFFERTE POUR UN AVIS — Min's, le 07/12/2026 (Telegram 5256) : au parent qui écrit son PREMIER avis, juste
+        /// après le crédit automatique de 60 minutes. Sur un ÉVÉNEMENT (le dépôt de l'avis), une seule fois par parent.
+        /// </summary>
+        public const string AvisCadeau = "AVIS_CADEAU";
+
+        /// <summary>
         /// Ceux que le planificateur générique envoie lui-même. Les bilans ont
         /// leur propre envoi, étalé sur plusieurs jours.
         /// </summary>
@@ -61,14 +67,14 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public static bool EstRelieAUnEnvoi(string? code) =>
             code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise
-                or EssaiNonCommence or EssaiNonCommenceSansEnfant;
+                or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau;
 
         /// <summary>
         /// PARTI SUR UN ÉVÉNEMENT, PAS À UNE HEURE (04/12/2026) : ni fréquence ni heure, un interrupteur seulement. Le
         /// planificateur ne le touche pas (`EnvoiGenerique` est faux).
         /// </summary>
         public static bool SurEvenement(string? code) => code is PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise
-            or EssaiNonCommence or EssaiNonCommenceSansEnfant;
+            or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau;
 
         /// <summary>
         /// Un courriel automatique SANS règle d'envoi : Relance, Rappels — Camara,
@@ -101,6 +107,7 @@ namespace SchoolWebApp.Domain.Models
             EssaiTempsEpuise => "Le parent en essai dès qu’il reste 3 minutes ou moins à son temps d’essai, une seule fois. Pas à celui qui a déjà une formule payante, ni à celui qui a déjà utilisé ESSAI10 ou reçu « Période d’essai ». Le bloc du code ESSAI10 seulement s’il a accepté les offres.",
             EssaiNonCommence => "Le parent en essai qui a ajouté au moins un enfant mais n’a fait aucun cours : le lendemain de l’inscription à 18 h, puis une relance 2 jours plus tard à 18 h (objet « " + RelanceEssaiNonCommence.ObjetRelanceAvecEnfant + " ») s’il n’a toujours rien fait. Jamais plus de 2 courriels de ce type, envois manuels compris. Sans les administrateurs, les comptes de test, les adresses bannies ni ceux qui se sont désabonnés d’un courriel.",
             EssaiNonCommenceSansEnfant => "Le parent en essai qui n’a ajouté aucun enfant et n’a fait aucun cours : le lendemain de l’inscription à 18 h, puis une relance 2 jours plus tard à 18 h (objet « " + RelanceEssaiNonCommence.ObjetRelanceSansEnfant + " ») s’il n’a toujours rien fait. Jamais plus de 2 courriels de ce type, envois manuels compris. Sans les administrateurs, les comptes de test, les adresses bannies ni ceux qui se sont désabonnés d’un courriel.",
+            AvisCadeau => "Le parent qui écrit son tout premier avis, juste après l’ajout automatique d’1 heure offerte à son forfait. Une seule fois par parent : ni une modification de l’avis, ni un avis retiré puis réécrit ne renvoient de courriel. Aucun courriel si l’heure n’a pas pu être ajoutée (compte sans abonnement en cours).",
             _ => null,
         };
 

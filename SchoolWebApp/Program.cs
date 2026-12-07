@@ -392,6 +392,7 @@ builder.Services.AddScoped<IConversationService, ConversationService>();
 builder.Services.AddScoped<IMaitriseService, MaitriseService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<IAvisRepository, AvisRepository>();
+builder.Services.AddScoped<SchoolWebApp.Api.Services.ICadeauAvisService, SchoolWebApp.Api.Services.CadeauAvisService>();
 builder.Services.AddScoped<SchoolWebApp.Domain.Repositories.IDemandeAvisRepository, SchoolWebApp.Dal.Repositories.DemandeAvisRepository>();
 builder.Services.AddScoped<IPromoRepository, PromoRepository>();
 builder.Services.AddScoped<IIdeeRepository, IdeeRepository>();

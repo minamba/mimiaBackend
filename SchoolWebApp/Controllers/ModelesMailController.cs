@@ -1054,6 +1054,10 @@ namespace SchoolWebApp.Api.Controllers
                 ["lienReglement"] = new("régler maintenant", $"{site}/profil?onglet=forfait"),
                 ["lienForfait"] = new("Mon compte › Forfait", SchoolWebApp.Api.Services.Paiement.MailPaiementRefuseService.LienForfait(site)),
 
+                // Le courriel « 1 h cadeau » (07/12/2026).
+                ["finPeriode"] = new(maintenant.AddDays(20).ToString("dd/MM", Francais)),
+                ["lienCours"] = new("Lancer un cours", SchoolWebApp.Api.Services.CadeauAvisService.LienCours),
+
                 // Le courriel « Parrainage récompensé » (05/12/2026).
                 ["reduction"] = new("10 %"),
                 ["reductionTotale"] = new("20 %"),
@@ -1114,6 +1118,10 @@ namespace SchoolWebApp.Api.Controllers
                      V("prochaineTentative", "Quand Stripe réessaiera le prélèvement"),
                      V("lienReglement", "Le lien pour régler la facture — en bouton : [[Régler maintenant]]({{lienReglement}})"),
                      V("lienForfait", "Le lien vers l’onglet Forfait du parent (connexion d’abord s’il le faut), où l’on change de carte — en bouton : [[Mettre ma carte à jour]]({{lienForfait}})")],
+                CodeModeleMail.AvisCadeau =>
+                    [V("prenom", "Le prénom du parent"),
+                     V("finPeriode", "Le dernier jour (JJ/MM) de sa période en cours, jusqu’auquel l’heure offerte est utilisable"),
+                     V("lienCours", "Le lien de connexion vers ses enfants — en bouton : [[Lancer un cours]]({{lienCours}})")],
                 CodeModeleMail.ParrainageRecompense =>
                     [V("prenom", "Le prénom du parrain"),
                      V("reduction", "La réduction gagnée avec ce filleul (« 10 % »)"),

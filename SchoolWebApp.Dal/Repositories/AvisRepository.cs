@@ -69,6 +69,10 @@ namespace SchoolWebApp.Dal.Repositories
                     // évolue.
                     Abonne = a.Parent.Abonnements.Any(
                         ab => ab.Statut == "Actif" && !ab.Offre!.EstEssai),
+
+                    // L'HEURE OFFERTE (07/12/2026) : mention légale sous l'avis dont l'auteur l'a reçue.
+                    Recompense = _context.CadeauxAvis.Any(
+                        c => c.ParentId == a.ParentId && c.Statut == CadeauAvis.Credite),
                 })
                 .ToListAsync(ct);
 
@@ -91,6 +95,7 @@ namespace SchoolWebApp.Dal.Repositories
                     Date = a.DateCreation,
                     Auteur = Signature(a.Prenom, a.EleveId, a.EleveePrenom),
                     Abonne = a.Abonne,
+                    Recompense = a.Recompense,
                 }).ToList(),
             };
         }
@@ -222,6 +227,8 @@ namespace SchoolWebApp.Dal.Repositories
                     a.Parent.Prenom,
                     Abonne = a.Parent.Abonnements.Any(
                         ab => ab.Statut == "Actif" && !ab.Offre!.EstEssai),
+                    Cadeau = _context.CadeauxAvis.Where(c => c.ParentId == a.ParentId)
+                        .Select(c => c.Statut).FirstOrDefault(),
                 })
                 .ToListAsync(ct);
 
@@ -239,6 +246,8 @@ namespace SchoolWebApp.Dal.Repositories
                 Mail = a.Mail,
                 Auteur = Signature(a.Prenom, a.EleveId, a.EleveePrenom),
                 Abonne = a.Abonne,
+                Cadeau = a.Cadeau,
+                Recompense = a.Cadeau == CadeauAvis.Credite,
             }).ToList();
         }
 

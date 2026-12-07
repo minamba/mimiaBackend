@@ -127,6 +127,7 @@ namespace SchoolWebApp.Api.Controllers
             [FromBody] AvisRequest requete,
             [FromServices] ITelegramService telegram,
             [FromServices] ICurrentUserAccessor utilisateur,
+            [FromServices] SchoolWebApp.Api.Services.ICadeauAvisService cadeaux,
             CancellationToken ct) =>
             Executer(async parentId =>
             {
@@ -155,9 +156,28 @@ namespace SchoolWebApp.Api.Controllers
                 // pour un parent, ce qui EFFACE l'enfant d'une version
                 // précédente si le parent réécrit par-dessus (voir le
                 // commentaire sur `AvisRepository.DeposerAsync`).
+                // Lu AVANT l'écriture : seule une CRÉATION ouvre droit à l'heure offerte (pas une modification).
+                var creation = await _avis.GetMonAvisAsync(parentId, ct) is null;
+
                 var mien = await _avis.DeposerAsync(
                     parentId, requete.Note, requete.Titre, requete.Commentaire,
                     eleveId: utilisateur.EleveId, ct);
+
+                // L'HEURE OFFERTE AU PREMIER AVIS — Min's, le 07/12/2026 (5256) : quelle que soit la note, avant toute
+                // relecture. Une seule fois par parent pour toujours (voir `CadeauAvisService`). Une erreur ici ne doit
+                // jamais faire croire au parent que son avis n'est pas parti : elle est journalisée, l'avis reste.
+                if (creation)
+                {
+                    try
+                    {
+                        var cadeau = await cadeaux.OffrirAsync(parentId, ct);
+                        _logger.LogInformation("Cadeau avis du parent {ParentId} : {Resultat}.", parentId, cadeau);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _logger.LogError(ex, "Cadeau avis : erreur pour le parent {ParentId} (avis enregistre).", parentId);
+                    }
+                }
 
                 _logger.LogInformation(
                     "Avis {Note}/5 depose par le parent {ParentId}, en attente de relecture.",
@@ -251,6 +271,30 @@ namespace SchoolWebApp.Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Echec de la publication de l avis {AvisId}.", id);
+                return StatusCode(500, new { message = "Une erreur est survenue, veuillez réessayer." });
+            }
+        }
+
+        /// <summary>
+        /// Crédite l'heure offerte restée « en attente » (compte qui n'avait pas d'abonnement en cours au moment de l'avis).
+        /// Même chemin que le crédit automatique : une seule fois, puis le courriel « 1 h cadeau ».
+        /// </summary>
+        [HttpPost("{id:int}/cadeau")]
+        [Authorize(Policy = "EstAdmin")]
+        [SwaggerResponse(204, "Heure ajoutée.")]
+        [SwaggerResponse(400, "Aucun cadeau en attente, ou toujours aucun abonnement en cours.")]
+        public async Task<IActionResult> CrediterCadeau(
+            int id, [FromServices] SchoolWebApp.Api.Services.ICadeauAvisService cadeaux, CancellationToken ct)
+        {
+            try
+            {
+                return await cadeaux.CrediterEnAttenteAsync(id, ct)
+                    ? NoContent()
+                    : BadRequest(new { message = "Rien à créditer : pas de cadeau en attente, ou toujours aucun abonnement en cours." });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Echec du credit du cadeau de l avis {AvisId}.", id);
                 return StatusCode(500, new { message = "Une erreur est survenue, veuillez réessayer." });
             }
         }

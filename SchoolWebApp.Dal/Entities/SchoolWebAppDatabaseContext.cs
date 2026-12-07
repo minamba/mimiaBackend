@@ -3175,6 +3175,9 @@ namespace SchoolWebApp.Dal.Entities
 
             // L'ONGLET « RÉSEAUX SOCIAUX » (07/12/2026) — voir `Reseaux.cs`.
             ConfigurerReseaux(modelBuilder);
+
+            // L'HEURE OFFERTE POUR UN AVIS (07/12/2026) — voir `CadeauAvis.cs`.
+            ConfigurerCadeauxAvis(modelBuilder);
         }
     }
 }

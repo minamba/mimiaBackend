@@ -742,6 +742,45 @@ namespace SchoolWebApp.Dal.Migrations
                     b.ToTable("BrouillonMail", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.CadeauAvis", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CrediteLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("credite_le");
+
+                    b.Property<DateTime>("CreeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("cree_le");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("int")
+                        .HasColumnName("minutes");
+
+                    b.Property<int>("ParentId")
+                        .HasColumnType("int")
+                        .HasColumnName("parent_id");
+
+                    b.Property<string>("Statut")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("statut");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId")
+                        .IsUnique();
+
+                    b.ToTable("CadeauAvis", (string)null);
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.CategorieFichesParent", b =>
                 {
                     b.Property<int>("Id")
