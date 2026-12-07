@@ -86,6 +86,9 @@ namespace SchoolWebApp.Domain.Models
             "jeux_tests",
 
             "fournisseurs",
+
+            // L'ONGLET « RÉSEAUX SOCIAUX » (07/12/2026) : pubs Meta, puis Instagram, calendrier, X.
+            "reseaux",
         ];
 
         /// <summary>

@@ -5043,6 +5043,270 @@ namespace SchoolWebApp.Dal.Migrations
                     b.ToTable("RepereMetaParent", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauCompte", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Actif")
+                        .HasColumnType("bit")
+                        .HasColumnName("actif");
+
+                    b.Property<DateTime>("CreeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("cree_le");
+
+                    b.Property<string>("IdExterne")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("id_externe");
+
+                    b.Property<string>("Nom")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("nom");
+
+                    b.Property<string>("Reseau")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("reseau");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Reseau", "IdExterne")
+                        .IsUnique();
+
+                    b.ToTable("ReseauCompte", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauCompteJour", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("Abonnes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("abonnes");
+
+                    b.Property<int>("CompteId")
+                        .HasColumnType("int")
+                        .HasColumnName("compte_id");
+
+                    b.Property<DateOnly>("Jour")
+                        .HasColumnType("date")
+                        .HasColumnName("jour");
+
+                    b.Property<long?>("PorteeCompte")
+                        .HasColumnType("bigint")
+                        .HasColumnName("portee_compte");
+
+                    b.Property<int?>("Publications")
+                        .HasColumnType("int")
+                        .HasColumnName("publications");
+
+                    b.Property<DateTime>("ReleveLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("releve_le");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompteId", "Jour")
+                        .IsUnique();
+
+                    b.ToTable("ReseauCompteJour", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauElement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompteId")
+                        .HasColumnType("int")
+                        .HasColumnName("compte_id");
+
+                    b.Property<DateTime>("CreeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("cree_le");
+
+                    b.Property<bool>("Cumule")
+                        .HasColumnType("bit")
+                        .HasColumnName("cumule");
+
+                    b.Property<string>("IdExterne")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("id_externe");
+
+                    b.Property<string>("Lien")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("lien");
+
+                    b.Property<DateTime>("MajLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("maj_le");
+
+                    b.Property<string>("Nom")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)")
+                        .HasColumnName("nom");
+
+                    b.Property<int?>("ParentElementId")
+                        .HasColumnType("int")
+                        .HasColumnName("parent_element_id");
+
+                    b.Property<DateTime?>("PublieLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("publie_le");
+
+                    b.Property<string>("Reseau")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("reseau");
+
+                    b.Property<string>("Statut")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasColumnName("statut");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("type");
+
+                    b.Property<string>("VignetteUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("vignette_url");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompteId");
+
+                    b.HasIndex("ParentElementId");
+
+                    b.HasIndex("Reseau", "IdExterne")
+                        .IsUnique();
+
+                    b.ToTable("ReseauElement", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauReleveJour", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("AbonnementsMeta")
+                        .HasColumnType("int")
+                        .HasColumnName("abonnements_meta");
+
+                    b.Property<string>("Autres")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("autres");
+
+                    b.Property<long?>("Clics")
+                        .HasColumnType("bigint")
+                        .HasColumnName("clics");
+
+                    b.Property<long?>("ClicsLien")
+                        .HasColumnType("bigint")
+                        .HasColumnName("clics_lien");
+
+                    b.Property<long?>("Commentaires")
+                        .HasColumnType("bigint")
+                        .HasColumnName("commentaires");
+
+                    b.Property<decimal?>("Depense")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("depense");
+
+                    b.Property<int?>("DureeMoyenneVueMs")
+                        .HasColumnType("int")
+                        .HasColumnName("duree_moyenne_vue_ms");
+
+                    b.Property<int>("ElementId")
+                        .HasColumnType("int")
+                        .HasColumnName("element_id");
+
+                    b.Property<long?>("Enregistrements")
+                        .HasColumnType("bigint")
+                        .HasColumnName("enregistrements");
+
+                    b.Property<int?>("EssaisMeta")
+                        .HasColumnType("int")
+                        .HasColumnName("essais_meta");
+
+                    b.Property<long?>("Impressions")
+                        .HasColumnType("bigint")
+                        .HasColumnName("impressions");
+
+                    b.Property<long?>("Jaime")
+                        .HasColumnType("bigint")
+                        .HasColumnName("jaime");
+
+                    b.Property<DateOnly>("Jour")
+                        .HasColumnType("date")
+                        .HasColumnName("jour");
+
+                    b.Property<long?>("Partages")
+                        .HasColumnType("bigint")
+                        .HasColumnName("partages");
+
+                    b.Property<long?>("Portee")
+                        .HasColumnType("bigint")
+                        .HasColumnName("portee");
+
+                    b.Property<DateTime>("ReleveLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("releve_le");
+
+                    b.Property<decimal?>("TauxPassage")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)")
+                        .HasColumnName("taux_passage");
+
+                    b.Property<long?>("Vues")
+                        .HasColumnType("bigint")
+                        .HasColumnName("vues");
+
+                    b.Property<long?>("Vues3s")
+                        .HasColumnType("bigint")
+                        .HasColumnName("vues_3s");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ElementId", "Jour")
+                        .IsUnique();
+
+                    b.ToTable("ReseauReleveJour", (string)null);
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.RoleUtilisateur", b =>
                 {
                     b.Property<int>("Id")
@@ -6473,6 +6737,46 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasForeignKey("SchoolWebApp.Dal.Entities.RepereMetaParent", "ParentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauCompteJour", b =>
+                {
+                    b.HasOne("SchoolWebApp.Dal.Entities.ReseauCompte", "Compte")
+                        .WithMany()
+                        .HasForeignKey("CompteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Compte");
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauElement", b =>
+                {
+                    b.HasOne("SchoolWebApp.Dal.Entities.ReseauCompte", "Compte")
+                        .WithMany()
+                        .HasForeignKey("CompteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SchoolWebApp.Dal.Entities.ReseauElement", "ParentElement")
+                        .WithMany()
+                        .HasForeignKey("ParentElementId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Compte");
+
+                    b.Navigation("ParentElement");
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauReleveJour", b =>
+                {
+                    b.HasOne("SchoolWebApp.Dal.Entities.ReseauElement", "Element")
+                        .WithMany()
+                        .HasForeignKey("ElementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Element");
                 });
 
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.SessionEleve", b =>

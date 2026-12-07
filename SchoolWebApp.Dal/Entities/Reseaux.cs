@@ -1,0 +1,182 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace SchoolWebApp.Dal.Entities
+{
+    /// <summary>
+    /// L'ONGLET « RÉSEAUX SOCIAUX » (lot 1, 07/12/2026, plan validé par Min's) : les chiffres des pubs Meta, puis
+    /// d'Instagram et de X, relevés toutes les 6 h par le collecteur du VPS des agents et envoyés à
+    /// `POST /admin/reseaux/releves`. Une colonne `reseau` partout (meta_ads, instagram, facebook, x) : ajouter X =
+    /// de nouvelles lignes, pas de nouvelles tables.
+    ///
+    /// AUCUN LIEN AVEC LES PARENTS NI LES ENFANTS : ces tables ne pointent vers rien d'autre qu'elles-mêmes.
+    /// </summary>
+    public class ReseauCompte
+    {
+        public int Id { get; set; }
+        public string Reseau { get; set; } = string.Empty;
+        /// <summary>Ex. act_1178477824871070 (compte pub), ou l'identifiant du compte Instagram.</summary>
+        public string IdExterne { get; set; } = string.Empty;
+        public string Nom { get; set; } = string.Empty;
+        public bool Actif { get; set; } = true;
+        public DateTime CreeLe { get; set; }
+    }
+
+    /// <summary>Une campagne, un ensemble, une pub, un post, un Reel… Jamais effacé (cas figé 10).</summary>
+    public class ReseauElement
+    {
+        public int Id { get; set; }
+        public int CompteId { get; set; }
+        public ReseauCompte? Compte { get; set; }
+        public string Reseau { get; set; } = string.Empty;
+        /// <summary>campagne, ensemble, pub, post, reel, carrousel, story, tweet.</summary>
+        public string Type { get; set; } = string.Empty;
+        public string IdExterne { get; set; } = string.Empty;
+        public int? ParentElementId { get; set; }
+        public ReseauElement? ParentElement { get; set; }
+        public string Nom { get; set; } = string.Empty;
+        public string Statut { get; set; } = string.Empty;
+        public string? Lien { get; set; }
+        public string? VignetteUrl { get; set; }
+        public DateTime? PublieLe { get; set; }
+        /// <summary>Vrai : chiffres totaux depuis la publication (Instagram, X). Faux : chiffres du jour (pubs).</summary>
+        public bool Cumule { get; set; }
+        public DateTime CreeLe { get; set; }
+        public DateTime MajLe { get; set; }
+    }
+
+    /// <summary>
+    /// Un relevé par élément et par jour (heure de Paris) : un relevé repassé le même jour REMPLACE la ligne (cas
+    /// figé 5). Un champ null = non mesuré, jamais 0 (cas figé 13).
+    /// </summary>
+    public class ReseauReleveJour
+    {
+        public long Id { get; set; }
+        public int ElementId { get; set; }
+        public ReseauElement? Element { get; set; }
+        public DateOnly Jour { get; set; }
+        public decimal? Depense { get; set; }
+        public long? Impressions { get; set; }
+        public long? Portee { get; set; }
+        public long? Clics { get; set; }
+        public long? ClicsLien { get; set; }
+        public long? Vues { get; set; }
+        public long? Vues3s { get; set; }
+        public long? Jaime { get; set; }
+        public long? Commentaires { get; set; }
+        public long? Enregistrements { get; set; }
+        public long? Partages { get; set; }
+        public int? DureeMoyenneVueMs { get; set; }
+        public decimal? TauxPassage { get; set; }
+        public int? EssaisMeta { get; set; }
+        public int? AbonnementsMeta { get; set; }
+        /// <summary>JSON : une mesure propre à un réseau (cpm, thruplay, actions brutes…).</summary>
+        public string? Autres { get; set; }
+        public DateTime ReleveLe { get; set; }
+    }
+
+    /// <summary>L'évolution d'un compte (abonnés Instagram…) : une ligne par jour, remplacée au passage suivant.</summary>
+    public class ReseauCompteJour
+    {
+        public long Id { get; set; }
+        public int CompteId { get; set; }
+        public ReseauCompte? Compte { get; set; }
+        public DateOnly Jour { get; set; }
+        public long? Abonnes { get; set; }
+        public int? Publications { get; set; }
+        public long? PorteeCompte { get; set; }
+        public DateTime ReleveLe { get; set; }
+    }
+
+    public partial class SchoolWebAppDatabaseContext
+    {
+        public virtual DbSet<ReseauCompte> ReseauComptes { get; set; }
+        public virtual DbSet<ReseauElement> ReseauElements { get; set; }
+        public virtual DbSet<ReseauReleveJour> ReseauRelevesJour { get; set; }
+        public virtual DbSet<ReseauCompteJour> ReseauComptesJour { get; set; }
+
+        private static void ConfigurerReseaux(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<ReseauCompte>(entity =>
+            {
+                entity.ToTable("ReseauCompte");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.Reseau).IsRequired().HasMaxLength(20).HasColumnName("reseau");
+                entity.Property(e => e.IdExterne).IsRequired().HasMaxLength(100).HasColumnName("id_externe");
+                entity.Property(e => e.Nom).IsRequired().HasMaxLength(200).HasColumnName("nom");
+                entity.Property(e => e.Actif).HasColumnName("actif");
+                entity.Property(e => e.CreeLe).HasColumnName("cree_le");
+                entity.HasIndex(e => new { e.Reseau, e.IdExterne }).IsUnique();
+            });
+
+            modelBuilder.Entity<ReseauElement>(entity =>
+            {
+                entity.ToTable("ReseauElement");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.CompteId).HasColumnName("compte_id");
+                entity.Property(e => e.Reseau).IsRequired().HasMaxLength(20).HasColumnName("reseau");
+                entity.Property(e => e.Type).IsRequired().HasMaxLength(20).HasColumnName("type");
+                entity.Property(e => e.IdExterne).IsRequired().HasMaxLength(100).HasColumnName("id_externe");
+                entity.Property(e => e.ParentElementId).HasColumnName("parent_element_id");
+                entity.Property(e => e.Nom).IsRequired().HasMaxLength(400).HasColumnName("nom");
+                entity.Property(e => e.Statut).IsRequired().HasMaxLength(40).HasColumnName("statut");
+                entity.Property(e => e.Lien).HasMaxLength(1000).HasColumnName("lien");
+                entity.Property(e => e.VignetteUrl).HasMaxLength(2000).HasColumnName("vignette_url");
+                entity.Property(e => e.PublieLe).HasColumnName("publie_le");
+                entity.Property(e => e.Cumule).HasColumnName("cumule");
+                entity.Property(e => e.CreeLe).HasColumnName("cree_le");
+                entity.Property(e => e.MajLe).HasColumnName("maj_le");
+                entity.HasIndex(e => new { e.Reseau, e.IdExterne }).IsUnique();
+
+                entity.HasOne(e => e.Compte).WithMany().HasForeignKey(e => e.CompteId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.ParentElement).WithMany().HasForeignKey(e => e.ParentElementId).OnDelete(DeleteBehavior.NoAction);
+            });
+
+            modelBuilder.Entity<ReseauReleveJour>(entity =>
+            {
+                entity.ToTable("ReseauReleveJour");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.ElementId).HasColumnName("element_id");
+                entity.Property(e => e.Jour).HasColumnName("jour");
+                entity.Property(e => e.Depense).HasPrecision(12, 2).HasColumnName("depense");
+                entity.Property(e => e.Impressions).HasColumnName("impressions");
+                entity.Property(e => e.Portee).HasColumnName("portee");
+                entity.Property(e => e.Clics).HasColumnName("clics");
+                entity.Property(e => e.ClicsLien).HasColumnName("clics_lien");
+                entity.Property(e => e.Vues).HasColumnName("vues");
+                entity.Property(e => e.Vues3s).HasColumnName("vues_3s");
+                entity.Property(e => e.Jaime).HasColumnName("jaime");
+                entity.Property(e => e.Commentaires).HasColumnName("commentaires");
+                entity.Property(e => e.Enregistrements).HasColumnName("enregistrements");
+                entity.Property(e => e.Partages).HasColumnName("partages");
+                entity.Property(e => e.DureeMoyenneVueMs).HasColumnName("duree_moyenne_vue_ms");
+                entity.Property(e => e.TauxPassage).HasPrecision(9, 4).HasColumnName("taux_passage");
+                entity.Property(e => e.EssaisMeta).HasColumnName("essais_meta");
+                entity.Property(e => e.AbonnementsMeta).HasColumnName("abonnements_meta");
+                entity.Property(e => e.Autres).HasColumnName("autres");
+                entity.Property(e => e.ReleveLe).HasColumnName("releve_le");
+                entity.HasIndex(e => new { e.ElementId, e.Jour }).IsUnique();
+
+                entity.HasOne(e => e.Element).WithMany().HasForeignKey(e => e.ElementId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<ReseauCompteJour>(entity =>
+            {
+                entity.ToTable("ReseauCompteJour");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.CompteId).HasColumnName("compte_id");
+                entity.Property(e => e.Jour).HasColumnName("jour");
+                entity.Property(e => e.Abonnes).HasColumnName("abonnes");
+                entity.Property(e => e.Publications).HasColumnName("publications");
+                entity.Property(e => e.PorteeCompte).HasColumnName("portee_compte");
+                entity.Property(e => e.ReleveLe).HasColumnName("releve_le");
+                entity.HasIndex(e => new { e.CompteId, e.Jour }).IsUnique();
+
+                entity.HasOne(e => e.Compte).WithMany().HasForeignKey(e => e.CompteId).OnDelete(DeleteBehavior.Restrict);
+            });
+        }
+    }
+}

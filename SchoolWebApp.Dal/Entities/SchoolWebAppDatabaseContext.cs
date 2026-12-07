@@ -3171,6 +3171,9 @@ namespace SchoolWebApp.Dal.Entities
             // FICHES OU PODCASTS (15/11/2026) — voir `NatureCours.cs`.
             ConfigurerNatureCours(modelBuilder);
             FiltrerNatureCours(modelBuilder);
+
+            // L'ONGLET « RÉSEAUX SOCIAUX » (07/12/2026) — voir `Reseaux.cs`.
+            ConfigurerReseaux(modelBuilder);
         }
     }
 }
