@@ -27,6 +27,17 @@ namespace SchoolWebApp.Domain.Repositories
         Task<DestinataireAutomatique?> GetEssaiTempsEpuiseAsync(int parentId, CancellationToken ct = default);
 
         /// <summary>
+        /// LA CIBLE « ESSAI PAS ENCORE COMMENCÉ » (07/12/2026, même définition que `outils/cible.sh`) : parent joignable,
+        /// non administrateur, inscrit dans la fenêtre, avec un essai Actif, non expiré, pas en pause ; aucune conversation
+        /// pour aucun de ses enfants et pas une seconde consommée ; ni formule payante en cours, ni désabonnement, ni compte
+        /// de test (adresse de <paramref name="adressesExclues"/> ou enfant « Test »). Avec, pour chacun, le nombre de
+        /// courriels de cette relance déjà reçus (journal des mails, par leurs <paramref name="objets"/>) et le dernier.
+        /// </summary>
+        Task<IReadOnlyList<CandidatEssaiNonCommence>> GetEssaiNonCommenceAsync(
+            DateTime inscritDepuisUtc, DateTime inscritAvantUtc, IReadOnlyCollection<string> objets,
+            IReadOnlyCollection<string> adressesExclues, DateTime maintenantUtc, CancellationToken ct = default);
+
+        /// <summary>
         /// Les parents inscrits dans la fenêtre donnée, qui ont eu un essai,
         /// n'ont laissé aucun avis et n'ont jamais reçu cette demande.
         /// </summary>

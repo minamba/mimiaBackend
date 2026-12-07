@@ -69,6 +69,23 @@ namespace SchoolWebApp.Api.Workers
                     _logger.LogError(ex, "Echec d'un tour du planificateur de courriels automatiques.");
                 }
 
+                // LA RELANCE « ESSAI PAS ENCORE COMMENCÉ » (07/12/2026) : à part, pour qu'une panne de l'une n'arrête
+                // pas l'autre. Elle ne fait rien hors de 18 h – 21 h (Paris).
+                try
+                {
+                    using var portee = _scopes.CreateScope();
+                    await portee.ServiceProvider.GetRequiredService<IRelanceEssaiNonCommenceService>()
+                        .ExecuterAsync(DateTime.UtcNow, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Echec d'un passage de la relance « essai non commence ».");
+                }
+
                 try { await Task.Delay(Intervalle, ct); }
                 catch (OperationCanceledException) { break; }
             }

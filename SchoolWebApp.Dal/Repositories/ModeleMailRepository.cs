@@ -521,6 +521,38 @@ namespace SchoolWebApp.Dal.Repositories
             return id is null ? null : await GetDetailAsync(id.Value, ct);
         }
 
+        public async Task<int?> AdopterAsync(string code, IReadOnlyCollection<string> marqueurs, CancellationToken ct = default)
+        {
+            var deja = await _context.ModelesMail.AsNoTracking()
+                .Where(m => m.Code == code).Select(m => (int?)m.Id).FirstOrDefaultAsync(ct);
+            if (deja is not null) return deja;
+
+            var candidats = _context.ModelesMail.Where(m => m.Code == null);
+            foreach (var marqueur in marqueurs)
+            {
+                var m = marqueur;
+                candidats = candidats.Where(x => x.Texte.Contains(m));
+            }
+
+            // Le plus récent : un ancien brouillon portant les mêmes liens ne passe pas devant le template du jour.
+            var modele = await candidats.OrderByDescending(m => m.Id).FirstOrDefaultAsync(ct);
+            if (modele is null) return null;
+
+            modele.Code = code;
+            modele.Nature = NatureModeleMail.Automatique;
+            modele.Frequence = FrequenceEnvoi.Aucune;
+            modele.HeureEnvoi = null;
+            modele.JourSemaine = null;
+            modele.JourMois = null;
+            modele.Cible = null;
+            modele.Promotion = false;
+            modele.Actif = true;
+            modele.DateModification = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(ct);
+            return modele.Id;
+        }
+
         public async Task<IReadOnlyList<ModeleMailResume>> GetAutomatiquesActifsAsync(CancellationToken ct = default) =>
             await _context.ModelesMail
                 .AsNoTracking()

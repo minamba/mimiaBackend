@@ -97,6 +97,13 @@ namespace SchoolWebApp.Domain.Repositories
         /// <summary>Un courriel automatique par son code, ou nul s'il n'a pas été semé.</summary>
         Task<ModeleMailDetail?> GetParCodeAsync(string code, CancellationToken ct = default);
 
+        /// <summary>
+        /// ADOPTE UN TEMPLATE CRÉÉ DEPUIS L'ÉCRAN (07/12/2026) : si aucun courriel ne porte encore <paramref name="code"/>,
+        /// le plus récent template sans code dont le texte contient tous les <paramref name="marqueurs"/> reçoit ce code,
+        /// passe dans « Automatique », sans programmation ni case Promotion, ALLUMÉ (oui de Min's). Rend son id, ou nul.
+        /// </summary>
+        Task<int?> AdopterAsync(string code, IReadOnlyCollection<string> marqueurs, CancellationToken ct = default);
+
         /// <summary>Les courriels automatiques programmés.</summary>
         Task<IReadOnlyList<ModeleMailResume>> GetAutomatiquesActifsAsync(CancellationToken ct = default);
 

@@ -40,6 +40,15 @@ namespace SchoolWebApp.Domain.Models
         public static bool EssaiPresqueEpuise(int secondesRestantes) => secondesRestantes <= SeuilEssaiTempsEpuiseSecondes;
 
         /// <summary>
+        /// L'ESSAI PAS ENCORE COMMENCÉ — Min's, le 07/12/2026 (Telegram 5236, « fais les 2 ») : J+1 à 18 h (Paris) après
+        /// l'inscription, puis UNE relance à J+3, au parent en essai qui n'a encore fait aucun cours. Version A (au moins un
+        /// enfant) et version B (aucun enfant) : les deux templates créés par Mins le 07/12, adoptés par leur marqueur
+        /// (voir <see cref="RelanceEssaiNonCommence"/>). Interrupteur seul : l'heure est dans le code.
+        /// </summary>
+        public const string EssaiNonCommence = "ESSAI_NON_COMMENCE";
+        public const string EssaiNonCommenceSansEnfant = "ESSAI_NON_COMMENCE_SANS_ENFANT";
+
+        /// <summary>
         /// Ceux que le planificateur générique envoie lui-même. Les bilans ont
         /// leur propre envoi, étalé sur plusieurs jours.
         /// </summary>
@@ -51,13 +60,15 @@ namespace SchoolWebApp.Domain.Models
         /// code, et les supprimer arrêterait un envoi sans rien dire.
         /// </summary>
         public static bool EstRelieAUnEnvoi(string? code) =>
-            code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise;
+            code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise
+                or EssaiNonCommence or EssaiNonCommenceSansEnfant;
 
         /// <summary>
         /// PARTI SUR UN ÉVÉNEMENT, PAS À UNE HEURE (04/12/2026) : ni fréquence ni heure, un interrupteur seulement. Le
         /// planificateur ne le touche pas (`EnvoiGenerique` est faux).
         /// </summary>
-        public static bool SurEvenement(string? code) => code is PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise;
+        public static bool SurEvenement(string? code) => code is PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise
+            or EssaiNonCommence or EssaiNonCommenceSansEnfant;
 
         /// <summary>
         /// Un courriel automatique SANS règle d'envoi : Relance, Rappels — Camara,
@@ -88,6 +99,8 @@ namespace SchoolWebApp.Domain.Models
             PrelevementRefuse => "Le parent abonné dont le prélèvement vient d’être refusé, dès que Stripe le signale. Une seule fois par impayé : les nouvelles tentatives de Stripe ne renvoient pas de courriel.",
             ParrainageRecompense => "Le parrain, dès qu’un parent qui a utilisé son code de parrainage a payé son premier mois. Un courriel par filleul.",
             EssaiTempsEpuise => "Le parent en essai dès qu’il reste 3 minutes ou moins à son temps d’essai, une seule fois. Pas à celui qui a déjà une formule payante, ni à celui qui a déjà utilisé ESSAI10 ou reçu « Période d’essai ». Le bloc du code ESSAI10 seulement s’il a accepté les offres.",
+            EssaiNonCommence => "Le parent en essai qui a ajouté au moins un enfant mais n’a fait aucun cours : le lendemain de l’inscription à 18 h, puis une relance 2 jours plus tard à 18 h (objet « " + RelanceEssaiNonCommence.ObjetRelanceAvecEnfant + " ») s’il n’a toujours rien fait. Jamais plus de 2 courriels de ce type, envois manuels compris. Sans les administrateurs, les comptes de test, les adresses bannies ni ceux qui se sont désabonnés d’un courriel.",
+            EssaiNonCommenceSansEnfant => "Le parent en essai qui n’a ajouté aucun enfant et n’a fait aucun cours : le lendemain de l’inscription à 18 h, puis une relance 2 jours plus tard à 18 h (objet « " + RelanceEssaiNonCommence.ObjetRelanceSansEnfant + " ») s’il n’a toujours rien fait. Jamais plus de 2 courriels de ce type, envois manuels compris. Sans les administrateurs, les comptes de test, les adresses bannies ni ceux qui se sont désabonnés d’un courriel.",
             _ => null,
         };
 
@@ -300,6 +313,89 @@ namespace SchoolWebApp.Domain.Models
         public const string Envoye = "Envoye";
         public const string Echec = "Echec";
     }
+
+    /// <summary>
+    /// LA RELANCE « ESSAI PAS ENCORE COMMENCÉ » — Min's, le 07/12/2026 (Telegram 5236). Les règles figées par le
+    /// coordinateur, écrites ici une fois, sans base ni horloge (testables) :
+    /// - J+1 à 18 h (Paris) après l'inscription : version A si au moins un enfant non archivé, sinon B ;
+    /// - J+3 à 18 h : UNE relance, seulement si toujours aucun cours, au moins 2 jours après le premier courriel ;
+    /// - puis plus rien : jamais plus de 2 courriels de ce type par parent, ENVOIS MANUELS COMPRIS (le journal des mails,
+    ///   `JournalMail`, est la source de vérité : un envoi manuel du 07/12 compte comme le premier).
+    /// RATTRAPAGE BORNÉ : un serveur arrêté à 18 h rattrape le premier courriel le lendemain (J+2) et la relance jusqu'à
+    /// J+5 ; au-delà, rien — un parent inscrit depuis des semaines ne reçoit pas de relance tardive.
+    /// </summary>
+    public static class RelanceEssaiNonCommence
+    {
+        /// <summary>Les objets du premier courriel (templates de Mins, 07/12) et de la relance (objets « B » de Slimane).</summary>
+        public const string ObjetPremierAvecEnfant = "Le 1er cours de votre enfant l’attend";
+        public const string ObjetPremierSansEnfant = "Ajoutez votre enfant en 1 minute : son 1er cours l’attend";
+        public const string ObjetRelanceAvecEnfant = "Ses 30 minutes offertes sont toujours là";
+        public const string ObjetRelanceSansEnfant = "Il ne manque plus que votre enfant";
+
+        /// <summary>
+        /// LES TEMPLATES À ADOPTER : créés depuis l'écran par Mins le 07/12 (sans code), reconnus par les liens de leur
+        /// bouton (`utm_campaign=essai-non-commence` + `utm_content=avec-enfant` / `sans-enfant`). Adoptés une fois : ils
+        /// reçoivent leur code et passent dans « Automatique », où leur interrupteur arrête l'envoi.
+        /// </summary>
+        public const string MarqueurCampagne = "utm_campaign=essai-non-commence";
+        public const string MarqueurAvecEnfant = "utm_content=avec-enfant";
+        public const string MarqueurSansEnfant = "utm_content=sans-enfant";
+
+        /// <summary>Le plus de courriels de ce type qu'un parent puisse recevoir.</summary>
+        public const int Maximum = 2;
+
+        /// <summary>L'heure d'envoi (Paris) : de 18 h à 21 h, jamais plus tard le soir.</summary>
+        public static readonly TimeSpan Debut = TimeSpan.FromHours(18);
+        public static readonly TimeSpan Fin = TimeSpan.FromHours(21);
+
+        /// <summary>Tous les objets qui comptent comme « déjà reçu » dans le journal des mails.</summary>
+        public static readonly IReadOnlyList<string> Objets =
+            [ObjetPremierAvecEnfant, ObjetPremierSansEnfant, ObjetRelanceAvecEnfant, ObjetRelanceSansEnfant];
+
+        public static bool DansLaFenetre(DateTime heureParis) =>
+            heureParis.TimeOfDay >= Debut && heureParis.TimeOfDay < Fin;
+
+        /// <summary>Le jour d'inscription le plus ancien encore concerné aujourd'hui (relance rattrapée jusqu'à J+5).</summary>
+        public const int AgeMaxJours = 5;
+
+        /// <summary>
+        /// Ce qui part aujourd'hui : 0 rien, 1 le premier courriel, 2 la relance. Jours de Paris.
+        /// </summary>
+        public static int Etape(DateOnly aujourdhui, DateOnly inscription, int dejaRecus, DateOnly? dernierEnvoi)
+        {
+            var age = aujourdhui.DayNumber - inscription.DayNumber;
+
+            if (dejaRecus <= 0) return age is 1 or 2 ? 1 : 0;
+
+            if (dejaRecus == 1
+                && age is >= 3 and <= AgeMaxJours
+                && dernierEnvoi is { } dernier
+                && aujourdhui.DayNumber - dernier.DayNumber >= 2)
+            {
+                return 2;
+            }
+
+            return 0;
+        }
+
+        public static string Code(bool avecEnfant) =>
+            avecEnfant ? CodeModeleMail.EssaiNonCommence : CodeModeleMail.EssaiNonCommenceSansEnfant;
+
+        public static string Marqueur(string code) =>
+            code == CodeModeleMail.EssaiNonCommence ? MarqueurAvecEnfant : MarqueurSansEnfant;
+
+        public static string ObjetRelance(bool avecEnfant) => avecEnfant ? ObjetRelanceAvecEnfant : ObjetRelanceSansEnfant;
+    }
+
+    /// <summary>Un parent en essai sans aucun cours, inscrit récemment, avec ce qu'il a déjà reçu de cette relance.</summary>
+    public record CandidatEssaiNonCommence(
+        int ParentId,
+        string Mail,
+        string? Prenom,
+        DateTime InscritLeUtc,
+        int NombreEnfants,
+        int DejaRecus,
+        DateTime? DernierEnvoiUtc);
 
     /// <summary>Un parent à qui un courriel automatique doit partir.</summary>
     public record DestinataireAutomatique(

@@ -137,6 +137,75 @@ namespace SchoolWebApp.Dal.Repositories
             return ligne is null ? null : new DestinataireAutomatique(ligne.Id, ligne.Mail!.Trim(), ligne.Prenom, essai);
         }
 
+        public async Task<IReadOnlyList<CandidatEssaiNonCommence>> GetEssaiNonCommenceAsync(
+            DateTime inscritDepuisUtc, DateTime inscritAvantUtc, IReadOnlyCollection<string> objets,
+            IReadOnlyCollection<string> adressesExclues, DateTime maintenantUtc, CancellationToken ct = default)
+        {
+            var lignes = await RequeteEssaiNonCommence(inscritDepuisUtc, inscritAvantUtc, objets, adressesExclues, maintenantUtc)
+                .ToListAsync(ct);
+
+            return lignes
+                .Select(l => new CandidatEssaiNonCommence(
+                    l.Id, l.Mail!.Trim(), l.Prenom, l.DateCreation, l.Enfants, l.Recus.Count, l.Recus.Max()))
+                .ToList();
+        }
+
+        /// <summary>La requête seule : les tests vérifient sa traduction SQL Server (`ToQueryString`) sans base.</summary>
+        public IQueryable<LigneEssaiNonCommence> RequeteEssaiNonCommence(
+            DateTime inscritDepuisUtc, DateTime inscritAvantUtc, IReadOnlyCollection<string> objets,
+            IReadOnlyCollection<string> adressesExclues, DateTime maintenantUtc)
+        {
+            var sujets = objets.Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => o.Trim()).Distinct().ToList();
+            var exclues = adressesExclues.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim().ToLower()).Distinct().ToList();
+
+            return Joignables(null)
+                .Where(p => !p.EstAdministrateur
+                            && p.DateCreation >= inscritDepuisUtc
+                            && p.DateCreation < inscritAvantUtc
+                            && !exclues.Contains(p.Mail!.Trim().ToLower())
+
+                            // UN ESSAI EN COURS : Actif, non expiré, pas en pause.
+                            && p.Abonnements.Any(a => a.Offre!.EstEssai
+                                                      && a.Statut == StatutAbonnement.Actif
+                                                      && (a.DateFin == null || a.DateFin > maintenantUtc)
+                                                      && (a.PauseJusquau == null || a.PauseJusquau < maintenantUtc))
+
+                            // DÉJÀ ABONNÉ : rien à relancer.
+                            && !p.Abonnements.Any(a => !a.Offre!.EstEssai && a.Statut != StatutAbonnement.Resilie)
+
+                            // AUCUN COURS : ni conversation (enfants archivés compris), ni seconde consommée.
+                            && !_context.Conversations.Any(c => c.Eleve!.ParentId == p.Id)
+                            && !p.Abonnements.Any(a => a.Consommations.Any(c => c.SecondesConsommees > 0))
+
+                            // DÉSABONNÉ D'UN COURRIEL, QUEL QU'IL SOIT (comme `cible.sh`) ; COMPTE DE TEST (enfant « Test »).
+                            && !_context.DesabonnementsMail.Any(d => d.ParentId == p.Id)
+                            && !p.Eleves.Any(e => e.Prenom != null && e.Prenom.Contains("Test")))
+                .OrderBy(p => p.DateCreation)
+                .Select(p => new LigneEssaiNonCommence
+                {
+                    Id = p.Id,
+                    Mail = p.Mail,
+                    Prenom = p.Prenom,
+                    DateCreation = p.DateCreation,
+                    Enfants = p.Eleves.Count(e => e.ArchiveLe == null && e.AnonymiseLe == null),
+                    Recus = _context.JournalMails.Where(j => !j.EnCopie
+                                                             && (j.ParentId == p.Id || j.Destinataire == p.Mail)
+                                                             && sujets.Contains(j.Sujet))
+                        .Select(j => (DateTime?)j.DateEnvoi)
+                        .ToList(),
+                });
+        }
+
+        public sealed class LigneEssaiNonCommence
+        {
+            public int Id { get; init; }
+            public string? Mail { get; init; }
+            public string? Prenom { get; init; }
+            public DateTime DateCreation { get; init; }
+            public int Enfants { get; init; }
+            public List<DateTime?> Recus { get; init; } = [];
+        }
+
         public async Task<IReadOnlyList<DestinataireAutomatique>> GetAvisEssaiAsync(
             DateTime inscritApresUtc, DateTime inscritAvantUtc, int limite, CancellationToken ct = default) =>
             await Joignables(CategorieDesabonnement.Avis)

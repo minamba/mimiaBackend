@@ -423,6 +423,9 @@ builder.Services.AddSingleton<SchoolWebApp.Api.Services.Notifications.IJetonDesa
     SchoolWebApp.Api.Services.Notifications.JetonDesabonnement>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IEnvoisAutomatiquesService,
     SchoolWebApp.Api.Services.Notifications.EnvoisAutomatiquesService>();
+// La relance « essai pas encore commencé » (07/12/2026) : passée par le même planificateur, toutes les 5 minutes.
+builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IRelanceEssaiNonCommenceService,
+    SchoolWebApp.Api.Services.Notifications.RelanceEssaiNonCommenceService>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.EnvoisAutomatiquesWorker>();
 builder.Services.AddScoped<IBannissementRepository, BannissementRepository>();
 builder.Services.AddScoped<IVerrouBannissement, VerrouBannissement>();
