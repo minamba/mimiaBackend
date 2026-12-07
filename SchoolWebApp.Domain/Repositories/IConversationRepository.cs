@@ -6,6 +6,9 @@ namespace SchoolWebApp.Domain.Repositories
     {
         Task<IEnumerable<Conversation>> GetConversationsByEleveAsync(int eleveId);
 
+        /// <summary>L'élève a-t-il déjà ouvert au moins un cours ? (Reco 2, 07/12/2026 : le bouton du 1er cours.)</summary>
+        Task<bool> AUnCoursAsync(int eleveId, CancellationToken ct = default);
+
         Task<Conversation?> GetConversationByIdAsync(int id);
 
         Task<Conversation> AddConversationAsync(Conversation model);

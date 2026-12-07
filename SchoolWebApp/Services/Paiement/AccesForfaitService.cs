@@ -72,6 +72,23 @@ namespace SchoolWebApp.Api.Services.Paiement
         }
 
         /// <summary>
+        /// L'ESSAI A-T-IL ENCORE DES MINUTES POUR CET ENFANT ? (Reco 2, Min's, le 07/12/2026 : le bouton « Lancer mon
+        /// 1er cours ».) Même règle que le refus <c>EssaiEpuise</c> du quota : le pot de la famille OU la part de
+        /// l'enfant à zéro = essai épuisé. Faux hors essai, en pause, ou sans abonnement lisible.
+        /// </summary>
+        public async Task<bool> EssaiRestantPourEleveAsync(int eleveId, CancellationToken ct = default)
+        {
+            var parentId = await _credits.ParentDeLEleveAsync(eleveId, ct);
+            if (parentId is null) return false;
+
+            var etat = await _abonnements.GetEtatQuotaAsync(parentId.Value, ct);
+            if (etat is null || !etat.EstEssai || etat.EnPause || etat.MinutesRestantes <= 0) return false;
+
+            var enfant = etat.Enfants.FirstOrDefault(e => e.EleveId == eleveId);
+            return enfant is null || enfant.MinutesRestantes > 0;
+        }
+
+        /// <summary>
         /// LA CONSEILLÈRE D'ORIENTATION, SELON LA FORMULE — Camara, le 14/11/2026 : pas de conseillère avec Starter.
         /// L'ESSAI LA GARDE (Camara, le 15/11/2026, après l'avoir fermée le même jour) : on la découvre pendant l'essai,
         /// l'écran dit bien qu'elle n'est incluse qu'à partir de Solo.

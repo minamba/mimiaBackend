@@ -35,6 +35,9 @@ namespace SchoolWebApp.Dal.Repositories
             return entities.Select(Map).ToList();
         }
 
+        public Task<bool> AUnCoursAsync(int eleveId, CancellationToken ct = default) =>
+            _context.Conversations.AsNoTracking().AnyAsync(c => c.EleveId == eleveId, ct);
+
         public async Task<DomainConversation?> GetConversationByIdAsync(int id)
         {
             var entity = await _context.Conversations

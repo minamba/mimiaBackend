@@ -34,9 +34,10 @@ namespace SchoolWebApp.Api.Controllers
 
         [HttpGet]
         [AutoriseEleve]
-        [SwaggerResponse(200, "{ ouvert, motif, essaiFiches } — motif : essai, sans-forfait ou pause ; essaiFiches : libre, en-route, utilise (essai seulement).")]
+        [SwaggerResponse(200, "{ ouvert, motif, essaiFiches, premierCours } — motif : essai, sans-forfait ou pause ; essaiFiches : libre, en-route, utilise (essai seulement).")]
         public async Task<IActionResult> Lire(
-            int eleveId, [FromServices] IFichesDeCoursRepository fiches, CancellationToken ct)
+            int eleveId, [FromServices] IFichesDeCoursRepository fiches,
+            [FromServices] IConversationRepository conversations, CancellationToken ct)
         {
             if (await _resolveur.ResoudreEleveAsync(eleveId) is null) return NotFound();
 
@@ -54,7 +55,13 @@ namespace SchoolWebApp.Api.Controllers
             // LES PODCASTS SELON LA FORMULE (15/11/2026) : la carte reste, le clic dit qu'ils ne sont pas inclus.
             var podcasts = await _acces.PodcastsPourEleveAsync(eleveId, ct);
 
-            return Ok(new { ouvert = acces.Ouvert, motif = acces.Motif, essaiFiches, conseillere, podcasts });
+            // LE BOUTON « LANCER MON 1ER COURS » (Reco 2, Min's, le 07/12/2026) : en essai, avec des minutes encore là,
+            // et tant que l'enfant n'a jamais ouvert de cours. Abonné, essai épuisé ou un cours déjà fait : faux.
+            var premierCours = !acces.Ouvert && acces.Motif == AccesForfaitService.MotifEssai
+                && await _acces.EssaiRestantPourEleveAsync(eleveId, ct)
+                && !await conversations.AUnCoursAsync(eleveId, ct);
+
+            return Ok(new { ouvert = acces.Ouvert, motif = acces.Motif, essaiFiches, conseillere, podcasts, premierCours });
         }
     }
 }
