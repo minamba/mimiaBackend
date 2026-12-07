@@ -41,4 +41,9 @@
     <None Include="CorpusRejeu\corpus\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Réseaux lot 3 (07/12/2026) : le VRAI calendrier Instagram (BOM, 27 lignes), lu par CalendrierPublicationsTests. -->
+  <ItemGroup>
+    <None Include="CalendrierReseaux\*.csv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

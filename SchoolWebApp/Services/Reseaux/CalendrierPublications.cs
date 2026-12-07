@@ -14,6 +14,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
         /// <summary>« 2026-12-08T18:00 », heure de Paris.</summary>
         public DateTime? PrevuLe { get; set; }
         public string? Statut { get; set; }
+        public string? Legende { get; set; }
+        public string? LienVisuel { get; set; }
+        public string? Responsable { get; set; }
         public string? Notes { get; set; }
         public string? Lien { get; set; }
         public string? IdExterne { get; set; }
@@ -111,8 +114,24 @@ namespace SchoolWebApp.Api.Services.Reseaux
             if (!LienValide(e.Lien)) return "Le lien doit commencer par https://";
             if (e.Code is { Length: > 40 }) return "Code trop long.";
             if (e.Notes is { Length: > 4000 }) return "Notes trop longues.";
+            if (e.Legende is { Length: > 4000 }) return "Légende trop longue.";
+            if (e.LienVisuel is { Length: > 1000 }) return "Lien du visuel trop long.";
+            if (e.Responsable is { Length: > 100 }) return "Responsable trop long.";
             if (e.IdExterne is { Length: > 100 }) return "Identifiant trop long.";
             return null;
+        }
+
+        public const string MessagePublieSansLien = "Une publication « Publié » doit avoir son lien (https://…).";
+
+        /// <summary>
+        /// Cas figé 16 : « publié » EXIGE un lien. Contrôle de l'état FINAL (statut et lien envoyés, sinon ceux déjà en base).
+        /// Renvoie le message d'erreur, ou null.
+        /// </summary>
+        public static string? VerifierPublie(EntreePublication e, PublicationPrevue? existante)
+        {
+            var statut = e.Statut ?? existante?.Statut ?? "prevu";
+            var lien = e.Lien is not null ? e.Lien : existante?.Lien;
+            return statut == "publie" && string.IsNullOrWhiteSpace(lien) ? MessagePublieSansLien : null;
         }
 
         /// <summary>Applique les champs FOURNIS (null = inchangé). Passer en « publié » sans date → maintenant.</summary>
@@ -124,6 +143,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
             if (e.Titre is not null) p.Titre = e.Titre.Trim();
             if (e.PrevuLe is { } d) p.PrevuLe = DateTime.SpecifyKind(new DateTime(d.Year, d.Month, d.Day, d.Hour, d.Minute, 0), DateTimeKind.Unspecified);
             if (e.Notes is not null) p.Notes = string.IsNullOrWhiteSpace(e.Notes) ? null : e.Notes;
+            if (e.Legende is not null) p.Legende = string.IsNullOrWhiteSpace(e.Legende) ? null : e.Legende;
+            if (e.LienVisuel is not null) p.LienVisuel = string.IsNullOrWhiteSpace(e.LienVisuel) ? null : e.LienVisuel.Trim();
+            if (e.Responsable is not null) p.Responsable = string.IsNullOrWhiteSpace(e.Responsable) ? null : e.Responsable.Trim();
             if (e.Lien is not null) p.Lien = string.IsNullOrWhiteSpace(e.Lien) ? null : e.Lien.Trim();
             if (e.IdExterne is not null) p.IdExterne = string.IsNullOrWhiteSpace(e.IdExterne) ? null : e.IdExterne.Trim();
             if (e.Statut is not null)
@@ -139,74 +161,117 @@ namespace SchoolWebApp.Api.Services.Reseaux
         public sealed record LigneCsv(int Numero, EntreePublication Entree);
 
         /// <summary>
-        /// Lit le CSV (séparateur « ; » ou « , », guillemets acceptés, 1re ligne = en-têtes). Les lignes au statut
-        /// « remplaçant » sont ÉCARTÉES (comptées dans <paramref name="ignorees"/>), comme les lignes sans date ou sans titre.
+        /// Lit le CSV (séparateur « ; » ou « , », guillemets acceptés, BOM toléré, 1re ligne = en-têtes) — en-têtes du
+        /// vrai calendrier : id, reseau, date, heure, type, contenu, source, repli_fichier, fichier_pret, accroche_1re_image,
+        /// objectif, accroche_legende, legende_fichier, condition, statut.
+        /// - titre = titre, sinon accroche_legende, sinon accroche_1re_image (sauf « aucune… » / « (… »), sinon objectif,
+        ///   sinon « Format id » : une ligne avec une date n'est JAMAIS écartée faute de titre ;
+        /// - legende = accroche_legende (ou legende / caption) ; lien_visuel = contenu ; notes = condition + objectif
+        ///   (jamais un chemin de fichier : legende_fichier, source, repli_fichier ne sont pas repris) ;
+        /// - « remplaçant » (ex. IG-R1) et lignes sans date lisible : ÉCARTÉES (comptées dans <paramref name="ignorees"/>) ;
+        /// - « publié » sans lien → importé « prêt » (cas figé 16 : publié exige un lien).
         /// </summary>
         public static List<LigneCsv> LireCsv(string csv, int anneeParDefaut, out int ignorees, List<string> remarques)
         {
             ignorees = 0;
             var resultat = new List<LigneCsv>();
-            var lignes = csv.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')
+            var lignes = csv.TrimStart('\uFEFF').Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')
                 .Select((t, i) => (t, n: i + 1)).Where(l => !string.IsNullOrWhiteSpace(l.t)).ToList();
             if (lignes.Count < 2) { remarques.Add("CSV vide."); return resultat; }
 
-            var entete = lignes[0].t.TrimStart('﻿');
+            var entete = lignes[0].t.TrimStart('\uFEFF');
             var sep = entete.Count(c => c == ';') >= entete.Count(c => c == ',') ? ';' : ',';
             if (entete.Count(c => c == '\t') > entete.Count(c => c == sep)) sep = '\t';
-            var colonnes = Decouper(entete, sep).Select(Simplifier).ToList();
+            var colonnes = Decouper(entete, sep).Select(c => Simplifier(c).Replace(' ', '_')).ToList();
 
-            int Col(params string[] noms)
+            // Nom exact d'abord ; « debut » accepte aussi un en-tête qui COMMENCE par le nom (jamais pour legende/lien/
+            // accroche : « legende_fichier », « lien_visuel » et « accroche_1re_image » sont d'autres colonnes).
+            int Col(bool debut, params string[] noms)
             {
                 foreach (var n in noms)
                 {
-                    var i = colonnes.FindIndex(c => c == n);
+                    var i = colonnes.IndexOf(n);
                     if (i >= 0) return i;
                 }
-                foreach (var n in noms)
-                {
-                    var i = colonnes.FindIndex(c => c.StartsWith(n));
-                    if (i >= 0) return i;
-                }
+                if (debut)
+                    foreach (var n in noms)
+                    {
+                        var i = colonnes.FindIndex(c => c.StartsWith(n));
+                        if (i >= 0) return i;
+                    }
                 return -1;
             }
-            int cCode = Col("id", "code", "ref", "reference", "n°", "numero", "num"),
-                cDate = Col("date", "jour", "date prevue", "date de publication"),
-                cHeure = Col("heure", "horaire"),
-                cReseau = Col("reseau", "plateforme", "canal"),
-                cFormat = Col("format", "type"),
-                cTitre = Col("titre", "sujet", "accroche", "hook", "theme", "idee"),
-                cStatut = Col("statut", "etat"),
-                cNotes = Col("legende", "notes", "note", "caption", "texte", "description"),
-                cLien = Col("lien", "url", "permalink");
-            if (cDate < 0 || cTitre < 0) { remarques.Add("Colonnes « date » et « titre » introuvables dans l'en-tête."); return resultat; }
+            int cCode = Col(false, "id", "code", "ref", "reference", "n°", "numero", "num"),
+                cDate = Col(true, "date", "jour", "date_prevue", "date_de_publication"),
+                cHeure = Col(true, "heure", "horaire"),
+                cReseau = Col(true, "reseau", "plateforme", "canal"),
+                cFormat = Col(false, "format", "type"),
+                cTitre = Col(false, "titre", "sujet", "theme"),
+                cAccrocheLegende = Col(false, "accroche_legende"),
+                cAccrocheImage = Col(false, "accroche_1re_image", "accroche", "hook"),
+                cObjectif = Col(false, "objectif"),
+                cCondition = Col(false, "condition"),
+                cLegende = Col(false, "legende", "caption"),
+                cLienVisuel = Col(false, "lien_visuel", "contenu", "visuel"),
+                cResponsable = Col(false, "responsable", "qui"),
+                cStatut = Col(true, "statut", "etat"),
+                cNotes = Col(false, "notes", "note", "description"),
+                cLien = Col(false, "lien", "url", "permalink", "lien_publication");
+            if (cDate < 0) { remarques.Add("Colonne « date » introuvable dans l'en-tête."); return resultat; }
 
             foreach (var (t, n) in lignes.Skip(1))
             {
                 var v = Decouper(t, sep);
                 string? Val(int i) => i >= 0 && i < v.Count && !string.IsNullOrWhiteSpace(v[i]) ? v[i].Trim() : null;
 
+                var code = Couper(Val(cCode), 40);
                 var statutBrut = Val(cStatut);
-                if (EstRemplacant(statutBrut)) { ignorees++; remarques.Add($"Ligne {n} ({Val(cCode) ?? "?"}) : remplaçant, non importé."); continue; }
+                if (EstRemplacant(statutBrut)) { ignorees++; remarques.Add($"Ligne {n} ({code ?? "?"}) : remplaçant, non importé."); continue; }
 
                 var date = LireDate(Val(cDate), Val(cHeure), anneeParDefaut);
-                var titre = Val(cTitre);
-                if (date is null || titre is null) { ignorees++; remarques.Add($"Ligne {n} : date ou titre illisible, ignorée."); continue; }
+                if (date is null) { ignorees++; remarques.Add($"Ligne {n} ({code ?? "?"}) : date illisible, ignorée."); continue; }
 
+                var formatBrut = Val(cFormat);
+                var format = Format(formatBrut);
+                var accrocheImage = Val(cAccrocheImage);
+                if (accrocheImage is not null && (Simplifier(accrocheImage).StartsWith("aucune") || accrocheImage.StartsWith('('))) accrocheImage = null;
+                var objectif = Val(cObjectif);
+                var titre = Val(cTitre) ?? Val(cAccrocheLegende) ?? accrocheImage ?? objectif
+                    ?? $"{Majuscule(formatBrut ?? format)} {code}".Trim();
+
+                var notes = string.Join("\n", new[]
+                {
+                    Val(cNotes),
+                    Val(cCondition) is { } cond ? $"Condition : {cond}" : null,
+                    objectif is not null ? $"Objectif : {objectif}" : null,
+                }.Where(x => x is not null));
+
+                var statut = Statut(statutBrut) ?? "prevu";
                 var lien = Val(cLien);
+                if (!LienValide(lien)) lien = null;
+                if (statut == "publie" && lien is null) { statut = "pret"; remarques.Add($"Ligne {n} ({code ?? "?"}) : « publié » sans lien, importée « prêt »."); }
+
                 resultat.Add(new LigneCsv(n, new EntreePublication
                 {
-                    Code = Val(cCode) is { } code ? code[..Math.Min(code.Length, 40)] : null,
+                    Code = code,
                     Reseau = Reseau(Val(cReseau)),
-                    Format = Format(Val(cFormat)),
-                    Titre = titre.Length > 300 ? titre[..300] : titre,
+                    Format = format,
+                    Titre = Couper(titre, 300),
                     PrevuLe = date,
-                    Statut = Statut(statutBrut) ?? "prevu",
-                    Notes = Val(cNotes) is { } no ? (no.Length > 4000 ? no[..4000] : no) : null,
-                    Lien = LienValide(lien) ? lien : null,
+                    Statut = statut,
+                    Legende = Couper(Val(cAccrocheLegende) ?? Val(cLegende), 4000),
+                    LienVisuel = Couper(Val(cLienVisuel), 1000),
+                    Responsable = Couper(Val(cResponsable), 100),
+                    Notes = notes.Length == 0 ? null : Couper(notes, 4000),
+                    Lien = lien,
                 }));
             }
             return resultat;
         }
+
+        private static string? Couper(string? x, int max) => x is null ? null : x.Length > max ? x[..max] : x;
+
+        private static string Majuscule(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
         public static List<string> Decouper(string ligne, char sep)
         {

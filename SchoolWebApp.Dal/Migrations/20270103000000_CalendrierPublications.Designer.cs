@@ -4817,10 +4817,20 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasColumnType("nvarchar(100)")
                         .HasColumnName("id_externe");
 
+                    b.Property<string>("Legende")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)")
+                        .HasColumnName("legende");
+
                     b.Property<string>("Lien")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)")
                         .HasColumnName("lien");
+
+                    b.Property<string>("LienVisuel")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("lien_visuel");
 
                     b.Property<DateTime>("MajLe")
                         .HasColumnType("datetime2")
@@ -4844,6 +4854,11 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)")
                         .HasColumnName("reseau");
+
+                    b.Property<string>("Responsable")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("responsable");
 
                     b.Property<string>("Statut")
                         .IsRequired()

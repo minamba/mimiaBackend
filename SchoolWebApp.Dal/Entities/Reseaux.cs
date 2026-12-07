@@ -103,7 +103,14 @@ namespace SchoolWebApp.Dal.Entities
         /// <summary>Jour et heure prévus, heure de PARIS (ce que l'équipe a écrit dans son calendrier).</summary>
         public DateTime PrevuLe { get; set; }
         public string Statut { get; set; } = "prevu";
+        /// <summary>Texte de la légende à publier (plan §2.3/§4).</summary>
+        public string? Legende { get; set; }
+        /// <summary>Où trouver le visuel : chemin du dossier de livraison ou lien (texte libre, jamais rendu cliquable).</summary>
+        public string? LienVisuel { get; set; }
+        /// <summary>Qui s'en occupe (texte : « Slimane »).</summary>
+        public string? Responsable { get; set; }
         public string? Notes { get; set; }
+        /// <summary>Lien de la publication une fois en ligne : OBLIGATOIRE pour le statut « publie ».</summary>
         public string? Lien { get; set; }
         public string? IdExterne { get; set; }
         public DateTime? PublieLe { get; set; }
@@ -214,6 +221,9 @@ namespace SchoolWebApp.Dal.Entities
                 entity.Property(e => e.Titre).IsRequired().HasMaxLength(300).HasColumnName("titre");
                 entity.Property(e => e.PrevuLe).HasColumnName("prevu_le");
                 entity.Property(e => e.Statut).IsRequired().HasMaxLength(20).HasColumnName("statut");
+                entity.Property(e => e.Legende).HasMaxLength(4000).HasColumnName("legende");
+                entity.Property(e => e.LienVisuel).HasMaxLength(1000).HasColumnName("lien_visuel");
+                entity.Property(e => e.Responsable).HasMaxLength(100).HasColumnName("responsable");
                 entity.Property(e => e.Notes).HasMaxLength(4000).HasColumnName("notes");
                 entity.Property(e => e.Lien).HasMaxLength(1000).HasColumnName("lien");
                 entity.Property(e => e.IdExterne).HasMaxLength(100).HasColumnName("id_externe");

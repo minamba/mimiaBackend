@@ -302,6 +302,9 @@ namespace SchoolWebApp.Api.Controllers
             p.Titre,
             prevuLe = p.PrevuLe.ToString("yyyy-MM-ddTHH:mm"),
             p.Statut,
+            p.Legende,
+            p.LienVisuel,
+            p.Responsable,
             p.Notes,
             p.Lien,
             p.IdExterne,
@@ -400,6 +403,7 @@ namespace SchoolWebApp.Api.Controllers
         {
             var erreur = CalendrierPublications.Verifier(e, ajout: true);
             if (erreur is not null) return (400, new { message = erreur });
+            if (CalendrierPublications.VerifierPublie(e!, null) is { } sansLien) return (400, new { message = sansLien });
             var code = string.IsNullOrWhiteSpace(e!.Code) ? null : e.Code.Trim();
             if (code is not null && await _db.PublicationsPrevues.AnyAsync(x => x.Code == code, ct))
                 return (409, new { message = $"Le code {code} existe déjà." });
@@ -416,6 +420,7 @@ namespace SchoolWebApp.Api.Controllers
             var erreur = CalendrierPublications.Verifier(e, ajout: false);
             if (erreur is not null) return (400, new { message = erreur });
             if (e!.Titre is not null && string.IsNullOrWhiteSpace(e.Titre)) return (400, new { message = "Le titre est obligatoire." });
+            if (CalendrierPublications.VerifierPublie(e, p) is { } sansLien) return (400, new { message = sansLien });
             var code = string.IsNullOrWhiteSpace(e.Code) ? null : e.Code.Trim();
             if (code is not null && code != p.Code && await _db.PublicationsPrevues.AnyAsync(x => x.Code == code && x.Id != p.Id, ct))
                 return (409, new { message = $"Le code {code} existe déjà." });
