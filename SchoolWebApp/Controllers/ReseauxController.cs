@@ -114,7 +114,44 @@ namespace SchoolWebApp.Api.Controllers
             if (lignes.Count > 0 && (dernier is null || lignes.Max(l => l.ReleveLe) > dernier)) dernier = lignes.Max(l => l.ReleveLe);
 
             var parPub = lignes.ToLookup(l => l.ElementId);
-            var pubs = elements.Where(e => e.Type == "pub").Select(p =>
+
+            // LES PASTILLES D'OTHMAN (lot 2) : jugées sur TOUT l'historique de la pub, jamais sur la période affichée.
+            var paris = FuseauParis();
+            var maintenant = DateTime.UtcNow;
+            var dernierCollecte = lignes.Count > 0 ? lignes.Max(l => l.ReleveLe) : maintenant;
+            var releveParis = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(dernierCollecte, DateTimeKind.Utc), paris);
+            var jourReleve = DateOnly.FromDateTime(releveParis);
+            var essaisBase48h = await _db.ReperesMeta.AsNoTracking()
+                .CountAsync(r => r.EssaiEnvoyeLe != null && r.EssaiEnvoyeLe >= maintenant.AddHours(-48), ct);
+
+            (string? Nom, int? Id) Campagne(int? idParent)
+            {
+                var parent = idParent is { } i ? parId.GetValueOrDefault(i) : null;
+                if (parent?.Type == "campagne") return (parent.Nom, parent.Id);
+                var c = parent?.ParentElementId is { } ic ? parId.GetValueOrDefault(ic) : null;
+                return (c?.Nom, c?.Id);
+            }
+            var pubsMeta = elements.Where(e => e.Type == "pub").ToList();
+            var essaisParCampagne = pubsMeta.GroupBy(p => Campagne(p.ParentElementId).Id ?? 0).ToDictionary(
+                g => g.Key,
+                g => (
+                    Tout: g.Sum(p => parPub[p.Id].Sum(l => l.EssaisMeta ?? 0)),
+                    Recents: g.Sum(p => parPub[p.Id].Where(l => l.Jour >= jourReleve.AddDays(-1)).Sum(l => l.EssaisMeta ?? 0))));
+            var fiables = essaisParCampagne.ToDictionary(k => k.Key, k => SeuilsOthman.SuiviFiable(k.Value.Tout, k.Value.Recents, essaisBase48h));
+
+            Pastille Juger(int idPub, string? statut, int? idParent)
+            {
+                var hist = parPub[idPub].ToList();
+                var (nomCampagne, idCampagne) = Campagne(idParent);
+                var parJour = hist.GroupBy(l => l.Jour).ToDictionary(g => g.Key, g => g.Sum(l => l.Depense ?? 0m));
+                return SeuilsOthman.Juger(new PubAJuger(
+                    statut, nomCampagne, hist.Sum(l => l.Depense ?? 0m), hist.Sum(l => l.Impressions ?? 0), hist.Sum(l => l.ClicsLien ?? 0),
+                    hist.Sum(l => l.EssaisMeta ?? 0), hist.Sum(l => l.AbonnementsMeta ?? 0),
+                    SeuilsOthman.Depense24h(parJour, jourReleve, releveParis.TimeOfDay.TotalHours)),
+                    fiables.GetValueOrDefault(idCampagne ?? 0));
+            }
+
+            var pubs = pubsMeta.Select(p =>
             {
                 var ensemble = p.ParentElementId is { } ide ? parId.GetValueOrDefault(ide) : null;
                 var campagne = ensemble?.ParentElementId is { } idc ? parId.GetValueOrDefault(idc) : null;
@@ -137,6 +174,7 @@ namespace SchoolWebApp.Api.Controllers
                     compte = comptes.FirstOrDefault(c => c.Id == p.CompteId)?.IdExterne,
                     campagne = campagne is null ? null : new { campagne.Id, campagne.Nom, campagne.Statut },
                     ensemble = ensemble is null ? null : new { ensemble.Id, ensemble.Nom, ensemble.Statut },
+                    pastille = Juger(p.Id, p.Statut, p.ParentElementId),
                     jours = jours.Select(j => new
                     {
                         jour = j.Jour.ToString("yyyy-MM-dd"),
@@ -165,7 +203,91 @@ namespace SchoolWebApp.Api.Controllers
             {
                 dernierReleve = dernier is { } dr ? DateTime.SpecifyKind(dr, DateTimeKind.Utc) : (DateTime?)null,
                 essaisBase,
+                essaisBase48h,
+                suivi = fiables.ToDictionary(f => f.Key.ToString(), f => f.Value ? "A" : "B"),
                 pubs,
+            });
+        }
+
+        public static TimeZoneInfo FuseauParis() =>
+            TimeZoneInfo.FindSystemTimeZoneById(OperatingSystem.IsWindows() ? "Romance Standard Time" : "Europe/Paris");
+
+        public static readonly string[] TypesInstagram = ["post", "reel", "carrousel", "story"];
+
+        /// <summary>
+        /// INSTAGRAM (lot 2) : le compte (abonnés jour par jour, à partir du 1er relevé : cas 14) et ses publications
+        /// avec leurs TOTAUX jour par jour (chiffres cumulés depuis la publication). Le gain du jour se calcule à l'écran
+        /// (cas 12). Une mesure non fournie par Instagram reste null → « — » (cas 13). Aucune donnée de parent (cas 20).
+        /// </summary>
+        [HttpGet("instagram")]
+        public async Task<IActionResult> Instagram(CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+
+            const string reseau = "instagram";
+            var comptes = await _db.ReseauComptes.AsNoTracking().Where(c => c.Reseau == reseau)
+                .Select(c => new { c.Id, c.IdExterne, c.Nom }).ToListAsync(ct);
+            var idsComptes = comptes.Select(c => c.Id).ToList();
+            var comptesJour = await _db.ReseauComptesJour.AsNoTracking()
+                .Where(c => idsComptes.Contains(c.CompteId))
+                .OrderBy(c => c.Jour)
+                .Select(c => new { c.CompteId, c.Jour, c.Abonnes, c.Publications, c.ReleveLe })
+                .ToListAsync(ct);
+
+            var elements = await _db.ReseauElements.AsNoTracking()
+                .Where(e => e.Reseau == reseau && TypesInstagram.Contains(e.Type))
+                .Select(e => new { e.Id, e.IdExterne, e.Type, e.Nom, e.Statut, e.Lien, e.VignetteUrl, e.PublieLe, e.CompteId, e.MajLe })
+                .ToListAsync(ct);
+            var ids = elements.Select(e => e.Id).ToList();
+            var lignes = await _db.ReseauRelevesJour.AsNoTracking()
+                .Where(r => ids.Contains(r.ElementId))
+                .OrderBy(r => r.Jour)
+                .Select(r => new
+                {
+                    r.ElementId, r.Jour, r.Vues, r.Portee, r.Jaime, r.Commentaires, r.Enregistrements, r.Partages,
+                    r.DureeMoyenneVueMs, r.TauxPassage, r.ReleveLe,
+                })
+                .ToListAsync(ct);
+
+            DateTime? dernier = null;
+            foreach (var d in elements.Select(e => (DateTime?)e.MajLe).Concat(comptesJour.Select(c => (DateTime?)c.ReleveLe)))
+                if (d is { } v && (dernier is null || v > dernier)) dernier = v;
+
+            var paris = FuseauParis();
+            var parElement = lignes.ToLookup(l => l.ElementId);
+            return Ok(new
+            {
+                dernierReleve = dernier is { } dr ? DateTime.SpecifyKind(dr, DateTimeKind.Utc) : (DateTime?)null,
+                comptes = comptes.Select(c => new
+                {
+                    c.Id,
+                    c.IdExterne,
+                    c.Nom,
+                    jours = comptesJour.Where(j => j.CompteId == c.Id)
+                        .Select(j => new { jour = j.Jour.ToString("yyyy-MM-dd"), j.Abonnes, j.Publications }),
+                }),
+                publications = elements
+                    .OrderByDescending(e => e.PublieLe ?? DateTime.MinValue)
+                    .Select(e => new
+                    {
+                        e.Id,
+                        e.IdExterne,
+                        e.Type,
+                        e.Nom,
+                        e.Statut,
+                        e.Lien,
+                        e.VignetteUrl,
+                        publieLe = e.PublieLe is { } pl ? DateTime.SpecifyKind(pl, DateTimeKind.Utc) : (DateTime?)null,
+                        // le jour de publication À PARIS (cas 12 : ce jour-là, gain = total)
+                        jourPublication = e.PublieLe is { } pj
+                            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(pj, DateTimeKind.Utc), paris)).ToString("yyyy-MM-dd")
+                            : null,
+                        jours = parElement[e.Id].Select(l => new
+                        {
+                            jour = l.Jour.ToString("yyyy-MM-dd"),
+                            l.Vues, l.Portee, l.Jaime, l.Commentaires, l.Enregistrements, l.Partages, l.DureeMoyenneVueMs, l.TauxPassage,
+                        }),
+                    }),
             });
         }
     }

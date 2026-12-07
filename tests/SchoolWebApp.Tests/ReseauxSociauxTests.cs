@@ -286,5 +286,136 @@ namespace SchoolWebApp.Tests
             var p2 = pubs.Single(p => p.GetProperty("IdExterne").GetString() == "P2");
             Assert.Empty(p2.GetProperty("jours").EnumerateArray());
         }
+        // ---------------------------------------------------------------- lot 2 : pastilles d'Othman (cas 11)
+
+        private static PubAJuger Pub(decimal dep, long impr, long clics, int essais = 0, int abos = 0, decimal dep24 = 5m, string statut = "ACTIVE", string campagne = "CBO principale") =>
+            new(statut, campagne, dep, impr, clics, essais, abos, dep24);
+
+        [Fact]
+        public void Cas11_JeuB_EtatDu0212_CommeOthman()
+        {
+            // montants Meta ; × 1,20 = coût réel HT d'Othman
+            Assert.Equal("vert", SeuilsOthman.Juger(Pub(15.40m / 1.2m, 1726, 28), false).Code);           // Fil rouge 1,62 % / 0,55 €
+            var bulle = SeuilsOthman.Juger(Pub(6.60m / 1.2m, 694, 14), false);                               // La Bulle vide
+            Assert.Equal("trop_tot", bulle.Code);
+            Assert.Equal("vert", bulle.Tendance);
+            Assert.Equal("veille", SeuilsOthman.Juger(Pub(3.53m / 1.2m, 403, 2, dep24: 0.16m / 1.2m), false).Code); // La Boucle
+        }
+
+        [Theory]
+        [InlineData(20, 2000, 10, "rouge")]   // CTR 0,5 %
+        [InlineData(20, 1000, 15, "rouge")]   // CTR 1,5 % mais CPC 1,60 €
+        [InlineData(10, 1000, 10, "rouge")]   // CTR 1 % mais CPC réel 1,20 € > 1,00 €
+        [InlineData(10, 1000, 14, "jaune")]   // CTR 1,4 %, CPC 0,86 € → surveiller
+        [InlineData(10, 1000, 20, "vert")]    // CTR 2 %, CPC 0,60 €
+        public void Cas11_JeuB_Seuils(decimal dep, long impr, long clics, string attendu)
+        {
+            Assert.Equal(attendu, SeuilsOthman.Juger(Pub(dep, impr, clics), false).Code);
+        }
+
+        [Theory]
+        [InlineData(10, 0, 0, "rouge")]    // 12 € réels, 0 essai
+        [InlineData(8, 0, 0, "jaune")]     // 9,60 € réels, 0 essai : pas encore 12 €
+        [InlineData(20, 2, 0, "rouge")]    // 24 € réels, 12 €/essai > 8 € après 16 €
+        [InlineData(20, 4, 0, "jaune")]    // 6 €/essai
+        [InlineData(20, 8, 0, "vert")]     // 3 €/essai
+        [InlineData(60, 20, 1, "rouge")]   // 72 € réels, 72 € par abonné > 40 €
+        [InlineData(60, 20, 2, "vert")]    // 36 € par abonné, 3,60 €/essai
+        public void Cas11_JeuA_Seuils(decimal dep, int essais, int abos, string attendu) =>
+            Assert.Equal(attendu, SeuilsOthman.Juger(Pub(dep, 5000, 100, essais, abos), true).Code);
+
+        [Fact]
+        public void Cas11_PasDePastilleSurInactiveNiInteraction_EtTropTotJamaisRouge()
+        {
+            Assert.Equal("inactive", SeuilsOthman.Juger(Pub(50, 5000, 5, statut: "PAUSED"), false).Code);
+            Assert.Equal("hors_seuils", SeuilsOthman.Juger(Pub(50, 5000, 5, campagne: "Interaction Q1 devoirs"), false).Code);
+            var tot = SeuilsOthman.Juger(Pub(5, 5000, 1), false); // 6 € réels < 8 € : jamais 🔴, tendance rouge
+            Assert.Equal("trop_tot", tot.Code);
+            Assert.Equal("rouge", tot.Tendance);
+            Assert.Equal("trop_tot", SeuilsOthman.Juger(Pub(50, 700, 20), false).Code); // < 800 impressions
+        }
+
+        [Fact]
+        public void Cas11_SuiviFiable_Et_Depense24h()
+        {
+            Assert.False(SeuilsOthman.SuiviFiable(0, 0, 1)); // cas actuel : 0 essai vu, 1 en base
+            Assert.True(SeuilsOthman.SuiviFiable(3, 0, 0));
+            Assert.True(SeuilsOthman.SuiviFiable(3, 4, 5));
+            Assert.False(SeuilsOthman.SuiviFiable(3, 3, 5));
+            var j = new DateOnly(2026, 12, 7);
+            var parJour = new Dictionary<DateOnly, decimal> { [j] = 0.5m, [j.AddDays(-1)] = 2.4m, [j.AddDays(-2)] = 9m };
+            Assert.Equal(0.5m + 2.4m * 18m / 24m, SeuilsOthman.Depense24h(parJour, j, 6)); // relevé à 6 h
+        }
+
+        [Fact]
+        public async Task Cas11_PubsMeta_RenvoieLaPastille_SurToutLHistorique()
+        {
+            var nouveau = ContexteEnMemoire.Fabrique();
+            var auj = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, ReseauxController.FuseauParis()));
+            await using (var db = nouveau())
+                await new ReseauxReleves(db).EnregistrerAsync(
+                    Corps([("P1", auj.AddDays(-20).ToString("yyyy-MM-dd"), 30m, 0), ("P1", auj.ToString("yyyy-MM-dd"), 5m, 0)],
+                        DateTime.UtcNow.ToString("o")), DateTime.UtcNow, default);
+            await using var lecture = nouveau();
+            // période = aujourd'hui seulement : la pastille juge quand même les 35 € depuis le lancement
+            var r = await Controleur(lecture).PubsMeta(auj, auj, default);
+            var json = JsonDocument.Parse(JsonSerializer.Serialize(((ObjectResult)r).Value)).RootElement;
+            var p1 = json.GetProperty("pubs").EnumerateArray().Single(p => p.GetProperty("IdExterne").GetString() == "P1");
+            var pastille = p1.GetProperty("pastille");
+            Assert.Equal("rouge", pastille.GetProperty("Code").GetString()); // jeu B : 2000 impr., 20 clics → CTR 1 %, CPC 2,10 €
+            Assert.Equal("B", pastille.GetProperty("Jeu").GetString());
+            var p2 = json.GetProperty("pubs").EnumerateArray().Single(p => p.GetProperty("IdExterne").GetString() == "P2");
+            Assert.Equal("inactive", p2.GetProperty("pastille").GetProperty("Code").GetString());
+        }
+
+        // ---------------------------------------------------------------- lot 2 : Instagram
+
+        [Fact]
+        public async Task Instagram_RelevéEnregistré_PuisRelu_SansInventer()
+        {
+            var nouveau = ContexteEnMemoire.Fabrique();
+            var corps = new CorpsReleves
+            {
+                Version = 1, Reseau = "instagram", ReleveLe = DateTime.UtcNow,
+                Compte = new CompteEntrant { IdExterne = "1784", Nom = "@mimiaoff" },
+                Elements =
+                [
+                    new() { Type = "reel", IdExterne = "M1", Nom = "Reel devoirs", Statut = "PUBLIE", Lien = "https://www.instagram.com/reel/x/",
+                            PublieLe = new DateTime(2026, 12, 5, 23, 30, 0, DateTimeKind.Utc), Cumule = true },
+                    new() { Type = "post", IdExterne = "M2", Nom = "Post", Statut = "PUBLIE", PublieLe = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc), Cumule = true },
+                ],
+                Releves =
+                [
+                    new() { IdExterne = "M1", Jour = new DateOnly(2026, 12, 6), Vues = 100, Portee = 80, Jaime = 5, DureeMoyenneVueMs = 4200 },
+                    new() { IdExterne = "M1", Jour = new DateOnly(2026, 12, 7), Vues = 150, Portee = 110, Jaime = 7, DureeMoyenneVueMs = 4300 },
+                ],
+                ComptesJour = [new() { Jour = new DateOnly(2026, 12, 7), Abonnes = 321, Publications = 12 }],
+            };
+            Assert.Null(ReseauxReleves.Verifier(corps));
+            await using (var db = nouveau())
+                await new ReseauxReleves(db).EnregistrerAsync(corps, DateTime.UtcNow, default);
+
+            await using var lecture = nouveau();
+            var r = await Controleur(lecture).Instagram(default);
+            var json = JsonDocument.Parse(JsonSerializer.Serialize(((ObjectResult)r).Value)).RootElement;
+            var compte = json.GetProperty("comptes")[0];
+            Assert.Equal("@mimiaoff", compte.GetProperty("Nom").GetString());
+            Assert.Single(compte.GetProperty("jours").EnumerateArray()); // cas 14 : rien avant le 1er relevé
+            var pubs = json.GetProperty("publications").EnumerateArray().ToList();
+            Assert.Equal("M1", pubs[0].GetProperty("IdExterne").GetString()); // la plus récente d'abord
+            Assert.Equal("2026-12-06", pubs[0].GetProperty("jourPublication").GetString()); // 23h30 UTC = 00h30 à Paris
+            var j = pubs[0].GetProperty("jours")[1];
+            Assert.Equal(150, j.GetProperty("Vues").GetInt64());
+            Assert.Equal(JsonValueKind.Null, j.GetProperty("TauxPassage").ValueKind); // cas 13 : non fourni → null, jamais 0
+            Assert.Equal(JsonValueKind.Null, j.GetProperty("Enregistrements").ValueKind);
+        }
+
+        [Fact]
+        public async Task Instagram_SansDroit_403()
+        {
+            var nouveau = ContexteEnMemoire.Fabrique();
+            await using var db = nouveau();
+            Assert.Equal(403, Statut(await Controleur(db, superAdmin: false, onglets: ["parents"]).Instagram(default)));
+        }
     }
 }
