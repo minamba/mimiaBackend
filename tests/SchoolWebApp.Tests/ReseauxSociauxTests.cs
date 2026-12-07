@@ -294,19 +294,21 @@ namespace SchoolWebApp.Tests
         [Fact]
         public void Cas11_JeuB_EtatDu0212_CommeOthman()
         {
-            // montants Meta ; × 1,20 = coût réel HT d'Othman
-            Assert.Equal("vert", SeuilsOthman.Juger(Pub(15.40m / 1.2m, 1726, 28), false).Code);           // Fil rouge 1,62 % / 0,55 €
-            var bulle = SeuilsOthman.Juger(Pub(6.60m / 1.2m, 694, 14), false);                               // La Bulle vide
+            // montants Meta BRUTS (HT affichée par Meta), sans × 1,20 (décision d'Othman du 07/12)
+            Assert.Equal("vert", SeuilsOthman.Juger(Pub(15.40m, 1726, 28), false).Code);           // Fil rouge 1,62 % / 0,55 €
+            var bulle = SeuilsOthman.Juger(Pub(6.60m, 694, 14), false);                               // La Bulle vide
             Assert.Equal("trop_tot", bulle.Code);
             Assert.Equal("vert", bulle.Tendance);
-            Assert.Equal("veille", SeuilsOthman.Juger(Pub(3.53m / 1.2m, 403, 2, dep24: 0.16m / 1.2m), false).Code); // La Boucle
+            Assert.Equal("veille", SeuilsOthman.Juger(Pub(3.53m, 403, 2, dep24: 0.16m), false).Code); // La Boucle
         }
 
         [Theory]
         [InlineData(20, 2000, 10, "rouge")]   // CTR 0,5 %
         [InlineData(20, 1000, 15, "rouge")]   // CTR 1,5 % mais CPC 1,60 €
-        [InlineData(10, 1000, 10, "rouge")]   // CTR 1 % mais CPC réel 1,20 € > 1,00 €
-        [InlineData(10, 1000, 14, "jaune")]   // CTR 1,4 %, CPC 0,86 € → surveiller
+        [InlineData(12, 1000, 10, "rouge")]   // CTR 1 % mais CPC 1,20 € > 1,00 €
+        [InlineData(10, 1000, 10, "jaune")]   // CPC 1,00 € pile : pas rouge
+        [InlineData(84, 10000, 100, "jaune")] // CPC Meta 0,84 € : pas rouge (rouge à tort avec × 1,20)
+        [InlineData(10, 1000, 14, "jaune")]   // CTR 1,4 %, CPC 0,71 € → surveiller
         [InlineData(10, 1000, 20, "vert")]    // CTR 2 %, CPC 0,60 €
         public void Cas11_JeuB_Seuils(decimal dep, long impr, long clics, string attendu)
         {
@@ -316,13 +318,15 @@ namespace SchoolWebApp.Tests
         }
 
         [Theory]
-        [InlineData(10, 0, 0, "rouge")]    // 12 € réels, 0 essai
-        [InlineData(8, 0, 0, "jaune")]     // 9,60 € réels, 0 essai : pas encore 12 €
-        [InlineData(20, 2, 0, "rouge")]    // 24 € réels, 12 €/essai > 8 € après 16 €
-        [InlineData(20, 4, 0, "jaune")]    // 6 €/essai
-        [InlineData(20, 8, 0, "vert")]     // 3 €/essai
-        [InlineData(60, 20, 1, "rouge")]   // 72 € réels, 72 € par abonné > 40 €
-        [InlineData(60, 20, 2, "vert")]    // 36 € par abonné, 3,60 €/essai
+        [InlineData(12, 0, 0, "rouge")]    // 12 € Meta, 0 essai
+        [InlineData(11, 0, 0, "jaune")]    // 11 € Meta, 0 essai : pas encore 12 € (rouge à tort avec × 1,20)
+        [InlineData(20, 2, 0, "rouge")]    // 10 €/essai > 8 € après 16 €
+        [InlineData(15, 1, 0, "jaune")]    // 15 €/essai mais pas encore 16 € dépensés
+        [InlineData(16, 1, 0, "rouge")]    // 16 €/essai après 16 €
+        [InlineData(20, 4, 0, "jaune")]    // 5 €/essai
+        [InlineData(20, 8, 0, "vert")]     // 2,50 €/essai
+        [InlineData(60, 20, 1, "rouge")]   // 60 € par abonné > 40 €
+        [InlineData(60, 20, 2, "vert")]    // 30 € par abonné, 3 €/essai
         public void Cas11_JeuA_Seuils(decimal dep, int essais, int abos, string attendu)
         {
             var p = SeuilsOthman.Juger(Pub(dep, 5000, 100, essais, abos), true);
@@ -335,10 +339,14 @@ namespace SchoolWebApp.Tests
         {
             Assert.Equal("inactive", SeuilsOthman.Juger(Pub(50, 5000, 5, statut: "PAUSED"), false).Code);
             Assert.Equal("hors_seuils", SeuilsOthman.Juger(Pub(50, 5000, 5, campagne: "Interaction Q1 devoirs"), false).Code);
-            var tot = SeuilsOthman.Juger(Pub(5, 5000, 1), false); // 6 € réels < 8 € : jamais 🔴, tendance rouge
+            var tot = SeuilsOthman.Juger(Pub(5, 5000, 1), false); // 5 € < 8 € : jamais 🔴, tendance rouge
             Assert.Equal("trop_tot", tot.Code);
             Assert.Equal("rouge", tot.Tendance);
             Assert.Equal("trop_tot", SeuilsOthman.Juger(Pub(50, 700, 20), false).Code); // < 800 impressions
+            Assert.Equal("trop_tot", SeuilsOthman.Juger(Pub(7, 5000, 100), false).Code); // 7 € Meta : encore trop tôt (8,40 € avec × 1,20)
+            Assert.NotEqual("trop_tot", SeuilsOthman.Juger(Pub(8, 5000, 100), false).Code); // 8 € pile : on juge
+            Assert.Equal("veille", SeuilsOthman.Juger(Pub(50, 5000, 100, dep24: 0.90m), false).Code); // 0,90 €/24 h : veille (1,08 € avec × 1,20)
+            Assert.NotEqual("veille", SeuilsOthman.Juger(Pub(50, 5000, 100, dep24: 1m), false).Code);
         }
 
         [Fact]

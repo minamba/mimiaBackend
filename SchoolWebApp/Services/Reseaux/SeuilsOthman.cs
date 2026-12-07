@@ -16,11 +16,10 @@ namespace SchoolWebApp.Api.Services.Reseaux
     /// 0. moins de 1 € sur les dernières 24 h → « en veille Meta », on ne touche pas ;
     /// seuil minimal 8 € ET 800 impressions → sinon « trop tôt » (avec la tendance, comme dans le tableau d'Othman) ;
     /// jeu A (suivi fiable : coût par essai) ou jeu B (repli : CTR lien et CPC lien).
-    /// Tous les montants d'Othman sont HT = coût réel = dépense Meta × 1,20 (TVA autoliquidée non récupérable).
+    /// Tous les seuils se comparent à la dépense Meta BRUTE (HT affichée par Meta), SANS × 1,20 (décision d'Othman, 07/12/2026).
     /// </summary>
     public static class SeuilsOthman
     {
-        public const decimal FacteurCoutReel = 1.20m;
         public const decimal SeuilDepense = 8m;
         public const long SeuilImpressions = 800;
         public const decimal SeuilVeille24h = 1m;
@@ -44,8 +43,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 return new Pastille("inactive", null, "Pub non active : rien à juger.", null);
 
             var jeu = suiviFiable ? "A" : "B";
-            var depense = p.Depense * FacteurCoutReel;
-            var depense24h = p.Depense24h * FacteurCoutReel;
+            var depense = p.Depense;
+            var depense24h = p.Depense24h;
 
             if (depense24h < SeuilVeille24h)
                 return new Pastille("veille", jeu,
