@@ -10,6 +10,15 @@ namespace SchoolWebApp.Api.Services.Paiement
     /// <summary>Ce qu'il faut renvoyer au navigateur pour aller payer.</summary>
     public record OuvertureCaisse(string Url);
 
+    /// <summary>Une ligne du prochain prélèvement : `formule` (le mois à venir), `complement` (prorata d'une montée
+    /// de gamme), `deduction` (temps non utilisé de l'ancienne formule, déjà payé). Montants en centimes.</summary>
+    public record LigneProchaineFacture(string Nature, string Formule, long MontantCentimes, DateTime? Du, DateTime? Au);
+
+    /// <summary>Le prochain prélèvement, tel que Stripe le prévoit.</summary>
+    public record ProchaineFacture(
+        long MontantCentimes, DateTime? Le, IReadOnlyList<LigneProchaineFacture> Lignes, long RemiseCentimes,
+        long AvoirCentimes);
+
     public interface ICaisseStripeService
     {
         /// <summary>
@@ -47,6 +56,10 @@ namespace SchoolWebApp.Api.Services.Paiement
         /// client chez Stripe, donc rien à y consulter.
         /// </summary>
         Task<OuvertureCaisse?> OuvrirPortailAsync(int parentId, CancellationToken ct = default);
+
+        /// <summary>Aperçu Stripe du prochain prélèvement (07/12/2026). Null : rien à prélever ou Stripe muet.</summary>
+        Task<ProchaineFacture?> ProchaineFactureAsync(int parentId, CancellationToken ct = default) =>
+            Task.FromResult<ProchaineFacture?>(null);
 
         /// <summary>
         /// Coupe tout prélèvement à venir pour ce parent, sur-le-champ.
@@ -390,6 +403,51 @@ namespace SchoolWebApp.Api.Services.Paiement
         }
 
         /// <summary>
+        /// LE PROCHAIN PRÉLÈVEMENT, LIGNE PAR LIGNE (Camara, 07/12/2026) : « Mon forfait » montre à côté de la date de
+        /// renouvellement ce qui sera prélevé, et pourquoi quand ce n'est pas le prix de la formule (prorata d'une
+        /// montée de gamme, code promo, avoir). C'est l'APERÇU de Stripe, pas un calcul à nous : il dit exactement ce
+        /// que Stripe facturera, descente programmée comprise. Null : pas d'abonnement Stripe, ou Stripe muet.
+        /// </summary>
+        public async Task<ProchaineFacture?> ProchaineFactureAsync(int parentId, CancellationToken ct = default)
+        {
+            var reglages = _options.Value;
+            if (!reglages.EstConfigure) return null;
+
+            var identifiant = await _abonnements.AbonnementStripeCourantAsync(parentId, ct);
+            if (string.IsNullOrWhiteSpace(identifiant)) return null;
+
+            var client = FabriqueClient?.Invoke() ?? new StripeClient(reglages.CleSecrete);
+            var facture = await new InvoiceService(client).CreatePreviewAsync(
+                new InvoiceCreatePreviewOptions { Subscription = identifiant }, cancellationToken: ct);
+
+            var offres = (await _abonnements.GetOffresAsync(ct)).ToList();
+            string Formule(string? prixId) =>
+                offres.FirstOrDefault(o => prixId is not null
+                                           && (o.StripePrixMensuelId == prixId || o.StripePrixAnnuelId == prixId))
+                      ?.Libelle ?? "Abonnement";
+
+            var lignes = (facture.Lines?.Data ?? [])
+                .Select(l =>
+                {
+                    var prorata = l.Parent?.SubscriptionItemDetails?.Proration == true
+                                  || l.Parent?.InvoiceItemDetails?.Proration == true;
+                    var formule = Formule(l.Pricing?.PriceDetails?.PriceId ?? l.Pricing?.PriceDetails?.Price?.Id);
+                    var nature = !prorata ? "formule" : l.Amount < 0 ? "deduction" : "complement";
+                    return new LigneProchaineFacture(nature, formule, l.Amount, l.Period?.Start, l.Period?.End);
+                })
+                .ToList();
+
+            var remise = (facture.TotalDiscountAmounts ?? []).Sum(r => r.Amount);
+
+            // Un avoir du client (StartingBalance négatif) est pris avant le prélèvement : AmountDue le compte déjà.
+            var avoir = facture.StartingBalance < 0 ? -facture.StartingBalance : 0;
+
+            return new ProchaineFacture(
+                facture.AmountDue, facture.NextPaymentAttempt ?? facture.PeriodEnd, lignes, remise,
+                Math.Min(avoir, Math.Max(0, facture.Total)));
+        }
+
+        /// <summary>
         /// Change la formule d'un abonnement déjà en cours.
         ///
         /// LE DÉFAUT QUE ÇA CORRIGE
@@ -407,13 +465,10 @@ namespace SchoolWebApp.Api.Services.Paiement
         ///
         /// LA PRORATISATION
         /// ---------------
-        /// `create_prorations` : Stripe calcule la différence au prorata des
-        /// jours restants et la porte sur la PROCHAINE facture — en plus pour
-        /// une montée en gamme, en crédit pour une descente. Pas de
-        /// prélèvement immédiat, donc pas de carte qui peut être refusée au
-        /// moment précis où le parent clique. Le changement prend effet tout
-        /// de suite dans les deux cas ; c'est le règlement qui attend le
-        /// prochain cycle.
+        /// `always_invoice` (depuis le 07/12/2026) : une montée en gamme est
+        /// facturée et prélevée AU MOMENT DU CHANGEMENT, au prorata des jours
+        /// restants. Carte refusée : rien ne change (`error_if_incomplete`).
+        /// Une descente, elle, est programmée au renouvellement (plus bas).
         /// </summary>
         public async Task<EtatQuota?> ChangerDeFormuleAsync(
             int parentId, string codeOffre, string periodicite, CancellationToken ct = default)
@@ -507,7 +562,16 @@ namespace SchoolWebApp.Api.Services.Paiement
                     [
                         new SubscriptionItemOptions { Id = article.Id, Price = prixId },
                     ],
-                    ProrationBehavior = "create_prorations",
+                    // LA DIFFÉRENCE EST ENCAISSÉE TOUT DE SUITE (Camara, 07/12/2026). Avec `create_prorations`, le
+                    // complément d'une montée en gamme attendait la facture suivante : la famille Graa avait Duo dès
+                    // le 7/12 et ne devait payer ses 47,80 € que le 6/01 — résilier avant, c'était un mois de Duo
+                    // gratuit. `always_invoice` facture et prélève le prorata sur-le-champ.
+                    ProrationBehavior = "always_invoice",
+
+                    // Carte refusée (ou authentification exigée) : Stripe REFUSE toute la mise à jour, la formule ne
+                    // bouge pas, et la StripeException remonte avant `ChangerDeFormuleAsync` en base. Sans ça, Stripe
+                    // passerait l'abonnement en Duo avec une facture impayée.
+                    PaymentBehavior = "error_if_incomplete",
 
                     // Une résiliation programmée est levée : demander une autre
                     // formule, c'est vouloir continuer. La laisser courir

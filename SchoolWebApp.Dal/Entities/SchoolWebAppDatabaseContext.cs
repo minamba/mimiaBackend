@@ -435,6 +435,7 @@ namespace SchoolWebApp.Dal.Entities
                 entity.Property(e => e.DateCreation).HasColumnName("date_creation");
                 entity.Property(e => e.DerniereActivite).HasColumnName("derniere_activite");
                 entity.Property(e => e.ArchiveLe).HasColumnName("archive_le");
+                entity.Property(e => e.PoidsRepartition).HasColumnName("poids_repartition");
                 entity.Property(e => e.AnonymiseLe).HasColumnName("anonymise_le");
                 entity.Property(e => e.CodeAcces).HasMaxLength(16).HasColumnName("code_acces");
                 entity.Property(e => e.AccesSuspenduLe).HasColumnName("acces_suspendu_le");

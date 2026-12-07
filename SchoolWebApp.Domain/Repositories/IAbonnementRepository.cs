@@ -328,5 +328,14 @@ namespace SchoolWebApp.Domain.Repositories
 
         Task<bool> RembourserRechargeAsync(
             string paiementStripeId, CancellationToken ct = default);
+
+        /// <summary>
+        /// LE PARENT RÉPARTIT LES HEURES DU FORFAIT (07/12/2026) : minutes par enfant, gardées comme POIDS (la part
+        /// suit les recharges et les changements de formule). Null : retour à la répartition par défaut. Faux si un
+        /// enfant n'est pas du compte, ou s'il n'y a rien à répartir.
+        /// </summary>
+        Task<bool> RepartirLesHeuresAsync(
+            int parentId, IReadOnlyDictionary<int, int>? poids, CancellationToken ct = default) =>
+            Task.FromResult(false);
     }
 }

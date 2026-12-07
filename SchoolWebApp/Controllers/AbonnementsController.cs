@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using SchoolWebApp.Api.Services.Notifications;
 using SchoolWebApp.Api.Services.Paiement;
 using SchoolWebApp.Domain.Repositories;
+using Stripe;
 using Swashbuckle.AspNetCore.Annotations;
 
 namespace SchoolWebApp.Api.Controllers
@@ -214,7 +215,25 @@ namespace SchoolWebApp.Api.Controllers
                     accepte = verifie.Accepte;
                 }
 
-                var change = await caisse.ChangerDeFormuleAsync(parentId, offre, periodicite, ct);
+                // LA DIFFÉRENCE EST PRÉLEVÉE TOUT DE SUITE (07/12/2026) : une carte refusée fait refuser le
+                // changement par Stripe. Rien n'a bougé, ni chez Stripe ni en base ; le parent le lit à l'écran.
+                EtatQuota? change;
+                try
+                {
+                    change = await caisse.ChangerDeFormuleAsync(parentId, offre, periodicite, ct);
+                }
+                catch (StripeException ex) when (ex.StripeError?.Type == "card_error"
+                                                 || ex.HttpStatusCode == System.Net.HttpStatusCode.PaymentRequired)
+                {
+                    _logger.LogWarning(
+                        "Changement de formule refuse par Stripe pour le parent {ParentId} ({Offre}) : {Code}",
+                        parentId, offre, ex.StripeError?.Code ?? ex.StripeError?.DeclineCode);
+                    return StatusCode(402, new
+                    {
+                        message = "Le paiement de la différence a été refusé par votre banque : votre formule n’a pas changé. "
+                                  + "Mettez à jour votre carte dans « Mon forfait », puis réessayez.",
+                    });
+                }
 
                 if (change is not null)
                 {
@@ -414,6 +433,29 @@ namespace SchoolWebApp.Api.Controllers
         /// Trois écrans que Stripe fournit déjà, traduits et à jour. Les
         /// réécrire nous obligerait à manipuler des moyens de paiement.
         /// </summary>
+        [HttpGet("prochaine-facture")]
+        [Authorize]
+        [SwaggerResponse(200, "Le montant du prochain prélèvement et ses lignes.")]
+        [SwaggerResponse(204, "Aucun prélèvement prévu (essai, offert, résilié) ou Stripe indisponible.")]
+        public Task<IActionResult> ProchaineFacture(
+            [FromServices] ICaisseStripeService caisse, CancellationToken ct) =>
+            Executer(async parentId =>
+            {
+                // UN APERÇU, JAMAIS UN BLOCAGE : Stripe muet ou abonnement sans prochaine facture (résilié), le
+                // forfait s'affiche sans le montant plutôt qu'avec une erreur.
+                try
+                {
+                    var facture = await caisse.ProchaineFactureAsync(parentId, ct);
+                    return facture is null ? NoContent() : Ok(facture);
+                }
+                catch (StripeException ex)
+                {
+                    _logger.LogInformation(
+                        "Prochaine facture indisponible pour le parent {ParentId} : {Code}", parentId, ex.StripeError?.Code);
+                    return NoContent();
+                }
+            });
+
         [HttpPost("portail")]
         [Authorize]
         [SwaggerResponse(200, "L'adresse du portail.")]
@@ -439,6 +481,39 @@ namespace SchoolWebApp.Api.Controllers
         /// <summary>
         /// Met l'abonnement en pause pour un mois. Une fois par année glissante.
         /// </summary>
+        /// <summary>Une part choisie par le parent : l'enfant et ses minutes.</summary>
+        public record PartEnfant(int EleveId, int Minutes);
+
+        /// <summary>Le choix du parent. `Parts` absent ou vide : retour à la répartition par défaut.</summary>
+        public record DemandeRepartition(List<PartEnfant>? Parts);
+
+        /// <summary>
+        /// LE PARENT RÉPARTIT LES HEURES DU FORFAIT ENTRE SES ENFANTS (Camara, 07/12/2026) : tout sur un seul, plus
+        /// pour l'un que pour l'autre, ou retour aux parts égales. Rend le forfait recalculé.
+        /// </summary>
+        [HttpPut("repartition")]
+        [Authorize]
+        [SwaggerResponse(200, "Le forfait avec les nouvelles parts.", typeof(EtatQuota))]
+        [SwaggerResponse(400, "Un enfant hors du compte, une part négative, ou rien à répartir.")]
+        public Task<IActionResult> Repartir(
+            [FromBody] DemandeRepartition demande, [FromServices] ICurrentUserAccessor utilisateur, CancellationToken ct) =>
+            Executer(async parentId =>
+            {
+                // LE PARENT SEUL : le jeton d'un enfant porte le « sub » de son parent ; sans ce test, un enfant
+                // pourrait prendre pour lui les heures de ses frères et sœurs.
+                if (utilisateur.EleveId is not null) return StatusCode(StatusCodes.Status403Forbidden);
+
+                var parts = demande?.Parts is { Count: > 0 } liste
+                    ? liste.GroupBy(p => p.EleveId).ToDictionary(g => g.Key, g => g.Last().Minutes)
+                    : null;
+
+                if (!await _abonnements.RepartirLesHeuresAsync(parentId, parts, ct))
+                    return BadRequest(new { message = "Cette répartition n'est pas possible. Rechargez la page et réessayez." });
+
+                var etat = await _abonnements.GetEtatQuotaAsync(parentId, ct);
+                return etat is null ? NoContent() : Ok(etat);
+            });
+
         [HttpPost("pause")]
         [Authorize]
         [SwaggerResponse(200, "L'abonnement mis en pause.", typeof(EtatQuota))]

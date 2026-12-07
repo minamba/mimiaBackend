@@ -133,6 +133,10 @@ namespace SchoolWebApp.Domain.Models
         // -------------------------------------------------------- par enfant
         public int MinutesPlafondEnfant { get; set; }
 
+        /// <summary>Vrai quand le parent a réparti les heures lui-même (Mon forfait), faux pour la répartition par
+        /// défaut (07/12/2026).</summary>
+        public bool RepartitionChoisie { get; set; }
+
         public List<QuotaEnfant> Enfants { get; set; } = [];
 
         // ------------------------------------------------------------- pause
@@ -244,6 +248,9 @@ namespace SchoolWebApp.Domain.Models
         public int MinutesConsommees { get; set; }
 
         public int MinutesPlafond { get; set; }
+
+        /// <summary>Profil retiré : affiché pour ses heures passées, jamais proposé à la répartition.</summary>
+        public bool Archive { get; set; }
 
         public int MinutesRestantes => Math.Max(0, MinutesPlafond - MinutesConsommees);
 

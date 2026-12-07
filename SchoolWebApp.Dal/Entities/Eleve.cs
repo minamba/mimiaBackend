@@ -77,6 +77,14 @@ namespace SchoolWebApp.Dal.Entities
         public DateTime? ArchiveLe { get; set; }
 
         /// <summary>
+        /// LA PART DU FORFAIT CHOISIE PAR LE PARENT (Camara, 07/12/2026) : un POIDS, en minutes telles que le parent les a
+        /// réparties. La part réelle de l'enfant = pot du mois (recharges comprises) x poids / somme des poids de la
+        /// fratrie — elle suit donc une recharge ou un changement de formule sans que le parent ait à tout refaire.
+        /// Null pour toute la fratrie : répartition par défaut (tout au même enfant s'il est seul, parts égales sinon).
+        /// </summary>
+        public int? PoidsRepartition { get; set; }
+
+        /// <summary>
         /// Quand les données personnelles ont été effacées, ou null.
         ///
         /// L'autre geste, celui du droit à l'effacement : l'identité est

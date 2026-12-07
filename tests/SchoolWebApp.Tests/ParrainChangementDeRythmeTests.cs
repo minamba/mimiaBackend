@@ -138,6 +138,19 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public async Task La_difference_est_facturee_tout_de_suite_et_une_carte_refusee_ne_change_rien()
+        {
+            // Camara, 07/12/2026 : la famille Graa avait Duo sans avoir payé le complément, reporté au mois suivant.
+            var (caisse, stripe, _) = Caisse(PeriodiciteAbonnement.Mensuel);
+
+            await caisse.ChangerDeFormuleAsync(9, "FAMILLE", PeriodiciteAbonnement.Annuel);
+
+            var miseAJour = Assert.Single(stripe.MisesAJour);
+            Assert.Contains("proration_behavior=always_invoice", miseAJour);
+            Assert.Contains("payment_behavior=error_if_incomplete", miseAJour);
+        }
+
+        [Fact]
         public async Task Les_autres_codes_promo_sont_gardes()
         {
             var (caisse, stripe, _) = Caisse(PeriodiciteAbonnement.Mensuel);

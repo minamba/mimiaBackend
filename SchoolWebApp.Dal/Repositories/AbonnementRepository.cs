@@ -804,7 +804,11 @@ namespace SchoolWebApp.Dal.Repositories
             // débloquer quelqu'un : la refuser à celui qu'elle vise vide le
             // geste de son sens. Sur Duo et Famille, elle ne dérègle rien —
             // le pot reste le vrai frein, et il est commun.
-            var plafondEnfant = forfait.MinutesPlafondEnfant;
+            //
+            // PLUS DE PLAFOND FIXE PAR ENFANT (Camara, 07/12/2026) : la part de l'enfant est celle que le PARENT a
+            // choisie (Mon forfait > Répartir les heures), ou par défaut tout le pot pour un enfant seul, parts égales
+            // sinon. Voir PartsDesEnfantsAsync.
+            var plafondEnfant = (await PartsDesEnfantsAsync(abonnement, offre, alloueesPot, ct)).PartDe(eleveId);
 
             // LE SUPER-ADMINISTRATEUR N'A PAS DE LIMITE D'HEURES NON PLUS —
             // Camara, le 28/09/2026 : « pour le compte super administrateur, je
@@ -822,7 +826,7 @@ namespace SchoolWebApp.Dal.Repositories
             {
                 return VerdictQuota.Ok(Math.Max(0, Math.Min(
                     alloueesPot - consommeesPot,
-                    forfait.MinutesPlafondEnfant - consommeesEnfant)));
+                    plafondEnfant - consommeesEnfant)));
             }
 
             // L'ESSAI ÉPUISÉ A SON MOTIF (16/10/2026) : ni une recharge ni le
@@ -1055,7 +1059,8 @@ namespace SchoolWebApp.Dal.Repositories
                 .ToListAsync(ct);
 
             var pot = forfait.MinutesAllouees * 60 - lignes.Sum(l => l.SecondesConsommees);
-            var part = forfait.MinutesPlafondEnfant * 60 - lignes.Where(l => l.EleveId == eleveId).Sum(l => l.SecondesConsommees);
+            var partMinutes = (await PartsDesEnfantsAsync(abonnement, abonnement.Offre!, forfait.MinutesAllouees, ct)).PartDe(eleveId);
+            var part = partMinutes * 60 - lignes.Where(l => l.EleveId == eleveId).Sum(l => l.SecondesConsommees);
 
             return (pot, part);
         }
@@ -1691,6 +1696,77 @@ namespace SchoolWebApp.Dal.Repositories
                 .FirstOrDefaultAsync(ct);
         }
 
+        /// <summary>Les parts du pot, enfant par enfant, et si elles viennent du choix du parent.</summary>
+        private sealed record PartsEnfants(IReadOnlyDictionary<int, int> Parts, int ParDefaut, bool Choisie)
+        {
+            /// <summary>Un enfant hors de la liste (archivé, ou ajouté après le choix) : la part par défaut s'il
+            /// n'y a pas de choix, rien sinon — le parent l'a réparti sans lui.</summary>
+            public int PartDe(int eleveId) =>
+                Parts.TryGetValue(eleveId, out var part) ? part : Choisie ? 0 : ParDefaut;
+        }
+
+        /// <summary>
+        /// LA RÉPARTITION DU POT ENTRE LES ENFANTS (Camara, 07/12/2026) : « il y avait un pot maximum par enfant pour pas
+        /// qu'un enfant puisse bouffer les heures des autres. Je veux que cette limite saute. Un seul enfant : toutes les
+        /// heures lui reviennent. Plusieurs : réparties de base, mais le parent choisit lui-même. »
+        ///
+        /// - L'essai et un enfant seul : tout le pot.
+        /// - Le parent a choisi (au moins un poids posé) : pot x poids / somme des poids. Le pot comprend les recharges,
+        ///   et la part suit un changement de formule sans que le parent refasse tout. Un enfant sans poids : 0.
+        /// - Sinon : parts égales entre les enfants que la formule couvre (Duo : 2, même si la famille en a 6 — les
+        ///   places se prennent toujours à l'usage, voir PlaceDisponibleAsync).
+        /// </summary>
+        private async Task<PartsEnfants> PartsDesEnfantsAsync(
+            Abonnement abonnement, Offre offre, int minutesPot, CancellationToken ct)
+        {
+            var enfants = await _context.Eleves
+                .AsNoTracking()
+                .Where(e => e.ParentId == abonnement.ParentId && e.ArchiveLe == null)
+                .Select(e => new { e.Id, e.PoidsRepartition })
+                .ToListAsync(ct);
+
+            if (offre.EstEssai || enfants.Count <= 1)
+                return new PartsEnfants(enfants.ToDictionary(e => e.Id, _ => minutesPot), minutesPot, false);
+
+            var somme = enfants.Sum(e => Math.Max(0, e.PoidsRepartition ?? 0));
+            if (enfants.Any(e => e.PoidsRepartition is not null) && somme > 0)
+            {
+                return new PartsEnfants(
+                    enfants.ToDictionary(
+                        e => e.Id,
+                        e => (int)((long)minutesPot * Math.Max(0, e.PoidsRepartition ?? 0) / somme)),
+                    0, true);
+            }
+
+            var couverts = await SansLimiteDeNombreDEnfantsAsync(abonnement.ParentId, ct)
+                ? enfants.Count
+                : Math.Clamp(offre.NombreEnfantsMax, 1, enfants.Count);
+            var egale = minutesPot / couverts;
+            return new PartsEnfants(enfants.ToDictionary(e => e.Id, _ => egale), egale, false);
+        }
+
+        /// <inheritdoc />
+        public async Task<bool> RepartirLesHeuresAsync(
+            int parentId, IReadOnlyDictionary<int, int>? poids, CancellationToken ct = default)
+        {
+            var enfants = await _context.Eleves
+                .Where(e => e.ParentId == parentId && e.ArchiveLe == null)
+                .ToListAsync(ct);
+
+            if (poids is not null)
+            {
+                // Que des enfants du compte, des minutes positives, et quelque chose à répartir.
+                if (poids.Keys.Any(id => enfants.All(e => e.Id != id))) return false;
+                if (poids.Values.Any(m => m < 0) || poids.Values.Sum() <= 0) return false;
+            }
+
+            foreach (var enfant in enfants)
+                enfant.PoidsRepartition = poids is null ? null : poids.TryGetValue(enfant.Id, out var m) ? m : 0;
+
+            await _context.SaveChangesAsync(ct);
+            return true;
+        }
+
         /// <summary>Minutes consommées : par la fratrie, et par cet enfant.</summary>
         private async Task<(int Pot, int Enfant)> ConsommationAsync(
             Abonnement abonnement, int eleveId, CancellationToken ct)
@@ -1728,8 +1804,10 @@ namespace SchoolWebApp.Dal.Repositories
                 .AsNoTracking()
                 .Where(e => e.ParentId == abonnement.ParentId)
                 .OrderBy(e => e.Prenom)
-                .Select(e => new { e.Id, e.Prenom })
+                .Select(e => new { e.Id, e.Prenom, Archive = e.ArchiveLe != null })
                 .ToListAsync(ct);
+
+            var parts = await PartsDesEnfantsAsync(abonnement, offre, offre.MinutesPotMensuel + recharge, ct);
 
             return new EtatQuota
             {
@@ -1752,7 +1830,8 @@ namespace SchoolWebApp.Dal.Repositories
                 // Deux chiffres qui décrivent la même règle doivent sortir du
                 // même calcul, sans quoi celui qui affiche et celui qui décide
                 // finissent par se contredire.
-                MinutesPlafondEnfant = offre.MinutesPlafondEnfant + recharge,
+                MinutesPlafondEnfant = parts.Parts.Count == 0 ? offre.MinutesPotMensuel + recharge : parts.Parts.Values.Max(),
+                RepartitionChoisie = parts.Choisie,
                 Impaye = abonnement.ImpayeDepuis is not null,
                 ImpayeDepuis = abonnement.ImpayeDepuis,
                 OffrePrevueCode = abonnement.OffrePrevue?.Code,
@@ -1774,7 +1853,8 @@ namespace SchoolWebApp.Dal.Repositories
                         Prenom = e.Prenom,
                         MinutesConsommees =
                             lignes.Where(l => l.EleveId == e.Id).Sum(l => l.SecondesConsommees) / 60,
-                        MinutesPlafond = offre.MinutesPlafondEnfant + recharge,
+                        MinutesPlafond = parts.PartDe(e.Id),
+                        Archive = e.Archive,
                     })
                     .ToList(),
             };

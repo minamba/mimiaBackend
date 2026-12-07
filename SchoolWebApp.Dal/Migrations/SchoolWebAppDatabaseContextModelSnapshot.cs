@@ -2090,6 +2090,10 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasColumnType("int")
                         .HasColumnName("parent_id");
 
+                    b.Property<int?>("PoidsRepartition")
+                        .HasColumnType("int")
+                        .HasColumnName("poids_repartition");
+
                     b.Property<string>("Prenom")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)")
