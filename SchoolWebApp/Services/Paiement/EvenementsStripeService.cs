@@ -639,8 +639,24 @@ namespace SchoolWebApp.Api.Services.Paiement
                 return;
             }
 
+            // L'IMPAYÉ, LU AVANT LE REPORT qui le remet à zéro (Camara, 06/12/2026) : pour annoncer la reprise.
+            DateTime? impayeDepuis = null;
+            try
+            {
+                impayeDepuis = await _abonnements.ImpayeDepuisAsync(abonnementId, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Impaye de {Sub} non lu : pas d'alerte de reprise.", abonnementId);
+            }
+
             var reporte = await _abonnements.ReporterPeriodeAsync(
                 abonnementId, debut.Value, fin.Value, ct);
+
+            if (reporte && impayeDepuis is DateTime depuis && facture.AmountPaid > 0)
+            {
+                await AnnoncerRepriseAsync(facture, depuis, fin.Value, ct);
+            }
 
             if (!reporte)
             {
@@ -742,6 +758,30 @@ namespace SchoolWebApp.Api.Services.Paiement
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Alerte Telegram du prelevement refuse NON ENVOYEE (facture {Facture}).", facture.Id);
+            }
+        }
+
+        /// <summary>
+        /// LE PAIEMENT QUI REPREND (Camara, 06/12/2026) : une facture payée vient de solder un impayé. Message Telegram
+        /// dans le canal des refus. Une seule fois : un rejeu du webhook trouve l'impayé déjà effacé. Jamais bloquant.
+        /// </summary>
+        private async Task AnnoncerRepriseAsync(Invoice facture, DateTime impayeDepuis, DateTime finPeriode, CancellationToken ct)
+        {
+            try
+            {
+                var parent = string.IsNullOrWhiteSpace(facture.CustomerId)
+                    ? null
+                    : await _parents.GetParentParClientStripeAsync(facture.CustomerId, ct);
+                var etat = parent is null ? null : await _abonnements.GetEtatQuotaAsync(parent.Id, ct);
+
+                await _telegram.NotifierPaiementReprisAsync(
+                    parent, etat?.OffreLibelle, Euros(facture.AmountPaid), impayeDepuis, finPeriode, facture.CustomerId);
+
+                _logger.LogInformation("Paiement repris pour {Client} (impaye depuis {Depuis:u}).", facture.CustomerId, impayeDepuis);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Alerte Telegram de reprise NON ENVOYEE (facture {Facture}).", facture.Id);
             }
         }
 

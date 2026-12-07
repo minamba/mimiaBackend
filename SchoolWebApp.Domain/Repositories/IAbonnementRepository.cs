@@ -153,6 +153,14 @@ namespace SchoolWebApp.Domain.Repositories
             CancellationToken ct = default);
 
         /// <summary>
+        /// LE PAIEMENT QUI REPREND — Camara, le 06/12/2026 : la date du premier refus encore ouvert sur cet abonnement
+        /// Stripe, ou null s'il n'est pas en impayé. Lue AVANT <see cref="ReporterPeriodeAsync"/>, qui la remet à zéro.
+        /// Par défaut null (les doublures de test n'ont rien à fournir).
+        /// </summary>
+        Task<DateTime?> ImpayeDepuisAsync(string stripeAbonnementId, CancellationToken ct = default) =>
+            Task.FromResult<DateTime?>(null);
+
+        /// <summary>
         /// Note qu'un prélèvement a été refusé. La période EN COURS reste
         /// servie — elle est payée — mais elle ne sera pas renouvelée tant que
         /// la facture n'est pas réglée.

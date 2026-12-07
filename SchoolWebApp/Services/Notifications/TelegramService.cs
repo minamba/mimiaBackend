@@ -139,6 +139,14 @@ namespace SchoolWebApp.Api.Services.Notifications
         Task NotifierPaiementRefuseAsync(PaiementRefuseTelegram refus);
 
         /// <summary>
+        /// LE PAIEMENT QUI REPREND — Camara, le 06/12/2026 : « pour les familles dont le paiement a été refusé et qui a
+        /// repris, un message pour me dire que le paiement est passé et que l'abonnement de telle famille a repris ».
+        /// Une facture payée qui solde un impayé ouvert ; dans le même canal que les refus.
+        /// </summary>
+        Task NotifierPaiementReprisAsync(
+            Parent? parent, string? formule, string montant, DateTime impayeDepuis, DateTime finPeriode, string? clientStripe);
+
+        /// <summary>
         /// UN PARRAINAGE RÉCOMPENSÉ — Camara, le 05/12/2026 : le filleul a payé son premier mois, le parrain gagne sa
         /// réduction. Dans le canal des abonnements.
         /// </summary>
@@ -296,6 +304,27 @@ namespace SchoolWebApp.Api.Services.Notifications
             if (!string.IsNullOrWhiteSpace(refus.ClientStripe))
             {
                 sb.AppendLine($"— Stripe : {Echapper($"https://dashboard.stripe.com/customers/{refus.ClientStripe}")}");
+            }
+            sb.AppendLine($"— Le : {Horodatage()}");
+
+            return EnvoyerAsync(_emailsToken, _emailsChatId, sb.ToString());
+        }
+
+        public Task NotifierPaiementReprisAsync(
+            Parent? parent, string? formule, string montant, DateTime impayeDepuis, DateTime finPeriode, string? clientStripe)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("✅ *Paiement passé : l’abonnement a repris*");
+
+            AjouterParent(sb, parent);
+            if (parent is not null) sb.AppendLine($"— N° parent : {Echapper(parent.Id.ToString())}");
+            if (!string.IsNullOrWhiteSpace(formule)) sb.AppendLine($"— Formule : {Echapper(formule)}");
+            sb.AppendLine($"— Montant réglé : {Echapper(montant)}");
+            sb.AppendLine($"— Refusé depuis le : {Echapper(HeureFrance.Locale(impayeDepuis).ToString("dd/MM/yyyy 'à' HH:mm"))}");
+            sb.AppendLine($"— Abonnement payé jusqu’au : {Echapper(HeureFrance.Locale(finPeriode).ToString("dd/MM/yyyy"))}");
+            if (!string.IsNullOrWhiteSpace(clientStripe))
+            {
+                sb.AppendLine($"— Stripe : {Echapper($"https://dashboard.stripe.com/customers/{clientStripe}")}");
             }
             sb.AppendLine($"— Le : {Horodatage()}");
 

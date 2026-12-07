@@ -576,6 +576,12 @@ namespace SchoolWebApp.Dal.Repositories
             return await ComposerAsync(abonnement, ct);
         }
 
+        public Task<DateTime?> ImpayeDepuisAsync(string stripeAbonnementId, CancellationToken ct = default) =>
+            _context.Abonnements.AsNoTracking()
+                .Where(a => a.StripeAbonnementId == stripeAbonnementId && a.ImpayeDepuis != null)
+                .Select(a => a.ImpayeDepuis)
+                .MinAsync(ct);
+
         public async Task<bool> ReporterPeriodeAsync(
             string stripeAbonnementId,
             DateTime periodeDebut,

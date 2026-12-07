@@ -128,6 +128,11 @@ namespace SchoolWebApp.Tests
                 parent, Piege, "29,90 €", 1, DateTime.UtcNow.AddDays(3), true, true, "cus_a.b_c", Piege)));
             yield return Cas("paiement encore refusé", s => s.NotifierPaiementRefuseAsync(new PaiementRefuseTelegram(
                 null, null, "9,90 €", 4, null, false, false, null, null)));
+            // Le paiement qui reprend après un refus (06/12/2026).
+            yield return Cas("paiement repris", s => s.NotifierPaiementReprisAsync(
+                parent, Piege, "29,90 €", DateTime.UtcNow.AddDays(-3), DateTime.UtcNow.AddDays(27), "cus_a.b_c"));
+            yield return Cas("paiement repris sans parent", s => s.NotifierPaiementReprisAsync(
+                null, null, "9,90 €", DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(29), null));
         }
 
         private static object[] Cas(string nom, Func<TelegramService, Task> envoyer) => [nom, envoyer];

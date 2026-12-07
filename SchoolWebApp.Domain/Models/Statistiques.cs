@@ -751,6 +751,12 @@ namespace SchoolWebApp.Domain.Models
         public const string Suspendu = "suspendu";
         public const string Banni = "banni";
 
+        /// <summary>
+        /// ABONNEMENT OFFERT PAR L'ADMINISTRATION — Camara, le 06/12/2026 : « pour les comptes offerts, je veux le statut
+        /// Offert ». Un compte qui serait « actif » mais dont l'abonnement en cours a été offert.
+        /// </summary>
+        public const string Offert = "offert";
+
         /// <summary>Au-delà, un paiement refusé devient un compte suspendu.</summary>
         public static readonly TimeSpan DelaiAvantSuspension = TimeSpan.FromDays(14);
 

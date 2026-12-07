@@ -1506,6 +1506,10 @@ FROM sys.database_files;";
                 ligne.EtatCompte = EtatsCompte.Calculer(
                     banni, a?.Statut, a?.ImpayeDepuis, a?.PeriodeFin ?? default, a?.DateFin,
                     a?.ResiliationDemandeeLe, a?.ParStripe ?? false, a?.Essai ?? false, maintenant);
+
+                // Actif grâce à un abonnement offert (06/12/2026) : « Offert », pas « Actif ».
+                if (ligne.EtatCompte == EtatsCompte.Actif && ligne.AbonnementOffert)
+                    ligne.EtatCompte = EtatsCompte.Offert;
             }
 
             // LE COURRIEL « PAIEMENT REFUSÉ » EST-IL PARTI ? (Camara, 04/12/2026) — pour les seuls comptes en impayé :
