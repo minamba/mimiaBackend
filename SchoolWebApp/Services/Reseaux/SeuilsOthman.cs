@@ -70,6 +70,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 return ("rouge", $"Sous les seuils : {Euros(coutEssai)} par essai (> 8 €) après {Euros(depense)}.");
             if (depense >= 60m && (p.AbonnementsMeta == 0 || depense / p.AbonnementsMeta > 40m))
                 return ("rouge", $"Sous les seuils : coût pub par abonné > 40 € après {Euros(depense)} ({p.AbonnementsMeta} abonné(s) vu(s) par Meta).");
+            if (coutEssai > 8m)
+                // > 8 € par essai mais moins de 16 € dépensés : pas encore jugé « sous les seuils » (Omar, 07/12)
+                return ("jaune", $"À surveiller : {Euros(coutEssai)} par essai (> 8 €), seuil jugé à partir de 16 € dépensés ({Euros(depense)} pour l’instant).");
             if (coutEssai > 4m)
                 return ("jaune", $"À surveiller : {Euros(coutEssai)} par essai (entre 4 et 8 €).");
             return ("vert", $"Dans les seuils : {Euros(coutEssai)} par essai (≤ 4 €).");
@@ -79,14 +82,15 @@ namespace SchoolWebApp.Api.Services.Reseaux
         {
             var ctr = p.Impressions > 0 ? (decimal)p.ClicsLien * 100m / p.Impressions : 0m;
             decimal? cpc = p.ClicsLien > 0 ? depense / p.ClicsLien : null;
-            var chiffres = $"CTR lien {ctr:0.00} % · CPC lien {(cpc is { } c ? Euros(c) : "—")}";
+            var chiffres = $"CTR lien {ctr.ToString("0.00", Fr)} % · CPC lien {(cpc is { } c ? Euros(c) : "—")}";
             if (ctr < 0.8m || cpc is null || cpc > 1.00m) return ("rouge", $"Sous les seuils (repli CTR/CPC) : {chiffres} (seuils < 0,8 % ou > 1,00 €).");
             if (ctr >= 1.2m && cpc <= 0.70m) return ("vert", $"Dans les seuils (repli CTR/CPC) : {chiffres}.");
             return ("jaune", $"À surveiller (repli CTR/CPC) : {chiffres}.");
         }
 
-        private static string Euros(decimal v) =>
-            v.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-FR")) + " €";
+        private static readonly System.Globalization.CultureInfo Fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+
+        private static string Euros(decimal v) => v.ToString("0.00", Fr) + " €";
 
         /// <summary>
         /// La dépense des DERNIÈRES 24 H estimée à partir des jours (Meta donne des jours, pas des heures) : tout le jour

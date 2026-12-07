@@ -87,8 +87,33 @@ namespace SchoolWebApp.Dal.Entities
         public DateTime ReleveLe { get; set; }
     }
 
+    /// <summary>
+    /// LE CALENDRIER DES PUBLICATIONS (lot 3, 07/12/2026) : une publication prévue sur un réseau. Statuts : idee, prevu,
+    /// pret, publie (avec lien et id Instagram), annule. Jamais de lien vers un parent ni un enfant.
+    /// </summary>
+    public class PublicationPrevue
+    {
+        public int Id { get; set; }
+        /// <summary>Repère du calendrier d'origine (ex. IG-07) : unique quand il est renseigné, sert à l'import et au VPS.</summary>
+        public string? Code { get; set; }
+        public string Reseau { get; set; } = "instagram";
+        /// <summary>post, reel, carrousel, story, tweet…</summary>
+        public string Format { get; set; } = "post";
+        public string Titre { get; set; } = string.Empty;
+        /// <summary>Jour et heure prévus, heure de PARIS (ce que l'équipe a écrit dans son calendrier).</summary>
+        public DateTime PrevuLe { get; set; }
+        public string Statut { get; set; } = "prevu";
+        public string? Notes { get; set; }
+        public string? Lien { get; set; }
+        public string? IdExterne { get; set; }
+        public DateTime? PublieLe { get; set; }
+        public DateTime CreeLe { get; set; }
+        public DateTime MajLe { get; set; }
+    }
+
     public partial class SchoolWebAppDatabaseContext
     {
+        public virtual DbSet<PublicationPrevue> PublicationsPrevues { get; set; }
         public virtual DbSet<ReseauCompte> ReseauComptes { get; set; }
         public virtual DbSet<ReseauElement> ReseauElements { get; set; }
         public virtual DbSet<ReseauReleveJour> ReseauRelevesJour { get; set; }
@@ -176,6 +201,27 @@ namespace SchoolWebApp.Dal.Entities
                 entity.HasIndex(e => new { e.CompteId, e.Jour }).IsUnique();
 
                 entity.HasOne(e => e.Compte).WithMany().HasForeignKey(e => e.CompteId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<PublicationPrevue>(entity =>
+            {
+                entity.ToTable("PublicationPrevue");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.Code).HasMaxLength(40).HasColumnName("code");
+                entity.Property(e => e.Reseau).IsRequired().HasMaxLength(20).HasColumnName("reseau");
+                entity.Property(e => e.Format).IsRequired().HasMaxLength(20).HasColumnName("format");
+                entity.Property(e => e.Titre).IsRequired().HasMaxLength(300).HasColumnName("titre");
+                entity.Property(e => e.PrevuLe).HasColumnName("prevu_le");
+                entity.Property(e => e.Statut).IsRequired().HasMaxLength(20).HasColumnName("statut");
+                entity.Property(e => e.Notes).HasMaxLength(4000).HasColumnName("notes");
+                entity.Property(e => e.Lien).HasMaxLength(1000).HasColumnName("lien");
+                entity.Property(e => e.IdExterne).HasMaxLength(100).HasColumnName("id_externe");
+                entity.Property(e => e.PublieLe).HasColumnName("publie_le");
+                entity.Property(e => e.CreeLe).HasColumnName("cree_le");
+                entity.Property(e => e.MajLe).HasColumnName("maj_le");
+                entity.HasIndex(e => e.Code).IsUnique().HasFilter("[code] IS NOT NULL");
+                entity.HasIndex(e => e.PrevuLe);
             });
         }
     }

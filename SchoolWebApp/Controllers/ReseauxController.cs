@@ -290,5 +290,172 @@ namespace SchoolWebApp.Api.Controllers
                     }),
             });
         }
+
+        // ================================================================ CALENDRIER DES PUBLICATIONS (lot 3)
+
+        private static object Vue(PublicationPrevue p) => new
+        {
+            p.Id,
+            p.Code,
+            p.Reseau,
+            p.Format,
+            p.Titre,
+            prevuLe = p.PrevuLe.ToString("yyyy-MM-ddTHH:mm"),
+            p.Statut,
+            p.Notes,
+            p.Lien,
+            p.IdExterne,
+            publieLe = p.PublieLe is { } pl ? DateTime.SpecifyKind(pl, DateTimeKind.Utc) : (DateTime?)null,
+        };
+
+        private bool CleCollecteurValide() =>
+            CleValide(_configuration[CleConfiguration], Request.Headers[EnTeteCle].ToString());
+
+        /// <summary>Les publications prévues entre `du` et `au` inclus (jours de Paris ; vides = tout).</summary>
+        [HttpGet("calendrier")]
+        public async Task<IActionResult> Calendrier([FromQuery] DateOnly? du, [FromQuery] DateOnly? au, CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+            var debut = du?.ToDateTime(TimeOnly.MinValue);
+            var fin = au?.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            var liste = await _db.PublicationsPrevues.AsNoTracking()
+                .Where(p => (debut == null || p.PrevuLe >= debut) && (fin == null || p.PrevuLe < fin))
+                .OrderBy(p => p.PrevuLe).ThenBy(p => p.Id)
+                .ToListAsync(ct);
+            return Ok(new { publications = liste.Select(Vue) });
+        }
+
+        [HttpPost("calendrier")]
+        public async Task<IActionResult> AjouterPublication([FromBody] EntreePublication? e, CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+            var (code, corps) = await AjouterAsync(e, ct);
+            return StatusCode(code, corps);
+        }
+
+        [HttpPut("calendrier/{id:int}")]
+        public async Task<IActionResult> ModifierPublication(int id, [FromBody] EntreePublication? e, CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+            var p = await _db.PublicationsPrevues.FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (p is null) return NotFound(new { message = "Publication introuvable." });
+            var (code, corps) = await ModifierAsync(p, e, ct);
+            return StatusCode(code, corps);
+        }
+
+        /// <summary>Import du calendrier existant (CSV) depuis l'écran. Les « remplaçants » ne sont jamais importés.</summary>
+        [HttpPost("calendrier/import")]
+        [RequestSizeLimit(2_000_000)]
+        public async Task<IActionResult> ImporterCalendrier([FromBody] EntreeImport? e, CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+            return await ImporterAsync(e, ct);
+        }
+
+        // ---- les portes du collecteur du VPS (clé `Reseaux:CleReleves`, comme les relevés)
+
+        /// <summary>Le VPS ajoute ou met à jour une publication repérée par son `code` (ex. IG-07).</summary>
+        [HttpPost("calendrier/collecteur")]
+        [AllowAnonymous]
+        public async Task<IActionResult> CollecteurPublication([FromBody] EntreePublication? e, CancellationToken ct)
+        {
+            if (!CleCollecteurValide()) return Unauthorized(new { message = "Clé de relevé refusée." });
+            if (string.IsNullOrWhiteSpace(e?.Code)) return BadRequest(new { message = "Le code de la publication est obligatoire." });
+            var code = e.Code.Trim();
+            var p = await _db.PublicationsPrevues.FirstOrDefaultAsync(x => x.Code == code, ct);
+            var (statut, corps) = p is null ? await AjouterAsync(e, ct) : await ModifierAsync(p, e, ct);
+            return StatusCode(statut, corps);
+        }
+
+        /// <summary>Le VPS signale qu'une publication est en ligne : statut « publie » + lien + id Instagram.</summary>
+        [HttpPost("calendrier/collecteur/publie")]
+        [AllowAnonymous]
+        public async Task<IActionResult> CollecteurPublie([FromBody] EntreePublie? e, CancellationToken ct)
+        {
+            if (!CleCollecteurValide()) return Unauthorized(new { message = "Clé de relevé refusée." });
+            if (e is null || (e.Id is null && string.IsNullOrWhiteSpace(e.Code))) return BadRequest(new { message = "id ou code obligatoire." });
+            if (string.IsNullOrWhiteSpace(e.Lien) || !CalendrierPublications.LienValide(e.Lien)) return BadRequest(new { message = "Le lien doit commencer par https://" });
+            if (e.IdExterne is { Length: > 100 }) return BadRequest(new { message = "Identifiant trop long." });
+            var code = e.Code?.Trim();
+            var p = await _db.PublicationsPrevues.FirstOrDefaultAsync(x => e.Id != null ? x.Id == e.Id : x.Code == code, ct);
+            if (p is null) return NotFound(new { message = "Publication introuvable." });
+            var maintenant = DateTime.UtcNow;
+            CalendrierPublications.Appliquer(p, new EntreePublication { Statut = "publie", Lien = e.Lien, IdExterne = e.IdExterne }, maintenant);
+            if (e.PublieLe is { } pl) p.PublieLe = pl.Kind == DateTimeKind.Local ? pl.ToUniversalTime() : DateTime.SpecifyKind(pl, DateTimeKind.Utc);
+            await _db.SaveChangesAsync(ct);
+            _logger.LogInformation("Calendrier : publication {Id} ({Code}) passée en publié par le collecteur.", p.Id, p.Code);
+            return Ok(Vue(p));
+        }
+
+        [HttpPost("calendrier/collecteur/import")]
+        [AllowAnonymous]
+        [RequestSizeLimit(2_000_000)]
+        public async Task<IActionResult> CollecteurImport([FromBody] EntreeImport? e, CancellationToken ct)
+        {
+            if (!CleCollecteurValide()) return Unauthorized(new { message = "Clé de relevé refusée." });
+            return await ImporterAsync(e, ct);
+        }
+
+        private async Task<(int, object)> AjouterAsync(EntreePublication? e, CancellationToken ct)
+        {
+            var erreur = CalendrierPublications.Verifier(e, ajout: true);
+            if (erreur is not null) return (400, new { message = erreur });
+            var code = string.IsNullOrWhiteSpace(e!.Code) ? null : e.Code.Trim();
+            if (code is not null && await _db.PublicationsPrevues.AnyAsync(x => x.Code == code, ct))
+                return (409, new { message = $"Le code {code} existe déjà." });
+            var maintenant = DateTime.UtcNow;
+            var p = new PublicationPrevue { CreeLe = maintenant };
+            CalendrierPublications.Appliquer(p, e, maintenant);
+            _db.PublicationsPrevues.Add(p);
+            await _db.SaveChangesAsync(ct);
+            return (201, Vue(p));
+        }
+
+        private async Task<(int, object)> ModifierAsync(PublicationPrevue p, EntreePublication? e, CancellationToken ct)
+        {
+            var erreur = CalendrierPublications.Verifier(e, ajout: false);
+            if (erreur is not null) return (400, new { message = erreur });
+            if (e!.Titre is not null && string.IsNullOrWhiteSpace(e.Titre)) return (400, new { message = "Le titre est obligatoire." });
+            var code = string.IsNullOrWhiteSpace(e.Code) ? null : e.Code.Trim();
+            if (code is not null && code != p.Code && await _db.PublicationsPrevues.AnyAsync(x => x.Code == code && x.Id != p.Id, ct))
+                return (409, new { message = $"Le code {code} existe déjà." });
+            CalendrierPublications.Appliquer(p, e, DateTime.UtcNow);
+            await _db.SaveChangesAsync(ct);
+            return (200, Vue(p));
+        }
+
+        /// <summary>Import idempotent : une ligne dont le code existe déjà MET À JOUR la publication (sans toucher à une publication déjà publiée).</summary>
+        private async Task<IActionResult> ImporterAsync(EntreeImport? e, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(e?.Csv)) return BadRequest(new { message = "CSV vide." });
+            var remarques = new List<string>();
+            var annee = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, FuseauParis()).Year;
+            var lignes = CalendrierPublications.LireCsv(e.Csv, annee, out var ignorees, remarques);
+            int ajoutees = 0, maj = 0;
+            var maintenant = DateTime.UtcNow;
+            var vus = new HashSet<string>();
+            foreach (var l in lignes)
+            {
+                var code = l.Entree.Code;
+                if (code is not null && !vus.Add(code)) { ignorees++; remarques.Add($"Ligne {l.Numero} : code {code} en double, ignorée."); continue; }
+                var existante = code is null ? null : await _db.PublicationsPrevues.FirstOrDefaultAsync(x => x.Code == code, ct);
+                if (existante is null)
+                {
+                    var p = new PublicationPrevue { CreeLe = maintenant };
+                    CalendrierPublications.Appliquer(p, l.Entree, maintenant);
+                    _db.PublicationsPrevues.Add(p);
+                    ajoutees++;
+                }
+                else if (existante.Statut != "publie")
+                {
+                    CalendrierPublications.Appliquer(existante, l.Entree, maintenant);
+                    maj++;
+                }
+                else { ignorees++; remarques.Add($"Ligne {l.Numero} : {code} déjà publiée, inchangée."); }
+            }
+            await _db.SaveChangesAsync(ct);
+            _logger.LogInformation("Calendrier importé : {Ajoutees} ajoutée(s), {Maj} mise(s) à jour, {Ignorees} ignorée(s).", ajoutees, maj, ignorees);
+            return Ok(new ResultatImport(ajoutees, maj, ignorees, remarques));
+        }
     }
 }

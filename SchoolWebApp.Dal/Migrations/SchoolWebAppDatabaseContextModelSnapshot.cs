@@ -4785,6 +4785,86 @@ namespace SchoolWebApp.Dal.Migrations
                     b.ToTable("PreparationEpreuveNotion", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.PublicationPrevue", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTime>("CreeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("cree_le");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("format");
+
+                    b.Property<string>("IdExterne")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("id_externe");
+
+                    b.Property<string>("Lien")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("lien");
+
+                    b.Property<DateTime>("MajLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("maj_le");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTime>("PrevuLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("prevu_le");
+
+                    b.Property<DateTime?>("PublieLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("publie_le");
+
+                    b.Property<string>("Reseau")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("reseau");
+
+                    b.Property<string>("Statut")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("statut");
+
+                    b.Property<string>("Titre")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("titre");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasFilter("[code] IS NOT NULL");
+
+                    b.HasIndex("PrevuLe");
+
+                    b.ToTable("PublicationPrevue", (string)null);
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.RapportOrientation", b =>
                 {
                     b.Property<int>("Id")
