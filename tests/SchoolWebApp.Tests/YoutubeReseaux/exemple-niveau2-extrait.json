@@ -1,0 +1,11 @@
+{
+ "niveau2": "ok",
+ "analytique_videos_jour": [
+  { "id_externe": "Y2bOTdq_5QI", "jour": "2026-12-06", "vues": 8, "minutes_regardees": 2, "duree_moyenne_vue_s": 30, "pourcentage_moyen_vu": 66.5,
+    "abonnes_gagnes": 1, "abonnes_perdus": 0, "jaime": 2, "commentaires": 1, "partages": 0,
+    "sources_vues": { "fil_shorts": 7, "recherche": 1 } }
+ ],
+ "analytique_chaine_jour": [
+  { "jour": "2026-12-06", "vues": 16, "minutes_regardees": 4, "duree_moyenne_vue_s": 30, "abonnes_gagnes": 2, "abonnes_perdus": 0 }
+ ]
+}

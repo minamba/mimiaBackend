@@ -44,6 +44,8 @@
   <!-- Réseaux lot 3 (07/12/2026) : le VRAI calendrier Instagram (BOM, 27 lignes), lu par CalendrierPublicationsTests. -->
   <ItemGroup>
     <None Include="CalendrierReseaux\*.csv" CopyToOutputDirectory="PreserveNewest" />
+    <!-- YouTube (08/12/2026) : le VRAI corps du collecteur (niveau 1) et la forme du niveau 2. -->
+    <None Include="YoutubeReseaux\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

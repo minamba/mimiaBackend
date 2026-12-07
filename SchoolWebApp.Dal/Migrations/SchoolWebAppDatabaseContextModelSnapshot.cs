@@ -5181,6 +5181,78 @@ namespace SchoolWebApp.Dal.Migrations
                     b.ToTable("RepereMetaParent", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauAnalytiqueJour", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("AbonnesGagnes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("abonnes_gagnes");
+
+                    b.Property<long?>("AbonnesPerdus")
+                        .HasColumnType("bigint")
+                        .HasColumnName("abonnes_perdus");
+
+                    b.Property<long?>("Commentaires")
+                        .HasColumnType("bigint")
+                        .HasColumnName("commentaires");
+
+                    b.Property<decimal?>("DureeMoyenneVueS")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("duree_moyenne_vue_s");
+
+                    b.Property<int>("ElementId")
+                        .HasColumnType("int")
+                        .HasColumnName("element_id");
+
+                    b.Property<long?>("Jaime")
+                        .HasColumnType("bigint")
+                        .HasColumnName("jaime");
+
+                    b.Property<DateOnly>("Jour")
+                        .HasColumnType("date")
+                        .HasColumnName("jour");
+
+                    b.Property<decimal?>("MinutesRegardees")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)")
+                        .HasColumnName("minutes_regardees");
+
+                    b.Property<long?>("Partages")
+                        .HasColumnType("bigint")
+                        .HasColumnName("partages");
+
+                    b.Property<decimal?>("PourcentageMoyenVu")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)")
+                        .HasColumnName("pourcentage_moyen_vu");
+
+                    b.Property<DateTime>("ReleveLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("releve_le");
+
+                    b.Property<string>("Sources")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("sources");
+
+                    b.Property<long?>("Vues")
+                        .HasColumnType("bigint")
+                        .HasColumnName("vues");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ElementId", "Jour")
+                        .IsUnique();
+
+                    b.ToTable("ReseauAnalytiqueJour", (string)null);
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauCompte", b =>
                 {
                     b.Property<int>("Id")
@@ -5222,6 +5294,57 @@ namespace SchoolWebApp.Dal.Migrations
                         .IsUnique();
 
                     b.ToTable("ReseauCompte", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauCompteAnalytiqueJour", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("AbonnesGagnes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("abonnes_gagnes");
+
+                    b.Property<long?>("AbonnesPerdus")
+                        .HasColumnType("bigint")
+                        .HasColumnName("abonnes_perdus");
+
+                    b.Property<int>("CompteId")
+                        .HasColumnType("int")
+                        .HasColumnName("compte_id");
+
+                    b.Property<decimal?>("DureeMoyenneVueS")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("duree_moyenne_vue_s");
+
+                    b.Property<DateOnly>("Jour")
+                        .HasColumnType("date")
+                        .HasColumnName("jour");
+
+                    b.Property<decimal?>("MinutesRegardees")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)")
+                        .HasColumnName("minutes_regardees");
+
+                    b.Property<DateTime>("ReleveLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("releve_le");
+
+                    b.Property<long?>("Vues")
+                        .HasColumnType("bigint")
+                        .HasColumnName("vues");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompteId", "Jour")
+                        .IsUnique();
+
+                    b.ToTable("ReseauCompteAnalytiqueJour", (string)null);
                 });
 
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauCompteJour", b =>
@@ -6875,6 +6998,28 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasForeignKey("SchoolWebApp.Dal.Entities.RepereMetaParent", "ParentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauAnalytiqueJour", b =>
+                {
+                    b.HasOne("SchoolWebApp.Dal.Entities.ReseauElement", "Element")
+                        .WithMany()
+                        .HasForeignKey("ElementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Element");
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauCompteAnalytiqueJour", b =>
+                {
+                    b.HasOne("SchoolWebApp.Dal.Entities.ReseauCompte", "Compte")
+                        .WithMany()
+                        .HasForeignKey("CompteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Compte");
                 });
 
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.ReseauCompteJour", b =>

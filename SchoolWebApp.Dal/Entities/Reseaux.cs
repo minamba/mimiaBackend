@@ -88,6 +88,45 @@ namespace SchoolWebApp.Dal.Entities
     }
 
     /// <summary>
+    /// YOUTUBE NIVEAU 2 (08/12/2026, demande de Min's 5335-5336) : les chiffres DU JOUR d'une vidéo (YouTube Analytics,
+    /// jamais cumulés, 2-3 j de retard). Une ligne par (vidéo, jour), REMPLACÉE au passage suivant (le collecteur renvoie
+    /// les 35 derniers jours). <c>Sources</c> = JSON libre { source : vues } (nouvelle source = nouvelle clé).
+    /// </summary>
+    public class ReseauAnalytiqueJour
+    {
+        public long Id { get; set; }
+        public int ElementId { get; set; }
+        public ReseauElement? Element { get; set; }
+        public DateOnly Jour { get; set; }
+        public long? Vues { get; set; }
+        public decimal? MinutesRegardees { get; set; }
+        public decimal? DureeMoyenneVueS { get; set; }
+        public decimal? PourcentageMoyenVu { get; set; }
+        public long? AbonnesGagnes { get; set; }
+        public long? AbonnesPerdus { get; set; }
+        public long? Jaime { get; set; }
+        public long? Commentaires { get; set; }
+        public long? Partages { get; set; }
+        public string? Sources { get; set; }
+        public DateTime ReleveLe { get; set; }
+    }
+
+    /// <summary>YouTube niveau 2 : les chiffres DU JOUR de la chaîne entière, une ligne par (compte, jour), remplacée.</summary>
+    public class ReseauCompteAnalytiqueJour
+    {
+        public long Id { get; set; }
+        public int CompteId { get; set; }
+        public ReseauCompte? Compte { get; set; }
+        public DateOnly Jour { get; set; }
+        public long? Vues { get; set; }
+        public decimal? MinutesRegardees { get; set; }
+        public decimal? DureeMoyenneVueS { get; set; }
+        public long? AbonnesGagnes { get; set; }
+        public long? AbonnesPerdus { get; set; }
+        public DateTime ReleveLe { get; set; }
+    }
+
+    /// <summary>
     /// LE CALENDRIER DES PUBLICATIONS (lot 3, 07/12/2026) : une publication prévue sur un réseau. Statuts : idee, prevu,
     /// pret, publie (avec lien et id Instagram), annule. Jamais de lien vers un parent ni un enfant.
     /// </summary>
@@ -125,6 +164,8 @@ namespace SchoolWebApp.Dal.Entities
         public virtual DbSet<ReseauElement> ReseauElements { get; set; }
         public virtual DbSet<ReseauReleveJour> ReseauRelevesJour { get; set; }
         public virtual DbSet<ReseauCompteJour> ReseauComptesJour { get; set; }
+        public virtual DbSet<ReseauAnalytiqueJour> ReseauAnalytiquesJour { get; set; }
+        public virtual DbSet<ReseauCompteAnalytiqueJour> ReseauComptesAnalytiqueJour { get; set; }
 
         private static void ConfigurerReseaux(ModelBuilder modelBuilder)
         {
@@ -204,6 +245,47 @@ namespace SchoolWebApp.Dal.Entities
                 entity.Property(e => e.Abonnes).HasColumnName("abonnes");
                 entity.Property(e => e.Publications).HasColumnName("publications");
                 entity.Property(e => e.PorteeCompte).HasColumnName("portee_compte");
+                entity.Property(e => e.ReleveLe).HasColumnName("releve_le");
+                entity.HasIndex(e => new { e.CompteId, e.Jour }).IsUnique();
+
+                entity.HasOne(e => e.Compte).WithMany().HasForeignKey(e => e.CompteId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<ReseauAnalytiqueJour>(entity =>
+            {
+                entity.ToTable("ReseauAnalytiqueJour");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.ElementId).HasColumnName("element_id");
+                entity.Property(e => e.Jour).HasColumnName("jour");
+                entity.Property(e => e.Vues).HasColumnName("vues");
+                entity.Property(e => e.MinutesRegardees).HasPrecision(14, 2).HasColumnName("minutes_regardees");
+                entity.Property(e => e.DureeMoyenneVueS).HasPrecision(12, 2).HasColumnName("duree_moyenne_vue_s");
+                entity.Property(e => e.PourcentageMoyenVu).HasPrecision(9, 4).HasColumnName("pourcentage_moyen_vu");
+                entity.Property(e => e.AbonnesGagnes).HasColumnName("abonnes_gagnes");
+                entity.Property(e => e.AbonnesPerdus).HasColumnName("abonnes_perdus");
+                entity.Property(e => e.Jaime).HasColumnName("jaime");
+                entity.Property(e => e.Commentaires).HasColumnName("commentaires");
+                entity.Property(e => e.Partages).HasColumnName("partages");
+                entity.Property(e => e.Sources).HasColumnName("sources");
+                entity.Property(e => e.ReleveLe).HasColumnName("releve_le");
+                entity.HasIndex(e => new { e.ElementId, e.Jour }).IsUnique();
+
+                entity.HasOne(e => e.Element).WithMany().HasForeignKey(e => e.ElementId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<ReseauCompteAnalytiqueJour>(entity =>
+            {
+                entity.ToTable("ReseauCompteAnalytiqueJour");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.CompteId).HasColumnName("compte_id");
+                entity.Property(e => e.Jour).HasColumnName("jour");
+                entity.Property(e => e.Vues).HasColumnName("vues");
+                entity.Property(e => e.MinutesRegardees).HasPrecision(14, 2).HasColumnName("minutes_regardees");
+                entity.Property(e => e.DureeMoyenneVueS).HasPrecision(12, 2).HasColumnName("duree_moyenne_vue_s");
+                entity.Property(e => e.AbonnesGagnes).HasColumnName("abonnes_gagnes");
+                entity.Property(e => e.AbonnesPerdus).HasColumnName("abonnes_perdus");
                 entity.Property(e => e.ReleveLe).HasColumnName("releve_le");
                 entity.HasIndex(e => new { e.CompteId, e.Jour }).IsUnique();
 

@@ -291,6 +291,155 @@ namespace SchoolWebApp.Api.Controllers
             });
         }
 
+        public static readonly string[] TypesYoutube = ["short", "video"];
+        public const int JoursYoutube = 90;
+
+        /// <summary>
+        /// YOUTUBE (08/12/2026, Min's 5335-5336) : la chaîne (abonnés jour par jour), ses vidéos avec leurs TOTAUX cumulés
+        /// jour par jour (niveau 1) et, si Min's a autorisé YouTube Analytics, les chiffres DU JOUR par vidéo et pour la
+        /// chaîne (niveau 2). Tout est limité aux <see cref="JoursYoutube"/> derniers jours (+1 jour de marge pour la
+        /// différence « il y a 30 j »). Toutes les vidéos sont rendues (une vieille vidéo peut encore faire des vues).
+        /// </summary>
+        [HttpGet("youtube")]
+        public async Task<IActionResult> Youtube(CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+
+            const string reseau = "youtube";
+            var paris = FuseauParis();
+            var aujourdhui = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, paris));
+            var depuis = aujourdhui.AddDays(-(JoursYoutube + 1));
+
+            var comptes = await _db.ReseauComptes.AsNoTracking().Where(c => c.Reseau == reseau)
+                .Select(c => new { c.Id, c.IdExterne, c.Nom }).ToListAsync(ct);
+            var idsComptes = comptes.Select(c => c.Id).ToList();
+            var comptesJour = await _db.ReseauComptesJour.AsNoTracking()
+                .Where(c => idsComptes.Contains(c.CompteId) && c.Jour >= depuis)
+                .OrderBy(c => c.Jour)
+                .Select(c => new { c.CompteId, c.Jour, c.Abonnes, c.Publications, c.ReleveLe })
+                .ToListAsync(ct);
+            var chaine = await _db.ReseauComptesAnalytiqueJour.AsNoTracking()
+                .Where(c => idsComptes.Contains(c.CompteId) && c.Jour >= depuis)
+                .OrderBy(c => c.Jour)
+                .Select(c => new { c.CompteId, c.Jour, c.Vues, c.MinutesRegardees, c.DureeMoyenneVueS, c.AbonnesGagnes, c.AbonnesPerdus, c.ReleveLe })
+                .ToListAsync(ct);
+
+            var elements = await _db.ReseauElements.AsNoTracking()
+                .Where(e => e.Reseau == reseau && TypesYoutube.Contains(e.Type))
+                .Select(e => new { e.Id, e.IdExterne, e.Type, e.Nom, e.Statut, e.Lien, e.VignetteUrl, e.PublieLe, e.CompteId, e.MajLe })
+                .ToListAsync(ct);
+            var ids = elements.Select(e => e.Id).ToList();
+            var releves = await _db.ReseauRelevesJour.AsNoTracking()
+                .Where(r => ids.Contains(r.ElementId))
+                .OrderBy(r => r.Jour)
+                .Select(r => new { r.ElementId, r.Jour, r.Vues, r.Jaime, r.Commentaires, r.Autres, r.ReleveLe })
+                .ToListAsync(ct);
+            var analytique = await _db.ReseauAnalytiquesJour.AsNoTracking()
+                .Where(a => ids.Contains(a.ElementId) && a.Jour >= depuis)
+                .OrderBy(a => a.Jour)
+                .Select(a => new
+                {
+                    a.ElementId, a.Jour, a.Vues, a.MinutesRegardees, a.DureeMoyenneVueS, a.PourcentageMoyenVu,
+                    a.AbonnesGagnes, a.AbonnesPerdus, a.Jaime, a.Commentaires, a.Partages, a.Sources, a.ReleveLe,
+                })
+                .ToListAsync(ct);
+
+            DateTime? dernier = null;
+            foreach (var d in elements.Select(e => (DateTime?)e.MajLe)
+                         .Concat(comptesJour.Select(c => (DateTime?)c.ReleveLe))
+                         .Concat(chaine.Select(c => (DateTime?)c.ReleveLe)))
+                if (d is { } v && (dernier is null || v > dernier)) dernier = v;
+
+            var parElement = releves.ToLookup(l => l.ElementId);
+            var analParElement = analytique.ToLookup(a => a.ElementId);
+
+            return Ok(new
+            {
+                dernierReleve = dernier is { } dr ? DateTime.SpecifyKind(dr, DateTimeKind.Utc) : (DateTime?)null,
+                // vrai dès qu'une ligne niveau 2 existe (Min's a autorisé YouTube Analytics et le collecteur l'a envoyée)
+                niveau2 = chaine.Count > 0 || analytique.Count > 0,
+                comptes = comptes.Select(c => new
+                {
+                    c.Id,
+                    c.IdExterne,
+                    c.Nom,
+                    jours = comptesJour.Where(j => j.CompteId == c.Id)
+                        .Select(j => new { jour = j.Jour.ToString("yyyy-MM-dd"), j.Abonnes, j.Publications }),
+                    analytique = chaine.Where(j => j.CompteId == c.Id).Select(j => new
+                    {
+                        jour = j.Jour.ToString("yyyy-MM-dd"), j.Vues, j.MinutesRegardees, j.DureeMoyenneVueS, j.AbonnesGagnes, j.AbonnesPerdus,
+                    }),
+                }),
+                videos = elements
+                    .OrderByDescending(e => e.PublieLe ?? DateTime.MinValue)
+                    .Select(e =>
+                    {
+                        var tous = parElement[e.Id].ToList();
+                        var recents = tous.Where(l => l.Jour >= depuis).ToList();
+                        // la ligne juste avant la fenêtre sert de point de départ aux différences « il y a 30 j »
+                        var avant = tous.LastOrDefault(l => l.Jour < depuis);
+                        if (avant is not null) recents.Insert(0, avant);
+                        var dernierReleve = tous.LastOrDefault();
+                        var precedent = tous.Count > 1 ? tous[^2] : null;
+                        return new
+                        {
+                            e.Id,
+                            e.IdExterne,
+                            e.Type,
+                            e.Nom,
+                            e.Statut,
+                            e.Lien,
+                            e.VignetteUrl,
+                            publieLe = e.PublieLe is { } pl ? DateTime.SpecifyKind(pl, DateTimeKind.Utc) : (DateTime?)null,
+                            jourPublication = e.PublieLe is { } pj
+                                ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(pj, DateTimeKind.Utc), paris)).ToString("yyyy-MM-dd")
+                                : null,
+                            dureeS = DureeS(dernierReleve?.Autres),
+                            dernier = dernierReleve is null ? null : new { jour = dernierReleve.Jour.ToString("yyyy-MM-dd"), dernierReleve.Vues, dernierReleve.Jaime, dernierReleve.Commentaires },
+                            precedent = precedent is null ? null : new { jour = precedent.Jour.ToString("yyyy-MM-dd"), precedent.Vues, precedent.Jaime, precedent.Commentaires },
+                            jours = recents.Select(l => new { jour = l.Jour.ToString("yyyy-MM-dd"), l.Vues, l.Jaime, l.Commentaires }),
+                            analytique = analParElement[e.Id].Select(a => new
+                            {
+                                jour = a.Jour.ToString("yyyy-MM-dd"), a.Vues, a.MinutesRegardees, a.DureeMoyenneVueS, a.PourcentageMoyenVu,
+                                a.AbonnesGagnes, a.AbonnesPerdus, a.Jaime, a.Commentaires, a.Partages, sources = Sources(a.Sources),
+                            }),
+                        };
+                    }),
+            });
+        }
+
+        /// <summary>`duree_s` rangé par le collecteur dans la colonne JSON `Autres` du relevé ; illisible → null.</summary>
+        public static int? DureeS(string? autres)
+        {
+            if (string.IsNullOrWhiteSpace(autres)) return null;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(autres);
+                return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty("duree_s", out var d)
+                    && d.ValueKind == System.Text.Json.JsonValueKind.Number && d.TryGetDouble(out var v)
+                    ? (int)Math.Round(v) : null;
+            }
+            catch (System.Text.Json.JsonException) { return null; }
+        }
+
+        /// <summary>Les sources de vues { source : vues } ; une valeur non numérique est sautée, JSON illisible → vide.</summary>
+        public static Dictionary<string, long> Sources(string? json)
+        {
+            var res = new Dictionary<string, long>();
+            if (string.IsNullOrWhiteSpace(json)) return res;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return res;
+                foreach (var p in doc.RootElement.EnumerateObject())
+                    if (p.Value.ValueKind == System.Text.Json.JsonValueKind.Number && p.Value.TryGetDouble(out var v))
+                        res[p.Name] = (long)Math.Round(v);
+            }
+            catch (System.Text.Json.JsonException) { }
+            return res;
+        }
+
         // ================================================================ CALENDRIER DES PUBLICATIONS (lot 3)
 
         private static object Vue(PublicationPrevue p) => new

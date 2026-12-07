@@ -1,0 +1,68 @@
+{
+ "version": 1,
+ "reseau": "youtube",
+ "source": "reseaux-releve.mjs",
+ "releve_le": "2026-12-07T23:45:57.790Z",
+ "periode": {
+  "depuis": "2026-12-08",
+  "jusqua": "2026-12-08"
+ },
+ "compte": {
+  "id_externe": "UCGUF9MET_wYZx5dsVog9ovw",
+  "nom": "@mimiafr-y1w"
+ },
+ "elements": [
+  {
+   "type": "video",
+   "id_externe": "Y2bOTdq_5QI",
+   "parent_id_externe": null,
+   "nom": "6/20 en maths… et s'il lui manquait juste le bon prof ? #Shorts",
+   "statut": "PUBLIE",
+   "lien": "https://www.youtube.com/watch?v=Y2bOTdq_5QI",
+   "vignette_url": "https://i.ytimg.com/vi/Y2bOTdq_5QI/mqdefault.jpg",
+   "publie_le": "2026-12-07T23:35:40.000Z",
+   "cumule": true,
+   "duree_s": 45
+  }
+ ],
+ "releves": [
+  {
+   "id_externe": "Y2bOTdq_5QI",
+   "jour": "2026-12-08",
+   "depense": null,
+   "impressions": null,
+   "portee": null,
+   "clics": null,
+   "clics_lien": null,
+   "vues": 8,
+   "vues_3s": null,
+   "jaime": 1,
+   "commentaires": 0,
+   "enregistrements": null,
+   "partages": null,
+   "duree_moyenne_vue_ms": null,
+   "taux_passage": null,
+   "essais_meta": null,
+   "abonnements_meta": null,
+   "autres": {
+    "duree_s": 45,
+    "short": false,
+    "favoris": 0
+   }
+  }
+ ],
+ "comptes_jour": [
+  {
+   "jour": "2026-12-08",
+   "abonnes": 0,
+   "publications": 1,
+   "portee_compte": null,
+   "autres": {
+    "vues_totales": 0
+   }
+  }
+ ],
+ "niveau2": "pas_autorise",
+ "analytique_videos_jour": [],
+ "analytique_chaine_jour": []
+}

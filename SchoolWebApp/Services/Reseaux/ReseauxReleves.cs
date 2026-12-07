@@ -20,6 +20,38 @@ namespace SchoolWebApp.Api.Services.Reseaux
         [JsonPropertyName("elements")] public List<ElementEntrant>? Elements { get; set; }
         [JsonPropertyName("releves")] public List<ReleveEntrant>? Releves { get; set; }
         [JsonPropertyName("comptes_jour")] public List<CompteJourEntrant>? ComptesJour { get; set; }
+        /// <summary>YouTube niveau 2 : ok | pas_autorise | api_non_activee | erreur (information, rien n'en dépend).</summary>
+        [JsonPropertyName("niveau2")] public string? Niveau2 { get; set; }
+        [JsonPropertyName("analytique_videos_jour")] public List<AnalytiqueVideoJourEntrant>? AnalytiqueVideosJour { get; set; }
+        [JsonPropertyName("analytique_chaine_jour")] public List<AnalytiqueChaineJourEntrant>? AnalytiqueChaineJour { get; set; }
+    }
+
+    /// <summary>YouTube niveau 2 : les chiffres DU JOUR d'une vidéo (jamais cumulés). <c>sources_vues</c> : clés libres.</summary>
+    public sealed class AnalytiqueVideoJourEntrant
+    {
+        [JsonPropertyName("id_externe")] public string? IdExterne { get; set; }
+        [JsonPropertyName("jour")] public DateOnly? Jour { get; set; }
+        [JsonPropertyName("vues")] public long? Vues { get; set; }
+        [JsonPropertyName("minutes_regardees")] public decimal? MinutesRegardees { get; set; }
+        [JsonPropertyName("duree_moyenne_vue_s")] public decimal? DureeMoyenneVueS { get; set; }
+        [JsonPropertyName("pourcentage_moyen_vu")] public decimal? PourcentageMoyenVu { get; set; }
+        [JsonPropertyName("abonnes_gagnes")] public long? AbonnesGagnes { get; set; }
+        [JsonPropertyName("abonnes_perdus")] public long? AbonnesPerdus { get; set; }
+        [JsonPropertyName("jaime")] public long? Jaime { get; set; }
+        [JsonPropertyName("commentaires")] public long? Commentaires { get; set; }
+        [JsonPropertyName("partages")] public long? Partages { get; set; }
+        [JsonPropertyName("sources_vues")] public JsonElement? SourcesVues { get; set; }
+    }
+
+    /// <summary>YouTube niveau 2 : les chiffres DU JOUR de la chaîne.</summary>
+    public sealed class AnalytiqueChaineJourEntrant
+    {
+        [JsonPropertyName("jour")] public DateOnly? Jour { get; set; }
+        [JsonPropertyName("vues")] public long? Vues { get; set; }
+        [JsonPropertyName("minutes_regardees")] public decimal? MinutesRegardees { get; set; }
+        [JsonPropertyName("duree_moyenne_vue_s")] public decimal? DureeMoyenneVueS { get; set; }
+        [JsonPropertyName("abonnes_gagnes")] public long? AbonnesGagnes { get; set; }
+        [JsonPropertyName("abonnes_perdus")] public long? AbonnesPerdus { get; set; }
     }
 
     public sealed class CompteEntrant
@@ -103,7 +135,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
         }
     }
 
-    public sealed record ResultatReleves(int Elements, int Releves, int ComptesJour, int Ignores);
+    /// <summary><c>Analytiques</c> = lignes YouTube niveau 2 écrites (vidéos + chaîne) ; une ligne analytique ignorée compte dans <c>Ignores</c>.</summary>
+    public sealed record ResultatReleves(int Elements, int Releves, int ComptesJour, int Ignores, int Analytiques = 0);
 
     /// <summary>
     /// L'ÉCRITURE D'UN RELEVÉ — et rien d'autre : ce service ne touche QUE les tables Réseaux (cas figé 3).
@@ -113,10 +146,10 @@ namespace SchoolWebApp.Api.Services.Reseaux
     /// </summary>
     public sealed class ReseauxReleves
     {
-        public static readonly string[] ReseauxConnus = ["meta_ads", "instagram", "facebook", "x"];
-        public static readonly string[] TypesConnus = ["campagne", "ensemble", "pub", "post", "reel", "carrousel", "story", "tweet"];
+        public static readonly string[] ReseauxConnus = ["meta_ads", "instagram", "facebook", "x", "youtube"];
+        public static readonly string[] TypesConnus = ["campagne", "ensemble", "pub", "post", "reel", "carrousel", "story", "tweet", "short", "video"];
         /// <summary>Type pris par un élément envoyé SANS type (contrat : « type par défaut du réseau »).</summary>
-        public static string TypeParDefaut(string? reseau) => reseau switch { "instagram" or "facebook" => "post", "x" => "tweet", _ => "pub" };
+        public static string TypeParDefaut(string? reseau) => reseau switch { "instagram" or "facebook" => "post", "x" => "tweet", "youtube" => "video", _ => "pub" };
 
         /// <summary>Type normalisé : minuscules ; vide → type par défaut du réseau.</summary>
         public static string TypeNormalise(string? type, string? reseau) =>
@@ -138,7 +171,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
             if (string.IsNullOrWhiteSpace(corps.Compte?.IdExterne)) return "compte.id_externe manquant.";
             var elements = corps.Elements ?? [];
             var releves = corps.Releves ?? [];
-            if (elements.Count > MaxElements || releves.Count > MaxReleves || (corps.ComptesJour?.Count ?? 0) > MaxReleves)
+            if (elements.Count > MaxElements || releves.Count > MaxReleves || (corps.ComptesJour?.Count ?? 0) > MaxReleves
+                || (corps.AnalytiqueVideosJour?.Count ?? 0) > MaxReleves || (corps.AnalytiqueChaineJour?.Count ?? 0) > MaxReleves)
                 return "Trop de lignes dans un seul relevé.";
             foreach (var e in elements)
             {
@@ -174,6 +208,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             var ids = elements.Select(e => e.IdExterne!.Trim())
                 .Concat(releves.Select(r => r.IdExterne!.Trim()))
                 .Concat(elements.Where(e => !string.IsNullOrWhiteSpace(e.ParentIdExterne)).Select(e => e.ParentIdExterne!.Trim()))
+                .Concat((corps.AnalytiqueVideosJour ?? []).Where(a => !string.IsNullOrWhiteSpace(a?.IdExterne)).Select(a => a.IdExterne!.Trim()))
                 .Distinct().ToList();
             var connus = await _db.ReseauElements.Where(e => e.Reseau == reseau && ids.Contains(e.IdExterne)).ToDictionaryAsync(e => e.IdExterne, ct);
 
@@ -248,8 +283,75 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 }
             }
 
+            // YOUTUBE NIVEAU 2 (08/12) : chiffres du jour, REMPLACEMENT par (vidéo, jour) et (chaîne, jour).
+            // Tableau absent ou null → rien touché. Ligne sans jour ou vidéo inconnue → ignorée, JAMAIS de 400.
+            int analytiques = 0;
+            var videosJour = corps.AnalytiqueVideosJour ?? [];
+            if (videosJour.Count > 0)
+            {
+                var existantes = connus.Values.Where(e => e.Id > 0).Select(e => e.Id).ToList();
+                var joursA = videosJour.Where(a => a?.Jour is not null).Select(a => a.Jour!.Value).Distinct().ToList();
+                var deja = (await _db.ReseauAnalytiquesJour
+                        .Where(a => existantes.Contains(a.ElementId) && joursA.Contains(a.Jour))
+                        .ToListAsync(ct))
+                    .ToDictionary(a => (a.ElementId, a.Jour));
+                var neuves = new Dictionary<(ReseauElement, DateOnly), ReseauAnalytiqueJour>();
+                foreach (var a in videosJour)
+                {
+                    if (a?.Jour is not { } jour || string.IsNullOrWhiteSpace(a.IdExterne)
+                        || !connus.TryGetValue(a.IdExterne.Trim(), out var el)) { ignores++; continue; }
+                    ReseauAnalytiqueJour? l = null;
+                    if (el.Id > 0) deja.TryGetValue((el.Id, jour), out l);
+                    l ??= neuves.GetValueOrDefault((el, jour));
+                    if (l is null)
+                    {
+                        l = new ReseauAnalytiqueJour { Element = el, Jour = jour };
+                        _db.ReseauAnalytiquesJour.Add(l);
+                        neuves[(el, jour)] = l;
+                    }
+                    l.Vues = a.Vues;
+                    l.MinutesRegardees = a.MinutesRegardees;
+                    l.DureeMoyenneVueS = a.DureeMoyenneVueS;
+                    l.PourcentageMoyenVu = a.PourcentageMoyenVu;
+                    l.AbonnesGagnes = a.AbonnesGagnes;
+                    l.AbonnesPerdus = a.AbonnesPerdus;
+                    l.Jaime = a.Jaime;
+                    l.Commentaires = a.Commentaires;
+                    l.Partages = a.Partages;
+                    l.Sources = a.SourcesVues is { ValueKind: JsonValueKind.Object } s ? s.GetRawText() : null;
+                    l.ReleveLe = releveLe;
+                    analytiques++;
+                }
+            }
+
+            var chaineJour = corps.AnalytiqueChaineJour ?? [];
+            if (chaineJour.Count > 0)
+            {
+                var joursC = chaineJour.Where(c => c?.Jour is not null).Select(c => c.Jour!.Value).Distinct().ToList();
+                var dejaC = compte.Id > 0
+                    ? await _db.ReseauComptesAnalytiqueJour.Where(c => c.CompteId == compte.Id && joursC.Contains(c.Jour)).ToDictionaryAsync(c => c.Jour, ct)
+                    : new Dictionary<DateOnly, ReseauCompteAnalytiqueJour>();
+                foreach (var c in chaineJour)
+                {
+                    if (c?.Jour is not { } jour) { ignores++; continue; }
+                    if (!dejaC.TryGetValue(jour, out var l))
+                    {
+                        l = new ReseauCompteAnalytiqueJour { Compte = compte, Jour = jour };
+                        _db.ReseauComptesAnalytiqueJour.Add(l);
+                        dejaC[jour] = l;
+                    }
+                    l.Vues = c.Vues;
+                    l.MinutesRegardees = c.MinutesRegardees;
+                    l.DureeMoyenneVueS = c.DureeMoyenneVueS;
+                    l.AbonnesGagnes = c.AbonnesGagnes;
+                    l.AbonnesPerdus = c.AbonnesPerdus;
+                    l.ReleveLe = releveLe;
+                    analytiques++;
+                }
+            }
+
             await _db.SaveChangesAsync(ct);
-            return new ResultatReleves(elements.Count, ecrits, comptesJour.Count, ignores);
+            return new ResultatReleves(elements.Count, ecrits, comptesJour.Count, ignores, analytiques);
         }
 
         private static void Remplir(ReseauReleveJour l, ReleveEntrant r, DateTime releveLe)
