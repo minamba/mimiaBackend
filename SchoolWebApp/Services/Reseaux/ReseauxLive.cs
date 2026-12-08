@@ -337,8 +337,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
         }
 
         /// <summary>
-        /// Meta Ads : les chiffres DU JOUR (jour de Paris) de chaque pub qui a diffusé aujourd'hui. Les jours précédents et
-        /// les pubs sans diffusion restent ceux du relevé planifié. Parent = l'ensemble de pubs s'il est déjà connu.
+        /// Meta Ads : les chiffres DU JOUR (jour de Paris) de chaque pub qui a diffusé aujourd'hui, ET (Camara, 08/12/2026)
+        /// la liste des pubs avec leur STATUT, leur ensemble et leur campagne : une pub coupée ou importée chez Meta se voit
+        /// dès « Actualiser », sans attendre le relevé planifié (toutes les 6 h). Les jours précédents restent ceux du relevé.
         /// </summary>
         private async Task<CorpsReleves> LireMetaAdsAsync(CancellationToken ct)
         {
@@ -349,16 +350,49 @@ namespace SchoolWebApp.Api.Services.Reseaux
             var j = jour.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var plage = Uri.EscapeDataString($"{{\"since\":\"{j}\",\"until\":\"{j}\"}}");
 
-            using var doc = await GetAsync($"{Graph}/{compte}/insights?level=ad&time_range={plage}&limit=500"
+            // Les deux lectures en parallèle : le délai maximal (8 s) couvre l'ensemble.
+            var lectureChiffres = GetAsync($"{Graph}/{compte}/insights?level=ad&time_range={plage}&limit=500"
                 + $"&fields=ad_id,ad_name,adset_id,spend,impressions,reach,clicks,inline_link_clicks,actions", ct, jeton);
+            var lecturePubs = GetAsync($"{Graph}/{compte}/ads?limit=500"
+                + "&fields=id,name,effective_status,adset{id,name,effective_status,campaign{id,name,effective_status}}", ct, jeton);
+            using var doc = await lectureChiffres;
+            using var pubs = await lecturePubs;
+
+            // LA STRUCTURE D'ABORD, parents avant enfants (campagne → ensemble → pub) : l'enregistrement rattache un
+            // élément à son parent déjà rencontré dans le même envoi.
+            var campagnes = new Dictionary<string, ElementEntrant>();
+            var ensembles = new Dictionary<string, ElementEntrant>();
+            var pubsListees = new Dictionary<string, ElementEntrant>();
+            foreach (var a in pubs.RootElement.GetProperty("data").EnumerateArray())
+            {
+                var id = Texte(a, "id");
+                if (id is null) continue;
+                string? idEnsemble = null;
+                if (a.TryGetProperty("adset", out var es) && Texte(es, "id") is { } ide)
+                {
+                    idEnsemble = ide;
+                    string? idCampagne = null;
+                    if (es.TryGetProperty("campaign", out var ca) && Texte(ca, "id") is { } idc)
+                    {
+                        idCampagne = idc;
+                        campagnes.TryAdd(idc, new ElementEntrant { Type = "campagne", IdExterne = idc, Nom = Texte(ca, "name"), Statut = Texte(ca, "effective_status") });
+                    }
+                    ensembles.TryAdd(ide, new ElementEntrant { Type = "ensemble", IdExterne = ide, ParentIdExterne = idCampagne, Nom = Texte(es, "name"), Statut = Texte(es, "effective_status") });
+                }
+                pubsListees[id] = new ElementEntrant { Type = "pub", IdExterne = id, ParentIdExterne = idEnsemble, Nom = Texte(a, "name"), Statut = Texte(a, "effective_status") };
+            }
 
             var elements = new List<ElementEntrant>();
+            elements.AddRange(campagnes.Values);
+            elements.AddRange(ensembles.Values);
+            elements.AddRange(pubsListees.Values);
             var releves = new List<ReleveEntrant>();
             foreach (var l in doc.RootElement.GetProperty("data").EnumerateArray())
             {
                 var id = Texte(l, "ad_id");
                 if (id is null) continue;
-                elements.Add(new ElementEntrant { Type = "pub", IdExterne = id, ParentIdExterne = Texte(l, "adset_id"), Nom = Texte(l, "ad_name") });
+                if (!pubsListees.ContainsKey(id))
+                    elements.Add(new ElementEntrant { Type = "pub", IdExterne = id, ParentIdExterne = Texte(l, "adset_id"), Nom = Texte(l, "ad_name") });
                 releves.Add(new ReleveEntrant
                 {
                     IdExterne = id, Jour = jour, Depense = Nombre(l, "spend"), Impressions = Entier(l, "impressions"), Portee = Entier(l, "reach"),

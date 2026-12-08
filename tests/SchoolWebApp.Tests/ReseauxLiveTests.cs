@@ -309,7 +309,7 @@ namespace SchoolWebApp.Tests
             var h = new FauxHttp
             {
                 Reponse = u => u.Contains("/IG1") ? Instagram(u)
-                    : u.Contains("/insights?") ? (HttpStatusCode.OK, "{\"data\":[]}")
+                    : u.Contains("/insights?") || u.Contains("/ads?") ? (HttpStatusCode.OK, "{\"data\":[]}")
                     : u.Contains("/channels?") ? (HttpStatusCode.OK, "{\"items\":[{\"id\":\"UC1\",\"snippet\":{\"title\":\"Mimia\"},\"statistics\":{\"subscriberCount\":\"3\"},\"contentDetails\":{\"relatedPlaylists\":{\"uploads\":\"UU1\"}}}]}")
                     : u.Contains("/playlistItems?") ? (HttpStatusCode.OK, "{\"items\":[]}")
                     : (HttpStatusCode.NotFound, "{}"),
@@ -330,14 +330,14 @@ namespace SchoolWebApp.Tests
             foreach (var reseau in ReseauxLive.Reseaux)
                 Assert.Equal("direct", (await live.ActualiserAsync(reseau, _ => Task.FromResult(1), false, CancellationToken.None)).Etat);
 
-            Assert.Equal(5, h.Appels.Count);                                        // 2 Instagram + 1 Meta + 2 YouTube (aucune vidéo)
+            Assert.Equal(6, h.Appels.Count);                                        // 2 Instagram + 2 Meta (chiffres, pubs) + 2 YouTube (aucune vidéo)
             Assert.Contains(capture.Lignes, l => l.Contains("System.Net.Http.HttpClient.reseaux-live"));   // le framework journalise bien
             foreach (var interdit in new[] { "jeton-factice", "cle-factice", "access_token=", "?key=", "&key=" })
                 if (capture.Lignes.FirstOrDefault(l => l.Contains(interdit, StringComparison.OrdinalIgnoreCase)) is { } fuite)
                     Assert.Fail($"« {interdit} » trouvé dans le journal : {fuite}");
             Assert.Contains(capture.Lignes, l => l.Contains("Authorization: *"));                          // en-têtes masqués
             Assert.All(h.Appels, u => { Assert.DoesNotContain("jeton-factice", u); Assert.DoesNotContain("cle-factice", u); });
-            Assert.Equal(3, h.Entetes.Count(e => e.Contains("Authorization: Bearer jeton-factice")));     // les 3 appels Graph
+            Assert.Equal(4, h.Entetes.Count(e => e.Contains("Authorization: Bearer jeton-factice")));     // les 4 appels Graph
             Assert.Equal(2, h.Entetes.Count(e => e.Contains("X-Goog-Api-Key: cle-factice")));             // les 2 appels YouTube
         }
 
@@ -389,11 +389,12 @@ namespace SchoolWebApp.Tests
                 Reponse = u => u.Contains("/act_1/insights?")
                     ? (HttpStatusCode.OK, "{\"data\":[{\"ad_id\":\"P1\",\"ad_name\":\"Pub 1\",\"adset_id\":\"E1\",\"spend\":\"5.40\",\"impressions\":\"610\",\"reach\":\"500\",\"clicks\":\"20\",\"inline_link_clicks\":\"9\"," +
                         "\"actions\":[{\"action_type\":\"video_view\",\"value\":\"140\"},{\"action_type\":\"start_trial_website\",\"value\":\"2\"}]}]}")
+                    : u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, "{\"data\":[]}")
                     : (HttpStatusCode.NotFound, "{}"),
             };
             await using (var db = fab())
                 Assert.Equal("direct", Json(await Controleur(db).Live("meta_ads", Live(h), false, CancellationToken.None)).GetProperty("etat").GetString());
-            Assert.Contains(Uri.EscapeDataString("{\"since\":\"2026-12-08\",\"until\":\"2026-12-08\"}"), h.Appels.Single());
+            Assert.Contains(Uri.EscapeDataString("{\"since\":\"2026-12-08\",\"until\":\"2026-12-08\"}"), h.Appels.Single(u => u.Contains("/insights?")));
 
             await using (var db = fab())
             {
@@ -406,6 +407,50 @@ namespace SchoolWebApp.Tests
                 var p1 = await db.ReseauElements.Include(e => e.ParentElement).SingleAsync(e => e.IdExterne == "P1");
                 Assert.Equal("E1", p1.ParentElement!.IdExterne);
                 Assert.Equal("ACTIVE", p1.Statut);             // statut gardé (insights ne le donne pas)
+            }
+        }
+
+        /// <summary>
+        /// Camara (08/12) : pubs coupées et pubs importées chez Meta invisibles malgré « Actualiser ». La lecture en direct
+        /// lit aussi la liste des pubs : P1 passe en pause, P2 (nouvel ensemble E2 de la campagne C1) apparaît, rattachée.
+        /// </summary>
+        [Fact]
+        public async Task Meta_direct_statuts_et_nouvelles_pubs_sans_attendre_le_releve()
+        {
+            var fab = ContexteEnMemoire.Fabrique();
+            await using (var db = fab())
+                await new ReseauxReleves(db).EnregistrerAsync(new CorpsReleves
+                {
+                    Version = 1, Reseau = "meta_ads", Compte = new CompteEntrant { IdExterne = "act_1", Nom = "mimia" },
+                    Elements =
+                    [
+                        new ElementEntrant { Type = "campagne", IdExterne = "C1", Nom = "Campagne", Statut = "ACTIVE" },
+                        new ElementEntrant { Type = "ensemble", IdExterne = "E1", ParentIdExterne = "C1", Nom = "Ensemble", Statut = "ACTIVE" },
+                        new ElementEntrant { Type = "pub", IdExterne = "P1", ParentIdExterne = "E1", Nom = "Pub 1", Statut = "ACTIVE" },
+                    ],
+                    Releves = [new ReleveEntrant { IdExterne = "P1", Jour = Jour.AddDays(-1), Depense = 9m }],
+                }, Midi.AddHours(-4), CancellationToken.None);
+
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, "{\"data\":[]}")
+                    : u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, "{\"data\":[" +
+                        "{\"id\":\"P1\",\"name\":\"Pub 1\",\"effective_status\":\"PAUSED\",\"adset\":{\"id\":\"E1\",\"name\":\"Ensemble\",\"effective_status\":\"ACTIVE\",\"campaign\":{\"id\":\"C1\",\"name\":\"Campagne\",\"effective_status\":\"ACTIVE\"}}}," +
+                        "{\"id\":\"P2\",\"name\":\"Pub neuve\",\"effective_status\":\"ACTIVE\",\"adset\":{\"id\":\"E2\",\"name\":\"Ensemble 2\",\"effective_status\":\"ACTIVE\",\"campaign\":{\"id\":\"C1\",\"name\":\"Campagne\",\"effective_status\":\"ACTIVE\"}}}]}")
+                    : (HttpStatusCode.NotFound, "{}"),
+            };
+            await using (var db = fab())
+                Assert.Equal("direct", Json(await Controleur(db).Live("meta_ads", Live(h), true, CancellationToken.None)).GetProperty("etat").GetString());
+
+            await using (var db = fab())
+            {
+                Assert.Equal("PAUSED", (await db.ReseauElements.SingleAsync(e => e.IdExterne == "P1")).Statut);
+                var p2 = await db.ReseauElements.Include(e => e.ParentElement).ThenInclude(e => e!.ParentElement).SingleAsync(e => e.IdExterne == "P2");
+                Assert.Equal("pub", p2.Type);
+                Assert.Equal("ACTIVE", p2.Statut);
+                Assert.Equal("E2", p2.ParentElement!.IdExterne);
+                Assert.Equal("C1", p2.ParentElement.ParentElement!.IdExterne);
+                Assert.Equal(9m, (await db.ReseauRelevesJour.SingleAsync()).Depense);   // l'historique d'hier intact
             }
         }
 

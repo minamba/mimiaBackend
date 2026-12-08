@@ -16,6 +16,12 @@ namespace SchoolWebApp.Dal.Repositories
         /// <summary>Longueur d'un extrait. Une réponse de professeur dépasse rarement cela.</summary>
         private const int LongueurExtrait = 400;
 
+        /// <summary>
+        /// LES COMPTES DE TEST NE REÇOIVENT PAS LE BILAN AUTOMATIQUE (Camara, 08/12/2026) : le compte du
+        /// super-administrateur et celui de démonstration, sur lesquels Adam teste. En minuscules.
+        /// </summary>
+        public static readonly string[] AdressesSansBilan = ["ceo@mimia.fr", "test@mimia.fr"];
+
         private readonly SchoolWebAppDatabaseContext _context;
 
         public BilanRepository(SchoolWebAppDatabaseContext context)
@@ -75,6 +81,12 @@ namespace SchoolWebApp.Dal.Repositories
                             // d'envoi l'écarterait de toute façon, mais compté
                             // ici il fausserait le découpage de la série.
                             && !_context.MailsBannis.Any(b => b.Mail == e.Parent.Mail)
+
+                            // LES COMPTES DE TEST (Camara, 08/12/2026) : les deux adresses de l'équipe, et toute
+                            // famille créée par Adam — un enfant nommé « Test… » (« TEST ADAM »), même règle que la
+                            // relance d'essai (EnvoiAutomatiqueRepository). La famille entière, pas seulement l'enfant.
+                            && !AdressesSansBilan.Contains(e.Parent.Mail.Trim().ToLower())
+                            && !e.Parent.Eleves.Any(x => x.Prenom != null && x.Prenom.Contains("Test"))
                             && e.Parent.Abonnements.Any(a =>
                                 a.Statut == StatutAbonnement.Actif && !a.Offre!.EstEssai));
 
