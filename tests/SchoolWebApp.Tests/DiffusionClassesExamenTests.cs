@@ -8,7 +8,8 @@ namespace SchoolWebApp.Tests
     /// <summary>
     /// LES PARENTS D'ENFANTS EN CLASSE À EXAMEN (Min's, 08/12/2026, 5777/5782) : un groupe de la diffusion, comme les
     /// autres. Les 5 cas figés de la tâche : 3e → ciblé ; 5e → non ; 4e + terminale → ciblé UNE fois ; désinscrit des
-    /// offres avec un enfant en 1re → non ; sans enfant → non. Lecture seule : aucune donnée parent/enfant modifiée.
+    /// offres avec un enfant en 1re → non ; sans enfant → non. Ajout du 08/12 (18h30) : enfant en
+    /// 1re pro → non (pas d'épreuve anticipée). Lecture seule : aucune donnée parent/enfant modifiée.
     /// </summary>
     public class DiffusionClassesExamenTests : BaseDeTest
     {
@@ -125,6 +126,45 @@ namespace SchoolWebApp.Tests
             Assert.Contains(pro.Id, liste);
             Assert.DoesNotContain(archive.Id, liste);
             Assert.DoesNotContain(seconde.Id, liste);
+        }
+
+        [Fact]
+        public async Task Enfant_en_1re_pro_n_est_pas_cible()
+        {
+            // Décision du 08/12/2026 : la 1re pro n'a pas d'épreuve anticipée → ni « classe à examen » ni « 1re ».
+            var premierePro = await CreerParentAsync();
+            await EnfantAsync(premierePro.Id, "PREMIERE_PRO");
+            // Contre-cas : la 1re générale et la 1re techno restent ciblées.
+            var premiere = await CreerParentAsync();
+            await EnfantAsync(premiere.Id, "PREMIERE");
+            var techno = await CreerParentAsync();
+            await EnfantAsync(techno.Id, "PREMIERE_STI2D");
+            // Un parent 1re pro + terminale pro reste ciblé, par la terminale.
+            var proEtTerminale = await CreerParentAsync();
+            await EnfantAsync(proEtTerminale.Id, "PREMIERE_PRO");
+            await EnfantAsync(proEtTerminale.Id, "TERMINALE_PRO");
+
+            foreach (var groupe in new[] { SegmentDiffusion.ClasseExamen, SegmentDiffusion.ClasseExamen1re })
+            {
+                var liste = await ListeAsync(ModeDiffusion.Information, groupe);
+                Assert.DoesNotContain(premierePro.Id, liste);
+                Assert.Contains(premiere.Id, liste);
+                Assert.Contains(techno.Id, liste);
+            }
+
+            Assert.DoesNotContain(premierePro.Id, await ListeAsync(ModeDiffusion.Information, Examens));
+            Assert.Single(await ListeAsync(ModeDiffusion.Information, SegmentDiffusion.ClasseExamen), id => id == proEtTerminale.Id);
+            Assert.DoesNotContain(proEtTerminale.Id, await ListeAsync(ModeDiffusion.Information, SegmentDiffusion.ClasseExamen1re));
+
+            // La règle des examens blancs du site ne bouge pas : la 1re pro y reste en « bac pro ».
+            Assert.Equal(ExamensBlancs.BacPro, ExamensBlancs.TypeDe("PREMIERE_PRO"));
+        }
+
+        [Fact]
+        public void Le_libelle_du_groupe_1re_ne_mentionne_plus_la_1re_pro()
+        {
+            var libelle = SegmentDiffusion.Fixes.Single(g => g.Code == SegmentDiffusion.ClasseExamen1re).Libelle;
+            Assert.Equal("Enfant en 1re (bac de français)", libelle);
         }
 
         [Fact]

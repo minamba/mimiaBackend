@@ -293,6 +293,9 @@ namespace SchoolWebApp.Domain.Models
         /// à examens ». Au moins un enfant (non archivé) dans la classe. Même règle que les examens blancs
         /// (`ExamenBlanc.TypeDe`) : la 3e et la 3e prépa-métiers (brevet), toutes les premières et toutes les terminales
         /// (générale, technologique et ses séries, professionnelle).
+        /// SAUF la 1re professionnelle (décision du 08/12/2026, stratégie du mail examens) : elle n'a pas d'épreuve
+        /// anticipée (pas de bac de français) → exclue de « classe à examen » et de « 1re ». La règle des examens
+        /// blancs du site (`ExamenBlanc.TypeDe`) ne change pas : l'exclusion ne vaut que pour la diffusion.
         /// </summary>
         public const string ClasseExamen = "classe_examen";
         public const string ClasseExamen3e = "classe_examen_3e";
@@ -303,6 +306,8 @@ namespace SchoolWebApp.Domain.Models
         public static readonly string[] Niveaux3e = ["TROISIEME", "TROISIEME_PREPA"];
         public const string PrefixePremiere = "PREMIERE";
         public const string PrefixeTerminale = "TERMINALE";
+        /// <summary>La 1re professionnelle : pas d'épreuve anticipée, hors des groupes « classe à examen » et « 1re ».</summary>
+        public const string PremierePro = "PREMIERE_PRO";
 
         /// <summary>« Aucun enfant venu depuis 14 jours ».</summary>
         public const int JoursInactifs = 14;
@@ -319,7 +324,7 @@ namespace SchoolWebApp.Domain.Models
             (Inactifs, $"Enfant pas venu depuis {JoursInactifs} jours ou plus"),
             (ClasseExamen, "Enfant en classe à examen (3e, 1re, terminale)"),
             (ClasseExamen3e, "Enfant en 3e (brevet)"),
-            (ClasseExamen1re, "Enfant en 1re (bac de français, 1re pro comprise)"),
+            (ClasseExamen1re, "Enfant en 1re (bac de français)"),
             (ClasseExamenTerminale, "Enfant en terminale (bac, bac pro)"),
         ];
 
