@@ -288,6 +288,22 @@ namespace SchoolWebApp.Domain.Models
         public const string PaiementRefuse = "paiement_refuse";
         public const string Inactifs = "inactifs";
 
+        /// <summary>
+        /// LES CLASSES À EXAMEN — Min's, le 08/12/2026 (5777/5782) : « les parents dont les enfants sont dans des classes
+        /// à examens ». Au moins un enfant (non archivé) dans la classe. Même règle que les examens blancs
+        /// (`ExamenBlanc.TypeDe`) : la 3e et la 3e prépa-métiers (brevet), toutes les premières et toutes les terminales
+        /// (générale, technologique et ses séries, professionnelle).
+        /// </summary>
+        public const string ClasseExamen = "classe_examen";
+        public const string ClasseExamen3e = "classe_examen_3e";
+        public const string ClasseExamen1re = "classe_examen_1re";
+        public const string ClasseExamenTerminale = "classe_examen_terminale";
+
+        /// <summary>Les codes de niveau d'un groupe « classe à examen » : codes exacts de la 3e, préfixes des lycées.</summary>
+        public static readonly string[] Niveaux3e = ["TROISIEME", "TROISIEME_PREPA"];
+        public const string PrefixePremiere = "PREMIERE";
+        public const string PrefixeTerminale = "TERMINALE";
+
         /// <summary>« Aucun enfant venu depuis 14 jours ».</summary>
         public const int JoursInactifs = 14;
 
@@ -301,6 +317,10 @@ namespace SchoolWebApp.Domain.Models
             (SansEnfant, "Aucun enfant créé"),
             (PaiementRefuse, "Paiement refusé"),
             (Inactifs, $"Enfant pas venu depuis {JoursInactifs} jours ou plus"),
+            (ClasseExamen, "Enfant en classe à examen (3e, 1re, terminale)"),
+            (ClasseExamen3e, "Enfant en 3e (brevet)"),
+            (ClasseExamen1re, "Enfant en 1re (bac de français, 1re pro comprise)"),
+            (ClasseExamenTerminale, "Enfant en terminale (bac, bac pro)"),
         ];
 
         /// <summary>Le code d'offre d'un groupe « formule:… », sinon null.</summary>

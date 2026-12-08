@@ -423,6 +423,18 @@ namespace SchoolWebApp.Dal.Repositories
                 SegmentDiffusion.Inactifs => requete.Where(p =>
                     p.Eleves.Any(e => e.ArchiveLe == null && e.DerniereActivite != null)
                     && !p.Eleves.Any(e => e.ArchiveLe == null && e.DerniereActivite != null && e.DerniereActivite >= seuilInactif)),
+                // LES CLASSES À EXAMEN (Min's, 08/12/2026) : au moins un enfant non archivé dans la classe. Lecture
+                // seule ; un parent de plusieurs enfants n'est qu'une ligne (l'union se fait sur l'identifiant).
+                SegmentDiffusion.ClasseExamen => requete.Where(p => p.Eleves.Any(e => e.ArchiveLe == null
+                    && (SegmentDiffusion.Niveaux3e.Contains(e.NiveauScolaire!.Code!)
+                        || e.NiveauScolaire!.Code!.StartsWith(SegmentDiffusion.PrefixePremiere)
+                        || e.NiveauScolaire!.Code!.StartsWith(SegmentDiffusion.PrefixeTerminale)))),
+                SegmentDiffusion.ClasseExamen3e => requete.Where(p => p.Eleves.Any(e => e.ArchiveLe == null
+                    && SegmentDiffusion.Niveaux3e.Contains(e.NiveauScolaire!.Code!))),
+                SegmentDiffusion.ClasseExamen1re => requete.Where(p => p.Eleves.Any(e => e.ArchiveLe == null
+                    && e.NiveauScolaire!.Code!.StartsWith(SegmentDiffusion.PrefixePremiere))),
+                SegmentDiffusion.ClasseExamenTerminale => requete.Where(p => p.Eleves.Any(e => e.ArchiveLe == null
+                    && e.NiveauScolaire!.Code!.StartsWith(SegmentDiffusion.PrefixeTerminale))),
                 _ => requete.Where(_ => false),
             };
         }
