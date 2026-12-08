@@ -46,8 +46,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
     public static class CalendrierPublications
     {
         public static readonly string[] Statuts = ["idee", "prevu", "pret", "publie", "annule"];
-        public static readonly string[] Reseaux = ["instagram", "facebook", "x", "tiktok"];
-        public static readonly string[] Formats = ["post", "reel", "carrousel", "story", "tweet", "video"];
+        // « youtube » / « short » ajoutés le 08/12/2026 (Shorts de la chaîne YouTube) : colonnes texte (20), sans migration.
+        public static readonly string[] Reseaux = ["instagram", "facebook", "x", "tiktok", "youtube"];
+        public static readonly string[] Formats = ["post", "reel", "carrousel", "story", "tweet", "video", "short"];
 
         public static string Simplifier(string? s)
         {
@@ -79,6 +80,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
         public static string Format(string? brut)
         {
             var s = Simplifier(brut);
+            if (s.StartsWith("short")) return "short";
             if (s.StartsWith("reel")) return "reel";
             if (s.StartsWith("carrou") || s.StartsWith("carou") || s == "carousel") return "carrousel";
             if (s.StartsWith("stor")) return "story";
@@ -93,7 +95,33 @@ namespace SchoolWebApp.Api.Services.Reseaux
             if (s.StartsWith("face") || s == "fb") return "facebook";
             if (s == "x" || s.StartsWith("twit")) return "x";
             if (s.StartsWith("tik")) return "tiktok";
+            if (EstYoutube(s)) return "youtube";
             return "instagram";
+        }
+
+        private static bool EstYoutube(string simplifie) => simplifie == "yt" || simplifie.StartsWith("youtu") || simplifie.StartsWith("you tube");
+
+        /// <summary>
+        /// Écran et collecteur (JSON) : « YouTube », « yt », « Short »… ramenés au code. Une valeur INCONNUE est laissée
+        /// telle quelle (elle reste refusée par <see cref="Verifier"/>, jamais rangée d'office dans « instagram »).
+        /// </summary>
+        public static void Normaliser(EntreePublication e)
+        {
+            if (e.Reseau is not null)
+            {
+                var s = Simplifier(e.Reseau);
+                if (Reseaux.Contains(s)) e.Reseau = s;
+                else if (EstYoutube(s)) e.Reseau = "youtube";
+                else if (s == "fb") e.Reseau = "facebook";
+                else if (s == "twitter") e.Reseau = "x";
+                else if (s is "ig" or "insta") e.Reseau = "instagram";
+            }
+            if (e.Format is not null)
+            {
+                var s = Simplifier(e.Format);
+                if (Formats.Contains(s)) e.Format = s;
+                else if (s == "shorts") e.Format = "short";
+            }
         }
 
         /// <summary>Un lien cliquable à l'écran : http(s) seulement (jamais « javascript: »).</summary>
@@ -105,6 +133,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
         public static string? Verifier(EntreePublication? e, bool ajout)
         {
             if (e is null) return "Corps vide.";
+            Normaliser(e);
             if (ajout && string.IsNullOrWhiteSpace(e.Titre)) return "Le titre est obligatoire.";
             if (e.Titre is { Length: > 300 }) return "Titre trop long (300 caractères au plus).";
             if (ajout && e.PrevuLe is null) return "La date prévue est obligatoire.";
