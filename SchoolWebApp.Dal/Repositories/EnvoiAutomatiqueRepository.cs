@@ -241,6 +241,12 @@ namespace SchoolWebApp.Dal.Repositories
                             && !exclues.Contains(p.Mail!.Trim().ToLower())
                             && !p.Eleves.Any(e => e.Prenom != null && e.Prenom.Contains("Test"))
 
+                            // DOMAINES DE TEST écartés ICI, avant la limite du lot (sinon ils prendraient des places).
+                            && !p.Mail!.Trim().ToLower().EndsWith(DemandeAvis1h.DomaineTest1)
+                            && !p.Mail!.Trim().ToLower().EndsWith(DemandeAvis1h.DomaineTest2)
+                            && !p.Mail!.Trim().ToLower().EndsWith(DemandeAvis1h.DomaineTest3)
+                            && !p.Mail!.Trim().ToLower().EndsWith(DemandeAvis1h.DomaineTest4)
+
                             // 1 H EXACTE (3 600 s), tous enfants et tous abonnements confondus.
                             && _context.ConsommationsEleves
                                 .Where(c => c.Abonnement!.ParentId == p.Id)
@@ -258,6 +264,12 @@ namespace SchoolWebApp.Dal.Repositories
                             && !_context.EnvoisAutomatiques.Any(e => e.ParentId == p.Id
                                                                      && e.CodeModele == code
                                                                      && e.Statut != StatutEnvoiAutomatique.Echec)
+
+                            // 3 ÉCHECS : on arrête (plus de ligne « Echec » toutes les 5 min).
+                            && _context.EnvoisAutomatiques.Count(e => e.ParentId == p.Id
+                                                                      && e.CodeModele == code
+                                                                      && e.Statut == StatutEnvoiAutomatique.Echec)
+                               < DemandeAvis1h.EchecsMaximum
                             && !_context.JournalMails.Any(j => !j.EnCopie
                                                                && (j.ParentId == p.Id || j.Destinataire == p.Mail)
                                                                && sujets.Contains(j.Sujet)))

@@ -9,6 +9,7 @@ using Moq;
 using SchoolWebApp.Api.Services.Notifications;
 using SchoolWebApp.Dal.Entities;
 using SchoolWebApp.Dal.Repositories;
+using SchoolWebApp.Dal.Seed;
 using SchoolWebApp.Domain.Emails;
 using SchoolWebApp.Domain.Models;
 using SchoolWebApp.Domain.Repositories;
@@ -180,6 +181,44 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public async Task Trois_echecs_on_arrete_deux_echecs_on_retente()
+        {
+            var deux = await ParentAsync();
+            var trois = await ParentAsync();
+            await using (var c = _nouveau())
+            {
+                foreach (var (p, n) in new[] { (deux, 2), (trois, DemandeAvis1h.EchecsMaximum) })
+                {
+                    for (var i = 0; i < n; i++)
+                    {
+                        c.EnvoisAutomatiques.Add(new EnvoiAutomatique { CodeModele = CodeModeleMail.AvisDemande1h, ParentId = p, Cle = $"parent:{p}|echec:{i}", Occurrence = Maintenant, DateEnvoi = Maintenant, Statut = StatutEnvoiAutomatique.Echec });
+                    }
+                }
+
+                await c.SaveChangesAsync();
+            }
+
+            var ids = await CibleAsync();
+            Assert.Contains(deux, ids);
+            Assert.DoesNotContain(trois, ids);
+        }
+
+        [Fact]
+        public async Task Domaines_de_test_ecartes_avant_la_limite_du_lot()
+        {
+            // Les 4 premiers parents (ordre des ids) sont des adresses de test : avec un lot de 1, le vrai parent passe quand même.
+            foreach (var mail in new[] { "a@exemple.test", "b@EXEMPLE.invalid", "c@example.com", "d@example.org" })
+            {
+                await ParentAsync(mail: mail);
+            }
+
+            var vrai = await ParentAsync();
+            await using var c = _nouveau();
+            var lot = await new EnvoiAutomatiqueRepository(c).GetDemandeAvis1hAsync([], DemandeAvis1h.ParentsExclusParDefaut, Maintenant, 1);
+            Assert.Equal([vrai], lot.Select(d => d.ParentId));
+        }
+
+        [Fact]
         public void La_cible_se_traduit_en_SQL()
         {
             using var c = new SchoolWebAppDatabaseContext(new DbContextOptionsBuilder<SchoolWebAppDatabaseContext>()
@@ -227,10 +266,27 @@ namespace SchoolWebApp.Tests
             Assert.Contains("N'AVIS_DEMANDE_1H'", sql[0]);
             Assert.Contains("[actif]", sql[0]);
             Assert.Contains("0, 0, SYSUTCDATETIME()", sql[0]); // promotion 0, actif 0
-            Assert.Contains("Demande d''avis : 1 h offerte", sql[0]);
+
+            // LE TEXTE VALIDÉ À L'IDENTIQUE (Omar #1), sans dépendre du modèle manuel 24.
+            Assert.Contains("N'" + ModeleAvisDemande1h.Texte.Replace("'", "''") + "'", sql[0]);
+            Assert.Contains("N'" + ModeleAvisDemande1h.Sujet + "'", sql[0]);
+            Assert.DoesNotContain("[nom] IN", sql[0]);
+            Assert.DoesNotContain("1 h offerte", sql[0]);
+            if (Environment.GetEnvironmentVariable("MIMIA_TEST_MIGRATION_SQL") is { Length: > 0 } fichier) File.WriteAllText(fichier, sql[0]);
             Assert.Contains("N'Anterieur'", sql[1]);
             Assert.Contains(">= 3600", sql[1]);
             Assert.Contains("CONCAT(N'parent:'", sql[1]); // même clé que l'envoi : l'index unique bloque tout doublon
+        }
+
+        [Fact]
+        public void Texte_du_modele_egal_au_mail_valide_et_seme_tel_quel()
+        {
+            // SHA-256 (UTF-8, LF) de mail.html validé par Min's (livraison 2026-12-08_avis-auto-1h).
+            var empreinte = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(ModeleAvisDemande1h.Texte))).ToLowerInvariant();
+            Assert.Equal("70242928156baeccf465c57c90eb11adeab12ef86fd4c7d886258c07267d9ab7", empreinte);
+            Assert.True(HtmlComplet.Est(ModeleAvisDemande1h.Texte));
+            Assert.Contains("{{lien_desinscription}}", ModeleAvisDemande1h.Texte);
         }
 
         // ------------------------------------------------------------------ service (faux envoi, faux journal)
@@ -282,14 +338,14 @@ namespace SchoolWebApp.Tests
             public required Mock<IEnvoiAutomatiqueRepository> Journal { get; init; }
         }
 
-        private static Banc Construire(IReadOnlyList<DestinataireAutomatique> candidats, bool actif = true, bool reussit = true)
+        private static Banc Construire(IReadOnlyList<DestinataireAutomatique> candidats, bool actif = true, bool reussit = true, string? texte = null)
         {
             var modeles = new Mock<IModeleMailRepository>();
             modeles.Setup(m => m.GetParCodeAsync(CodeModeleMail.AvisDemande1h, It.IsAny<CancellationToken>())).ReturnsAsync(new ModeleMailDetail
             {
                 Id = 77, Code = CodeModeleMail.AvisDemande1h, Nature = NatureModeleMail.Automatique, Nom = "n",
                 Sujet = "Votre avis compte", Titre = "t",
-                Texte = "Bonjour {{prenom}}, [[Donner mon avis]]({{lienAvis}}) — se désinscrire : {{lien_desinscription}}", Actif = actif,
+                Texte = texte ?? "Bonjour {{prenom}}, [[Donner mon avis]]({{lienAvis}}) — se désinscrire : {{lien_desinscription}}", Actif = actif,
             });
             modeles.Setup(m => m.GetPiecesAsync(77, It.IsAny<CancellationToken>())).ReturnsAsync([]);
 
@@ -351,6 +407,32 @@ namespace SchoolWebApp.Tests
             Assert.Contains("desabonnement", tout, StringComparison.OrdinalIgnoreCase);
             Assert.NotNull(envoi.EnTetes);
             Assert.True(envoi.EnTetes!.ContainsKey("List-Unsubscribe"));
+        }
+
+        [Fact]
+        public async Task Mail_valide_compose_par_le_vrai_composeur_un_pied_jeton_avis()
+        {
+            var b = Construire([Candidat(1)], texte: ModeleAvisDemande1h.Texte);
+            await b.Service.ExecuterAsync(Maintenant);
+            var envoi = Assert.Single(b.Envois);
+            var html = Assert.Single(envoi.Valeurs.Values, v => v.Contains("<!DOCTYPE", StringComparison.OrdinalIgnoreCase));
+
+            Assert.DoesNotContain("{{", html);
+            Assert.Contains("Camille", html);
+            Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(html, "Ne plus recevoir").Count); // un seul pied
+
+            // LE JETON DU LIEN, DÉCODÉ = CATÉGORIE « avis » (Omar #2).
+            var jeton = System.Text.RegularExpressions.Regex.Match(html, @"/desabonnement\?jeton=([^""'&<\s]+)").Groups[1].Value;
+            Assert.False(string.IsNullOrEmpty(jeton), "lien /desabonnement?jeton=… absent");
+            var lu = Jetons().Lire(Uri.UnescapeDataString(jeton));
+            Assert.NotNull(lu);
+            Assert.Equal((1, CategorieDesabonnement.Avis), lu!.Value);
+            // Le libellé que GET /desabonnement renvoie pour ce jeton : la page affiche « Ne plus recevoir les demandes d’avis ? ».
+            Assert.Equal("les demandes d’avis", CategorieDesabonnement.Libelle(lu.Value.Categorie));
+
+            Assert.True(envoi.EnTetes!.ContainsKey("List-Unsubscribe"));
+            Assert.Contains("desabonnement", envoi.EnTetes["List-Unsubscribe"], StringComparison.OrdinalIgnoreCase);
+            if (Environment.GetEnvironmentVariable("MIMIA_TEST_MAIL_HTML") is { Length: > 0 } fichier) File.WriteAllText(fichier, html);
         }
 
         [Fact]

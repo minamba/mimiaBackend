@@ -26,8 +26,12 @@ namespace SchoolWebApp.Api.Services.Notifications
     /// </summary>
     public class DemandeAvis1hService : IDemandeAvis1hService
     {
-        /// <summary>Les adresses de test reconnues sans réglage (mêmes domaines que la relance « essai non commencé »).</summary>
-        private static readonly string[] DomainesDeTest = ["@exemple.test", "@exemple.invalid", "@example.com", "@example.org"];
+        /// <summary>
+        /// Les adresses de test reconnues sans réglage. Déjà écartées par la requête (avant la limite du lot) ; ce filtre
+        /// n'est qu'une seconde garde.
+        /// </summary>
+        private static readonly string[] DomainesDeTest =
+            [DemandeAvis1h.DomaineTest1, DemandeAvis1h.DomaineTest2, DemandeAvis1h.DomaineTest3, DemandeAvis1h.DomaineTest4];
 
         private readonly IModeleMailRepository _modeles;
         private readonly IEnvoiAutomatiqueRepository _envois;

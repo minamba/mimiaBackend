@@ -361,6 +361,18 @@ namespace SchoolWebApp.Domain.Models
         public static readonly IReadOnlyList<int> ParentsExclusParDefaut = [1, 3, 11, 30, 31, 84];
 
         public static string Cle(int parentId) => $"parent:{parentId}";
+
+        /// <summary>
+        /// PLUS D'ESSAI APRÈS 3 ÉCHECS (Omar, 08/12/2026) : une adresse refusée à chaque fois par le serveur d'envoi n'est
+        /// plus retentée (sinon une ligne « Echec » toutes les 5 min, sans fin).
+        /// </summary>
+        public const int EchecsMaximum = 3;
+
+        /// <summary>Les domaines de test, écartés DANS la requête (avant la limite du lot), pas après.</summary>
+        public const string DomaineTest1 = "@exemple.test";
+        public const string DomaineTest2 = "@exemple.invalid";
+        public const string DomaineTest3 = "@example.com";
+        public const string DomaineTest4 = "@example.org";
     }
 
     /// <summary>
