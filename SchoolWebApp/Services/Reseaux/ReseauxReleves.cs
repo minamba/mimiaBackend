@@ -101,6 +101,14 @@ namespace SchoolWebApp.Api.Services.Reseaux
         [JsonPropertyName("abonnes")] public long? Abonnes { get; set; }
         [JsonPropertyName("publications")] public int? Publications { get; set; }
         [JsonPropertyName("portee_compte")] public long? PorteeCompte { get; set; }
+        /// <summary>Champ libre ; YouTube y met <c>vues_totales</c> (stocké, contrôle Omar #7). Le reste est ignoré.</summary>
+        [JsonPropertyName("autres")] public JsonElement? Autres { get; set; }
+
+        /// <summary><c>autres.vues_totales</c> s'il est un nombre ; absent, null ou illisible → null (jamais d'erreur).</summary>
+        public long? VuesTotales() =>
+            Autres is { ValueKind: JsonValueKind.Object } a && a.TryGetProperty("vues_totales", out var v)
+            && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && d >= 0 && d < long.MaxValue
+                ? (long)Math.Round(d) : null;
     }
 
     /// <summary>
@@ -324,22 +332,33 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 }
             }
 
+            // Ligne (chaîne, jour) partagée : niveau 2 (chiffres du jour) ET vues_totales du niveau 1 (contrôle Omar #7).
+            // Chacun n'écrit QUE ses colonnes : un relevé niveau 1 n'efface pas le niveau 2, et inversement.
             var chaineJour = corps.AnalytiqueChaineJour ?? [];
-            if (chaineJour.Count > 0)
+            var vuesTotales = comptesJour.Select(c => (Jour: c.Jour!.Value, Vues: c.VuesTotales()))
+                .Where(c => c.Vues is not null).ToList();
+            if (chaineJour.Count > 0 || vuesTotales.Count > 0)
             {
-                var joursC = chaineJour.Where(c => c?.Jour is not null).Select(c => c.Jour!.Value).Distinct().ToList();
+                var joursC = chaineJour.Where(c => c?.Jour is not null).Select(c => c.Jour!.Value)
+                    .Concat(vuesTotales.Select(v => v.Jour)).Distinct().ToList();
                 var dejaC = compte.Id > 0
                     ? await _db.ReseauComptesAnalytiqueJour.Where(c => c.CompteId == compte.Id && joursC.Contains(c.Jour)).ToDictionaryAsync(c => c.Jour, ct)
                     : new Dictionary<DateOnly, ReseauCompteAnalytiqueJour>();
-                foreach (var c in chaineJour)
+                ReseauCompteAnalytiqueJour Ligne(DateOnly jour)
                 {
-                    if (c?.Jour is not { } jour) { ignores++; continue; }
                     if (!dejaC.TryGetValue(jour, out var l))
                     {
-                        l = new ReseauCompteAnalytiqueJour { Compte = compte, Jour = jour };
+                        l = new ReseauCompteAnalytiqueJour { Compte = compte, Jour = jour, ReleveLe = releveLe };
                         _db.ReseauComptesAnalytiqueJour.Add(l);
                         dejaC[jour] = l;
                     }
+                    return l;
+                }
+                foreach (var (jour, vues) in vuesTotales) Ligne(jour).VuesTotales = vues;
+                foreach (var c in chaineJour)
+                {
+                    if (c?.Jour is not { } jour) { ignores++; continue; }
+                    var l = Ligne(jour);
                     l.Vues = c.Vues;
                     l.MinutesRegardees = c.MinutesRegardees;
                     l.DureeMoyenneVueS = c.DureeMoyenneVueS;

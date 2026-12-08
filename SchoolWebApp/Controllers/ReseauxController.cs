@@ -321,8 +321,11 @@ namespace SchoolWebApp.Api.Controllers
             var chaine = await _db.ReseauComptesAnalytiqueJour.AsNoTracking()
                 .Where(c => idsComptes.Contains(c.CompteId) && c.Jour >= depuis)
                 .OrderBy(c => c.Jour)
-                .Select(c => new { c.CompteId, c.Jour, c.Vues, c.MinutesRegardees, c.DureeMoyenneVueS, c.AbonnesGagnes, c.AbonnesPerdus, c.ReleveLe })
+                .Select(c => new { c.CompteId, c.Jour, c.Vues, c.MinutesRegardees, c.DureeMoyenneVueS, c.AbonnesGagnes, c.AbonnesPerdus, c.VuesTotales, c.ReleveLe })
                 .ToListAsync(ct);
+            // une ligne qui ne porte que vues_totales (niveau 1) n'est pas une ligne niveau 2
+            var chaineN2 = chaine.Where(c => c.Vues is not null || c.MinutesRegardees is not null || c.DureeMoyenneVueS is not null
+                || c.AbonnesGagnes is not null || c.AbonnesPerdus is not null).ToList();
 
             var elements = await _db.ReseauElements.AsNoTracking()
                 .Where(e => e.Reseau == reseau && TypesYoutube.Contains(e.Type))
@@ -357,15 +360,20 @@ namespace SchoolWebApp.Api.Controllers
             {
                 dernierReleve = dernier is { } dr ? DateTime.SpecifyKind(dr, DateTimeKind.Utc) : (DateTime?)null,
                 // vrai dès qu'une ligne niveau 2 existe (Min's a autorisé YouTube Analytics et le collecteur l'a envoyée)
-                niveau2 = chaine.Count > 0 || analytique.Count > 0,
+                niveau2 = chaineN2.Count > 0 || analytique.Count > 0,
                 comptes = comptes.Select(c => new
                 {
                     c.Id,
                     c.IdExterne,
                     c.Nom,
                     jours = comptesJour.Where(j => j.CompteId == c.Id)
-                        .Select(j => new { jour = j.Jour.ToString("yyyy-MM-dd"), j.Abonnes, j.Publications }),
-                    analytique = chaine.Where(j => j.CompteId == c.Id).Select(j => new
+                        .Select(j => new
+                        {
+                            jour = j.Jour.ToString("yyyy-MM-dd"), j.Abonnes, j.Publications,
+                            // total des vues de la chaîne à ce relevé (niveau 1, contrôle Omar #7) ; null si pas relevé
+                            vuesTotales = chaine.FirstOrDefault(a => a.CompteId == c.Id && a.Jour == j.Jour)?.VuesTotales,
+                        }),
+                    analytique = chaineN2.Where(j => j.CompteId == c.Id).Select(j => new
                     {
                         jour = j.Jour.ToString("yyyy-MM-dd"), j.Vues, j.MinutesRegardees, j.DureeMoyenneVueS, j.AbonnesGagnes, j.AbonnesPerdus,
                     }),

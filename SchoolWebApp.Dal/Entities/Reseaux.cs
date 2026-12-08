@@ -111,7 +111,12 @@ namespace SchoolWebApp.Dal.Entities
         public DateTime ReleveLe { get; set; }
     }
 
-    /// <summary>YouTube niveau 2 : les chiffres DU JOUR de la chaîne entière, une ligne par (compte, jour), remplacée.</summary>
+    /// <summary>
+    /// YouTube : les chiffres DU JOUR de la chaîne entière (niveau 2), une ligne par (compte, jour), remplacée.
+    /// <c>VuesTotales</c> (contrôle Omar #7, 08/12) = total des vues de la chaîne depuis sa création, relevé au NIVEAU 1
+    /// (<c>comptes_jour[].autres.vues_totales</c>) : seul chiffre exact de la chaîne sans niveau 2 (vieilles vidéos comprises).
+    /// Une ligne qui n'a que <c>VuesTotales</c> n'est PAS une ligne niveau 2.
+    /// </summary>
     public class ReseauCompteAnalytiqueJour
     {
         public long Id { get; set; }
@@ -123,6 +128,7 @@ namespace SchoolWebApp.Dal.Entities
         public decimal? DureeMoyenneVueS { get; set; }
         public long? AbonnesGagnes { get; set; }
         public long? AbonnesPerdus { get; set; }
+        public long? VuesTotales { get; set; }
         public DateTime ReleveLe { get; set; }
     }
 
@@ -286,6 +292,7 @@ namespace SchoolWebApp.Dal.Entities
                 entity.Property(e => e.DureeMoyenneVueS).HasPrecision(12, 2).HasColumnName("duree_moyenne_vue_s");
                 entity.Property(e => e.AbonnesGagnes).HasColumnName("abonnes_gagnes");
                 entity.Property(e => e.AbonnesPerdus).HasColumnName("abonnes_perdus");
+                entity.Property(e => e.VuesTotales).HasColumnName("vues_totales");
                 entity.Property(e => e.ReleveLe).HasColumnName("releve_le");
                 entity.HasIndex(e => new { e.CompteId, e.Jour }).IsUnique();
 

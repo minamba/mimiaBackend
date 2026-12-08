@@ -123,8 +123,10 @@ namespace SchoolWebApp.Tests
             Assert.Equal(9, sources["fil_shorts"]);
             Assert.Equal(2, sources["nouvelle_source"]); // clé libre : nouvelle source acceptée
             Assert.False(sources.ContainsKey("recherche"));
-            var c = await v.ReseauComptesAnalytiqueJour.SingleAsync();
+            // la ligne (chaîne, 06/12) du niveau 2 ; le 08/12 ne porte que vues_totales du niveau 1 (#7)
+            var c = await v.ReseauComptesAnalytiqueJour.SingleAsync(x => x.Jour == new DateOnly(2026, 12, 6));
             Assert.Equal((20L, 2L, 0L), (c.Vues, c.AbonnesGagnes, c.AbonnesPerdus));
+            Assert.Null(c.VuesTotales);
         }
 
         [Fact]
@@ -164,7 +166,7 @@ namespace SchoolWebApp.Tests
             Assert.Equal(0, res!.Analytiques);
             await using var v = nouveau();
             Assert.Equal(8, (await v.ReseauAnalytiquesJour.SingleAsync()).Vues);
-            Assert.Equal(16, (await v.ReseauComptesAnalytiqueJour.SingleAsync()).Vues);
+            Assert.Equal(16, (await v.ReseauComptesAnalytiqueJour.SingleAsync(x => x.Jour == new DateOnly(2026, 12, 6))).Vues);
         }
 
         [Fact]
@@ -235,7 +237,8 @@ namespace SchoolWebApp.Tests
             var compte = json.GetProperty("comptes")[0];
             Assert.Equal("@mimiafr-y1w", compte.GetProperty("Nom").GetString());
             Assert.Equal(3, compte.GetProperty("jours").GetArrayLength()); // J-200 hors fenêtre
-            Assert.Equal(3, compte.GetProperty("analytique").GetArrayLength());
+            Assert.Equal(3, compte.GetProperty("analytique").GetArrayLength()); // les lignes « vues_totales seules » n'y sont pas
+            Assert.Equal(0, compte.GetProperty("jours")[0].GetProperty("vuesTotales").GetInt64());
 
             var video = json.GetProperty("videos")[0];
             Assert.Equal("video", video.GetProperty("Type").GetString());
@@ -264,6 +267,84 @@ namespace SchoolWebApp.Tests
             Assert.Equal(JsonValueKind.Null, json.GetProperty("dernierReleve").ValueKind);
         }
 
+        /// <summary>
+        /// Le corps RÉEL tel que le collecteur peut l'envoyer dans les cas limites (relu par Omar) : statut `INCONNU`
+        /// (statutYt), `publie_le: null` (dateIso), `pourcentage_moyen_vu` décimal, minutes/durée null, `analytique_*` = [].
+        /// </summary>
+        [Fact]
+        public async Task CorpsReel_CasLimitesDuCollecteur_200()
+        {
+            var nouveau = ContexteEnMemoire.Fabrique();
+            var corps = Niveau1Et2();
+            corps["elements"]![0]!["statut"] = "INCONNU";
+            corps["elements"]![0]!["publie_le"] = null;
+            corps["analytique_videos_jour"]![0]!["pourcentage_moyen_vu"] = 66.5;
+            corps["analytique_videos_jour"]![0]!["minutes_regardees"] = null;
+            corps["analytique_chaine_jour"]![0]!["duree_moyenne_vue_s"] = null;
+            var (statut, res) = await Envoyer(nouveau, corps);
+            Assert.Equal(200, statut);
+            Assert.Equal((1, 0, 2), (res!.Releves, res.Ignores, res.Analytiques));
+            await using var v = nouveau();
+            var el = await v.ReseauElements.SingleAsync();
+            Assert.Equal("INCONNU", el.Statut);
+            Assert.Null(el.PublieLe);
+            var a = await v.ReseauAnalytiquesJour.SingleAsync();
+            Assert.Equal(66.5m, a.PourcentageMoyenVu);
+            Assert.Null(a.MinutesRegardees);
+        }
+
+        /// <summary>
+        /// Contrôle Omar #7 (décision du coordinateur) : `comptes_jour[].autres.vues_totales` est STOCKÉ (colonne neuve
+        /// `vues_totales` de ReseauCompteAnalytiqueJour). Il ne fait PAS passer l'écran au niveau 2, n'efface pas le niveau 2
+        /// du même jour, et un `autres` absent / non numérique ne donne jamais de 400.
+        /// </summary>
+        [Fact]
+        public async Task VuesTotales_StockeesAuNiveau1_SansToucherAuNiveau2()
+        {
+            var nouveau = ContexteEnMemoire.Fabrique();
+            var paris = ReseauxController.FuseauParis();
+            var auj = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, paris)).ToString("yyyy-MM-dd");
+
+            var n1 = Niveau1();
+            n1["comptes_jour"]![0]!["jour"] = auj;
+            n1["comptes_jour"]![0]!["autres"] = new JsonObject { ["vues_totales"] = 500 };
+            Assert.Equal(200, (await Envoyer(nouveau, n1)).Statut);
+
+            // niveau 1 seul → l'écran reste « sans niveau 2 », mais le total de la chaîne est rendu
+            await using (var db = nouveau())
+            {
+                var r = await Controleur(db).Youtube(default);
+                var json = JsonDocument.Parse(JsonSerializer.Serialize(Assert.IsAssignableFrom<ObjectResult>(r).Value)).RootElement;
+                Assert.False(json.GetProperty("niveau2").GetBoolean());
+                var compte = json.GetProperty("comptes")[0];
+                Assert.Equal(0, compte.GetProperty("analytique").GetArrayLength());
+                Assert.Equal(500, compte.GetProperty("jours")[0].GetProperty("vuesTotales").GetInt64());
+            }
+
+            // niveau 2 du MÊME jour, puis niveau 1 à nouveau : chacun garde ses colonnes
+            var n2 = Niveau1Et2();
+            n2["comptes_jour"]![0]!["jour"] = auj;
+            n2["comptes_jour"]![0]!["autres"] = new JsonObject { ["vues_totales"] = 510 };
+            n2["analytique_chaine_jour"]![0]!["jour"] = auj;
+            Assert.Equal(200, (await Envoyer(nouveau, n2)).Statut);
+            n1["comptes_jour"]![0]!["autres"] = new JsonObject { ["vues_totales"] = 520 };
+            Assert.Equal(200, (await Envoyer(nouveau, n1)).Statut);
+            await using (var v = nouveau())
+            {
+                var l = await v.ReseauComptesAnalytiqueJour.SingleAsync();
+                Assert.Equal((16L, 520L), (l.Vues, l.VuesTotales));
+            }
+
+            // autres absent, texte ou négatif → rien écrit, jamais 400 ; la valeur déjà là reste
+            foreach (JsonNode? autres in new JsonNode?[] { null, new JsonObject { ["vues_totales"] = "beaucoup" }, new JsonObject { ["vues_totales"] = -3 } })
+            {
+                n1["comptes_jour"]![0]!["autres"] = autres;
+                Assert.Equal(200, (await Envoyer(nouveau, n1)).Statut);
+            }
+            await using (var v = nouveau())
+                Assert.Equal(520L, (await v.ReseauComptesAnalytiqueJour.SingleAsync()).VuesTotales);
+        }
+
         [Fact]
         public void Migration_CreeSeulementLesDeuxTables()
         {
@@ -273,6 +354,7 @@ namespace SchoolWebApp.Tests
             var source = File.ReadAllText(Path.Combine(d!.FullName, "SchoolWebApp.Dal", "Migrations", "20270106000000_YoutubeAnalytique.cs"));
             var up = source[..source.IndexOf("protected override void Down", StringComparison.Ordinal)];
             Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(up, @"CreateTable\(").Count);
+            Assert.Contains("vues_totales = table.Column<long>(type: \"bigint\", nullable: true)", up); // #7 : colonne nullable de la table neuve
             foreach (var interdit in new[] { "DropTable", "DropColumn", "AlterColumn", "AddColumn", "Sql(", "RenameColumn" })
                 Assert.DoesNotContain(interdit, up);
         }

@@ -5339,6 +5339,10 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("vues");
 
+                    b.Property<long?>("VuesTotales")
+                        .HasColumnType("bigint")
+                        .HasColumnName("vues_totales");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompteId", "Jour")

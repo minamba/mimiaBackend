@@ -55,6 +55,7 @@ namespace SchoolWebApp.Dal.Migrations
                     duree_moyenne_vue_s = table.Column<decimal>(type: "decimal(12,2)", precision: 12, scale: 2, nullable: true),
                     abonnes_gagnes = table.Column<long>(type: "bigint", nullable: true),
                     abonnes_perdus = table.Column<long>(type: "bigint", nullable: true),
+                    vues_totales = table.Column<long>(type: "bigint", nullable: true),
                     releve_le = table.Column<DateTime>(type: "datetime2", nullable: false)
                 },
                 constraints: table =>
