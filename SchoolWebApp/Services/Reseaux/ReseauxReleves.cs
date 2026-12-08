@@ -194,7 +194,13 @@ namespace SchoolWebApp.Api.Services.Reseaux
             return null;
         }
 
-        public async Task<ResultatReleves> EnregistrerAsync(CorpsReleves corps, DateTime maintenantUtc, CancellationToken ct)
+        /// <param name="fusion">
+        /// RELEVÉ EN DIRECT (08/12, Min's 5706) : le clic sur un onglet ne lit que les chiffres publics rapides (j'aime,
+        /// commentaires, vues, dépense du jour…). En fusion, une valeur absente (null) GARDE la valeur du dernier relevé
+        /// planifié (insights, durée moyenne…), le type et « cumulé » d'un élément connu ne changent pas, et les clés de
+        /// <c>autres</c> sont fusionnées. Sans fusion : comportement du collecteur, inchangé.
+        /// </param>
+        public async Task<ResultatReleves> EnregistrerAsync(CorpsReleves corps, DateTime maintenantUtc, CancellationToken ct, bool fusion = false)
         {
             var reseau = corps.Reseau!;
             // releve_le absent ou illisible → heure de réception (jamais de 400 pour une date)
@@ -223,19 +229,23 @@ namespace SchoolWebApp.Api.Services.Reseaux
             foreach (var e in elements)
             {
                 var id = e.IdExterne!.Trim();
-                if (!connus.TryGetValue(id, out var el))
+                var neuf = !connus.TryGetValue(id, out var el);
+                if (neuf)
                 {
                     el = new ReseauElement { Reseau = reseau, IdExterne = id, Compte = compte, CreeLe = maintenantUtc };
                     _db.ReseauElements.Add(el);
                     connus[id] = el;
                 }
-                el.Type = TypeNormalise(e.Type, reseau);
+                el = connus[id];
+                var garder = fusion && !neuf;
+                if (!garder) el.Type = TypeNormalise(e.Type, reseau);
                 el.Nom = Couper(e.Nom, 400) ?? el.Nom;
-                el.Statut = Couper(string.IsNullOrWhiteSpace(e.Statut) ? "INCONNU" : e.Statut, 40)!;
+                if (!garder || !string.IsNullOrWhiteSpace(e.Statut))
+                    el.Statut = Couper(string.IsNullOrWhiteSpace(e.Statut) ? "INCONNU" : e.Statut, 40)!;
                 el.Lien = Couper(e.Lien, 1000) ?? el.Lien;
                 el.VignetteUrl = Couper(e.VignetteUrl, 2000) ?? el.VignetteUrl;
                 el.PublieLe = e.PublieLe is { } p ? DateTime.SpecifyKind(p.ToUniversalTime(), DateTimeKind.Utc) : el.PublieLe;
-                el.Cumule = e.Cumule;
+                if (!garder) el.Cumule = e.Cumule;
                 el.MajLe = maintenantUtc;
                 if (!string.IsNullOrWhiteSpace(e.ParentIdExterne) && connus.TryGetValue(e.ParentIdExterne.Trim(), out var parent) && parent != el)
                     el.ParentElement = parent;
@@ -264,7 +274,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
                     _db.ReseauRelevesJour.Add(ligne);
                     nouvelles[(el, jour)] = ligne;
                 }
-                Remplir(ligne, r, releveLe);
+                if (fusion) Fusionner(ligne, r, releveLe); else Remplir(ligne, r, releveLe);
                 ecrits++;
             }
 
@@ -284,9 +294,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
                         _db.ReseauComptesJour.Add(l);
                         existants[c.Jour.Value] = l;
                     }
-                    l.Abonnes = c.Abonnes;
-                    l.Publications = c.Publications;
-                    l.PorteeCompte = c.PorteeCompte;
+                    l.Abonnes = fusion ? c.Abonnes ?? l.Abonnes : c.Abonnes;
+                    l.Publications = fusion ? c.Publications ?? l.Publications : c.Publications;
+                    l.PorteeCompte = fusion ? c.PorteeCompte ?? l.PorteeCompte : c.PorteeCompte;
                     l.ReleveLe = releveLe;
                 }
             }
@@ -392,6 +402,39 @@ namespace SchoolWebApp.Api.Services.Reseaux
             l.AbonnementsMeta = r.AbonnementsMeta;
             l.Autres = r.Autres is { ValueKind: not JsonValueKind.Null and not JsonValueKind.Undefined } a ? a.GetRawText() : null;
             l.ReleveLe = releveLe;
+        }
+
+        /// <summary>Relevé en direct : seules les valeurs fournies remplacent ; <c>autres</c> fusionné clé par clé.</summary>
+        private static void Fusionner(ReseauReleveJour l, ReleveEntrant r, DateTime releveLe)
+        {
+            l.Depense = r.Depense ?? l.Depense;
+            l.Impressions = r.Impressions ?? l.Impressions;
+            l.Portee = r.Portee ?? l.Portee;
+            l.Clics = r.Clics ?? l.Clics;
+            l.ClicsLien = r.ClicsLien ?? l.ClicsLien;
+            l.Vues = r.Vues ?? l.Vues;
+            l.Vues3s = r.Vues3s ?? l.Vues3s;
+            l.Jaime = r.Jaime ?? l.Jaime;
+            l.Commentaires = r.Commentaires ?? l.Commentaires;
+            l.Enregistrements = r.Enregistrements ?? l.Enregistrements;
+            l.Partages = r.Partages ?? l.Partages;
+            l.DureeMoyenneVueMs = r.DureeMoyenneVueMs ?? l.DureeMoyenneVueMs;
+            l.TauxPassage = r.TauxPassage ?? l.TauxPassage;
+            l.EssaisMeta = r.EssaisMeta ?? l.EssaisMeta;
+            l.AbonnementsMeta = r.AbonnementsMeta ?? l.AbonnementsMeta;
+            l.Autres = FusionnerAutres(l.Autres, r.Autres);
+            l.ReleveLe = releveLe;
+        }
+
+        /// <summary>{ ancien } + { nouveau } (le nouveau gagne clé par clé) ; ancien illisible → nouveau seul.</summary>
+        public static string? FusionnerAutres(string? ancien, JsonElement? nouveau)
+        {
+            if (nouveau is not { ValueKind: JsonValueKind.Object } n) return ancien;
+            System.Text.Json.Nodes.JsonObject res;
+            try { res = System.Text.Json.Nodes.JsonNode.Parse(ancien ?? "{}") as System.Text.Json.Nodes.JsonObject ?? new(); }
+            catch (JsonException) { res = new(); }
+            foreach (var p in n.EnumerateObject()) res[p.Name] = System.Text.Json.Nodes.JsonNode.Parse(p.Value.GetRawText());
+            return res.ToJsonString();
         }
 
         private static string? Couper(string? s, int max)

@@ -53,6 +53,10 @@ builder.Services.AddCors(options =>
 // Le filtre confine les sessions enfants : posé GLOBALEMENT, il ferme par
 // défaut toute route qui ne porte pas explicitement `[AutoriseEleve]`.
 builder.Services.AddHttpClient();
+// Réseaux en direct (08/12/2026) : un seul service (cache par réseau + jeton Google en mémoire)
+builder.Services.AddSingleton<SchoolWebApp.Api.Services.Reseaux.ReseauxLive>(sp => new SchoolWebApp.Api.Services.Reseaux.ReseauxLive(
+    sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<IConfiguration>(),
+    sp.GetRequiredService<ILogger<SchoolWebApp.Api.Services.Reseaux.ReseauxLive>>()));
 
 // Les trois alertes Telegram de l'exploitant : inscription, abonnement,
 // résiliation. Singleton : il ne porte que trois chaînes de configuration et

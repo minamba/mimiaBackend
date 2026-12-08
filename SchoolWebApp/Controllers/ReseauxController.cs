@@ -215,6 +215,47 @@ namespace SchoolWebApp.Api.Controllers
         public static readonly string[] TypesInstagram = ["post", "reel", "carrousel", "story"];
 
         /// <summary>
+        /// RÉSEAUX EN DIRECT (08/12/2026, Min's 5706) : appelé par l'écran à l'ouverture d'un onglet (et par « Actualiser »).
+        /// Lit la plateforme (cache 90 s, délai 8 s), range les chiffres comme un relevé (mode fusion), puis l'écran recharge
+        /// son onglet. En repli, rien n'est écrit et <c>dernierReleve</c> dit de quand datent les chiffres affichés.
+        /// POST (et non GET) : l'appel écrit en base (tables Réseaux seulement, jamais de donnée de parent ou d'enfant).
+        /// </summary>
+        [HttpPost("{reseau}/live")]
+        public async Task<IActionResult> Live(string reseau, [FromServices] ReseauxLive live, [FromQuery] bool forcer, CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+            reseau = reseau.Trim().ToLowerInvariant().Replace('-', '_');
+            if (!ReseauxLive.Reseaux.Contains(reseau)) return BadRequest(new { message = "Réseau sans lecture en direct." });
+
+            var etat = await live.ActualiserAsync(reseau, async corps =>
+            {
+                var idCompte = corps.Compte?.IdExterne?.Trim();
+                // le compte doit déjà exister (créé par le collecteur) : un mauvais identifiant ne crée rien
+                if (idCompte is null || !await _db.ReseauComptes.AnyAsync(c => c.Reseau == reseau && c.IdExterne == idCompte, ct)) return -1;
+                if (ReseauxReleves.Verifier(corps) is { } raison)
+                    throw new InvalidOperationException(raison);
+                var r = await new ReseauxReleves(_db).EnregistrerAsync(corps, DateTime.UtcNow, ct, fusion: true);
+                return r.Releves;
+            }, forcer, ct);
+
+            DateTime? dernier = etat.ReleveLe;
+            if (etat.Etat == "repli")
+            {
+                var majElements = await _db.ReseauElements.AsNoTracking().Where(e => e.Reseau == reseau).MaxAsync(e => (DateTime?)e.MajLe, ct);
+                var majComptes = await _db.ReseauComptesJour.AsNoTracking().Where(c => c.Compte!.Reseau == reseau).MaxAsync(c => (DateTime?)c.ReleveLe, ct);
+                dernier = majElements > majComptes || majComptes is null ? majElements : majComptes;
+            }
+            return Ok(new
+            {
+                reseau,
+                etat = etat.Etat,
+                raison = etat.Raison,
+                dernierReleve = dernier is { } d ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : (DateTime?)null,
+                cacheSecondes = live.CacheSecondes,
+            });
+        }
+
+        /// <summary>
         /// INSTAGRAM (lot 2) : le compte (abonnés jour par jour, à partir du 1er relevé : cas 14) et ses publications
         /// avec leurs TOTAUX jour par jour (chiffres cumulés depuis la publication). Le gain du jour se calcule à l'écran
         /// (cas 12). Une mesure non fournie par Instagram reste null → « — » (cas 13). Aucune donnée de parent (cas 20).
@@ -245,7 +286,7 @@ namespace SchoolWebApp.Api.Controllers
                 .Select(r => new
                 {
                     r.ElementId, r.Jour, r.Vues, r.Portee, r.Jaime, r.Commentaires, r.Enregistrements, r.Partages,
-                    r.DureeMoyenneVueMs, r.TauxPassage, r.ReleveLe,
+                    r.DureeMoyenneVueMs, r.TauxPassage, r.ReleveLe, r.Autres,
                 })
                 .ToListAsync(ct);
 
@@ -287,8 +328,24 @@ namespace SchoolWebApp.Api.Controllers
                             jour = l.Jour.ToString("yyyy-MM-dd"),
                             l.Vues, l.Portee, l.Jaime, l.Commentaires, l.Enregistrements, l.Partages, l.DureeMoyenneVueMs, l.TauxPassage,
                         }),
+                        // « ok | droit_manquant | indisponible » du dernier relevé qui le dit → l'écran explique un « – »
+                        insights = parElement[e.Id].Select(l => EtatInsights(l.Autres)).LastOrDefault(i => i is not null),
                     }),
             });
+        }
+
+        /// <summary><c>autres.insights</c> (texte) d'un relevé Instagram ; absent ou illisible → null.</summary>
+        public static string? EtatInsights(string? autres)
+        {
+            if (string.IsNullOrWhiteSpace(autres)) return null;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(autres);
+                return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty("insights", out var i) && i.ValueKind == System.Text.Json.JsonValueKind.String
+                    ? i.GetString() : null;
+            }
+            catch (System.Text.Json.JsonException) { return null; }
         }
 
         public static readonly string[] TypesYoutube = ["short", "video"];
