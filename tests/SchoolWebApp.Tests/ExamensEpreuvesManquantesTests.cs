@@ -95,6 +95,31 @@ namespace SchoolWebApp.Tests
             Assert.NotNull(examen);
             Assert.DoesNotContain(examen!.Epreuves, e => Nouvelles.Contains(e.Code));
             Assert.NotEqual("BAC_PRO_2027", examen.Code);
+            // Tâche 2150 : aucune de leurs épreuves n'est marquée ponctuelle.
+            Assert.DoesNotContain(examen.Epreuves, e => e.Ponctuelle);
+        }
+
+        /// <summary>
+        /// Tâche 2026-12-08-2150 : l'API marque les trois épreuves ponctuelles, et elles seules, pour que le front
+        /// les sorte du bandeau de session (qui redevient le 8 juin, français) et les annonce sur leur carte.
+        /// </summary>
+        [Fact]
+        public async Task BacPro_seules_les_trois_epreuves_ponctuelles_sont_marquees()
+        {
+            var fabrique = await BaseSemeeAsync();
+            await using var db = fabrique();
+
+            var bacPro = await new ExamenRepository(db).GetPreparationExamenAsync(1, "TERMINALE_PRO");
+
+            Assert.Equal(Nouvelles, bacPro!.Epreuves.Where(e => e.Ponctuelle).Select(e => e.Code));
+
+            // Sans elles, la première épreuve datée est le français du mardi 8 juin 2027.
+            var premiere = bacPro.Epreuves
+                .Where(e => !e.Ponctuelle && e.DateOfficielle is not null)
+                .OrderBy(e => e.DateOfficielle!.DateEpreuve)
+                .First();
+            Assert.Equal("BAC_PRO_2027_FRANCAIS", premiere.Code);
+            Assert.Equal(new DateTime(2027, 6, 8), premiere.DateOfficielle!.DateEpreuve);
         }
     }
 }

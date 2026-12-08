@@ -92,6 +92,26 @@ namespace SchoolWebApp.Domain.Models
 
         /// <summary>La date officielle VALIDÉE de l'épreuve (25/11/2026), ou null si elle n'est pas encore connue.</summary>
         public DateEpreuveOfficielle? DateOfficielle { get; set; }
+
+        /// <summary>
+        /// ÉPREUVE PONCTUELLE (08/12/2026, tâche 2150) : ses dates ne valent que pour une partie des élèves
+        /// (candidats libres, Cned…) ; les scolaires sont en CCF. Le front la sort du bandeau de session
+        /// et l'annonce sur sa carte.
+        /// </summary>
+        public bool Ponctuelle { get; set; }
+    }
+
+    /// <summary>Les épreuves dont les dates ne concernent que les candidats en épreuve ponctuelle.</summary>
+    public static class EpreuvesPonctuelles
+    {
+        public static readonly IReadOnlySet<string> Codes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "BAC_PRO_2027_MATHS",
+            "BAC_PRO_2027_PHYSIQUE_CHIMIE",
+            "BAC_PRO_2027_LVA",
+        };
+
+        public static bool Est(string? code) => code is not null && Codes.Contains(code);
     }
 
     /// <summary>

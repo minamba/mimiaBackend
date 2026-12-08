@@ -469,6 +469,7 @@ namespace SchoolWebApp.Dal.Repositories
                         : (int)Math.Round(matieresEpreuve.Average(x => (double)x.Preparation.Pourcent)),
                     Matieres = matieresEpreuve,
                     DateOfficielle = dates.GetValueOrDefault(epreuve.Code),
+                    Ponctuelle = EpreuvesPonctuelles.Est(epreuve.Code),
                 });
             }
 
