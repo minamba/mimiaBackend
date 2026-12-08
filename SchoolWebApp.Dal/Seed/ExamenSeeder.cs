@@ -187,8 +187,12 @@ namespace SchoolWebApp.Dal.Seed
                 .ToListAsync(ct);
 
             // ------------------------------------------------------ BREVET 2027
+            // LA 3E PRÉPA-MÉTIERS PASSE AUSSI LE BREVET (Min's, 08/12/2026 : « faut le mettre absolument ») : le
+            // DNB série professionnelle, aux mêmes dates, sur les mêmes quatre écrits (français, maths,
+            // histoire-géographie-EMC, sciences) et les mêmes programmes du cycle 4. Seuls les sujets sont propres
+            // à la série : les cartes, leurs dates validées et leur avancement sont donc partagés.
             var brevet = Examen(context, existants, "DNB_2027", "Brevet", "Préparation au brevet", 2027,
-                "TROISIEME", SourceBrevet2027);
+                "TROISIEME;TROISIEME_PREPA", SourceBrevet2027);
 
             Epreuve(brevet, "DNB_2027_FRANCAIS", "Brevet de français", "FRANCAIS", Cycle4, 1,
                 "3 h · coefficient 2 — travail sur un texte littéraire, parfois avec une image : grammaire, "

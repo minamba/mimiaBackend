@@ -30,7 +30,7 @@ namespace SchoolWebApp.Dal.Entities
 
         /// <summary>
         /// Les codes de `NiveauScolaire` des élèves qui le passent, séparés par
-        /// « ; ». La 3e prépa-métiers n'y est pas : elle relève d'une autre série.
+        /// « ; ». La 3e prépa-métiers passe le brevet (série professionnelle) : elle est dans « DNB_2027 ».
         /// </summary>
         public string NiveauxCodes { get; set; } = null!;
 
