@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Http.Headers;
@@ -26,12 +27,23 @@ namespace SchoolWebApp.Api.Services.Reseaux
     {
         public static readonly string[] Reseaux = ["instagram", "youtube", "meta_ads"];
 
+        public const string NomClient = "reseaux-live";
+
+        /// <summary>
+        /// Enregistre le client HTTP « reseaux-live » (Program.cs ET tests) : valeurs des en-têtes secrets masquées dans les
+        /// journaux (en .NET 8, le niveau Trace écrit les en-têtes en clair). Avec le filtre Warning de Program.cs et les
+        /// secrets en en-tête (jamais dans l'URL), aucun jeton ni clé n'atteint les journaux.
+        /// </summary>
+        public static IHttpClientBuilder AjouterClient(IServiceCollection services) =>
+            services.AddHttpClient(NomClient).RedactLoggedHeaders(["Authorization", "X-Goog-Api-Key"]);
+
         private readonly IHttpClientFactory _http;
         private readonly IConfiguration _config;
         private readonly ILogger<ReseauxLive> _logger;
         private readonly Func<DateTime> _maintenant;
         private readonly ConcurrentDictionary<string, SemaphoreSlim> _verrous = new();
         private readonly ConcurrentDictionary<string, DateTime> _derniereReussite = new();
+        private readonly ConcurrentDictionary<string, (DateTime Le, string Message)> _dernierEchec = new();
         private (string Jeton, DateTime Expire)? _jetonGoogle;
 
         public ReseauxLive(IHttpClientFactory http, IConfiguration config, ILogger<ReseauxLive> logger, Func<DateTime>? maintenant = null)
@@ -80,6 +92,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 var fenetre = forcer ? Math.Min(15, CacheSecondes) : CacheSecondes;
                 if (_derniereReussite.TryGetValue(reseau, out var d) && (_maintenant() - d).TotalSeconds < fenetre)
                     return new EtatLive("cache", d);
+                // Après un échec aussi : pas de nouvel appel avant 15 s (quotas des plateformes), on redonne le même repli.
+                if (_dernierEchec.TryGetValue(reseau, out var echec) && (_maintenant() - echec.Le).TotalSeconds < Math.Min(15, CacheSecondes))
+                    return new EtatLive("repli", null, echec.Message);
 
                 using var delai = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 delai.CancelAfter(TimeSpan.FromSeconds(DelaiSecondes));
@@ -96,13 +111,13 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
                     _logger.LogWarning("Réseaux en direct {Reseau} : délai de {Delai} s dépassé, repli sur le dernier relevé.", reseau, DelaiSecondes);
-                    return new EtatLive("repli", null, $"{Libelle(reseau)} n’a pas répondu en {DelaiSecondes} s.");
+                    return Echec(reseau, $"{Libelle(reseau)} n’a pas répondu en {DelaiSecondes} s.");
                 }
                 catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
                 {
                     // jamais l'URL (elle peut porter un jeton) : seulement le type et le code
                     _logger.LogWarning("Réseaux en direct {Reseau} : échec ({Type} {Code}), repli.", reseau, e.GetType().Name, (e as HttpRequestException)?.StatusCode);
-                    return new EtatLive("repli", null, $"{Libelle(reseau)} a refusé la lecture en direct{((e as HttpRequestException)?.StatusCode is { } sc ? $" (code {(int)sc})" : "")}.");
+                    return Echec(reseau, $"{Libelle(reseau)} a refusé la lecture en direct{((e as HttpRequestException)?.StatusCode is { } sc ? $" (code {(int)sc})" : "")}.");
                 }
 
                 corps.ReleveLe = _maintenant();
@@ -116,16 +131,27 @@ namespace SchoolWebApp.Api.Services.Reseaux
             finally { verrou.Release(); }
         }
 
+        private EtatLive Echec(string reseau, string message)
+        {
+            _dernierEchec[reseau] = (_maintenant(), message);
+            return new EtatLive("repli", null, message);
+        }
+
         public static string Libelle(string reseau) => reseau switch { "instagram" => "Instagram", "youtube" => "YouTube", _ => "Meta" };
 
         public static DateOnly JourParis(DateTime utc) =>
             DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Controllers.ReseauxController.FuseauParis()));
 
-        private async Task<JsonDocument> GetAsync(string url, CancellationToken ct, string? bearer = null)
+        /// <summary>
+        /// GET JSON. Les secrets passent UNIQUEMENT en en-tête (jeton → <c>Authorization: Bearer</c>, clé Google →
+        /// <c>X-Goog-Api-Key</c>), jamais dans l'URL : en .NET 8 le HttpClient journalise l'URL complète (chaîne de requête comprise).
+        /// </summary>
+        private async Task<JsonDocument> GetAsync(string url, CancellationToken ct, string? bearer = null, string? cleGoogle = null)
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             if (bearer is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-            using var rep = await _http.CreateClient("reseaux-live").SendAsync(req, ct);
+            if (cleGoogle is not null) req.Headers.TryAddWithoutValidation("X-Goog-Api-Key", cleGoogle);
+            using var rep = await _http.CreateClient(NomClient).SendAsync(req, ct);
             if (!rep.IsSuccessStatusCode) throw new HttpRequestException("refus de la plateforme", null, rep.StatusCode);
             await using var flux = await rep.Content.ReadAsStreamAsync(ct);
             return await JsonDocument.ParseAsync(flux, cancellationToken: ct);
@@ -156,12 +182,12 @@ namespace SchoolWebApp.Api.Services.Reseaux
         private async Task<CorpsReleves> LireInstagramAsync(CancellationToken ct)
         {
             var id = Conf("Instagram:IdCompte")!;
-            var jeton = Uri.EscapeDataString(Conf("Instagram:Jeton") ?? Conf("Meta:Jeton")!);
+            var jeton = Conf("Instagram:Jeton") ?? Conf("Meta:Jeton")!;
             var maintenant = _maintenant();
             var jour = JourParis(maintenant);
 
-            using var compte = await GetAsync($"{Graph}/{id}?fields=username,followers_count,media_count&access_token={jeton}", ct);
-            using var medias = await GetAsync($"{Graph}/{id}/media?fields=id,caption,media_type,media_product_type,like_count,comments_count,permalink,thumbnail_url,media_url,timestamp&limit=100&access_token={jeton}", ct);
+            using var compte = await GetAsync($"{Graph}/{id}?fields=username,followers_count,media_count", ct, jeton);
+            using var medias = await GetAsync($"{Graph}/{id}/media?fields=id,caption,media_type,media_product_type,like_count,comments_count,permalink,thumbnail_url,media_url,timestamp&limit=100", ct, jeton);
 
             var elements = new List<ElementEntrant>();
             var releves = new List<ReleveEntrant>();
@@ -199,11 +225,11 @@ namespace SchoolWebApp.Api.Services.Reseaux
 
         /* ------------------------------------------------------------------ YOUTUBE */
 
-        private async Task<(string Parametre, string? Bearer)> AccesYoutubeAsync(CancellationToken ct)
+        private async Task<(string? CleApi, string? Bearer)> AccesYoutubeAsync(CancellationToken ct)
         {
             if (Conf("Youtube:RefreshToken") is { } refresh && Conf("Youtube:ClientId") is { } client && Conf("Youtube:ClientSecret") is { } secret)
             {
-                if (_jetonGoogle is { } j && j.Expire > _maintenant()) return ("", j.Jeton);
+                if (_jetonGoogle is { } j && j.Expire > _maintenant()) return (null, j.Jeton);
                 using var req = new HttpRequestMessage(HttpMethod.Post, Conf("Youtube:HoteJeton") ?? "https://oauth2.googleapis.com/token")
                 {
                     Content = new FormUrlEncodedContent(new Dictionary<string, string>
@@ -211,15 +237,15 @@ namespace SchoolWebApp.Api.Services.Reseaux
                         ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["client_id"] = client, ["client_secret"] = secret,
                     }),
                 };
-                using var rep = await _http.CreateClient("reseaux-live").SendAsync(req, ct);
+                using var rep = await _http.CreateClient(NomClient).SendAsync(req, ct);
                 if (!rep.IsSuccessStatusCode) throw new HttpRequestException("jeton Google refusé", null, rep.StatusCode);
                 using var doc = await JsonDocument.ParseAsync(await rep.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
                 var jeton = Texte(doc.RootElement, "access_token") ?? throw new InvalidOperationException("access_token absent");
                 var duree = Entier(doc.RootElement, "expires_in") ?? 3600;
                 _jetonGoogle = (jeton, _maintenant().AddSeconds(Math.Max(60, duree - 120)));
-                return ("", jeton);
+                return (null, jeton);
             }
-            return ($"&key={Uri.EscapeDataString(Conf("Youtube:CleApi")!)}", null);
+            return (Conf("Youtube:CleApi")!, null);
         }
 
         /// <summary>Durée ISO 8601 (« PT45S ») → secondes ; illisible → null.</summary>
@@ -242,14 +268,14 @@ namespace SchoolWebApp.Api.Services.Reseaux
             var maintenant = _maintenant();
             var jour = JourParis(maintenant);
 
-            using var chaines = await GetAsync($"{api}/channels?part=snippet,statistics,contentDetails&{filtreChaine}{cle}", ct, bearer);
+            using var chaines = await GetAsync($"{api}/channels?part=snippet,statistics,contentDetails&{filtreChaine}", ct, bearer, cle);
             var chaine = chaines.RootElement.GetProperty("items").EnumerateArray().First();
             var idChaine = Texte(chaine, "id")!;
             var stats = chaine.GetProperty("statistics");
             var uploads = chaine.GetProperty("contentDetails").GetProperty("relatedPlaylists").GetProperty("uploads").GetString()!;
             var titreChaine = chaine.GetProperty("snippet") is var sn ? Texte(sn, "customUrl") ?? Texte(sn, "title") : null;
 
-            using var liste = await GetAsync($"{api}/playlistItems?part=contentDetails&maxResults=50&playlistId={Uri.EscapeDataString(uploads)}{cle}", ct, bearer);
+            using var liste = await GetAsync($"{api}/playlistItems?part=contentDetails&maxResults=50&playlistId={Uri.EscapeDataString(uploads)}", ct, bearer, cle);
             var ids = liste.RootElement.GetProperty("items").EnumerateArray()
                 .Select(i => Texte(i.GetProperty("contentDetails"), "videoId")).Where(v => v is not null).ToList();
 
@@ -257,7 +283,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             var releves = new List<ReleveEntrant>();
             if (ids.Count > 0)
             {
-                using var videos = await GetAsync($"{api}/videos?part=snippet,statistics,contentDetails&id={string.Join(',', ids)}{cle}", ct, bearer);
+                using var videos = await GetAsync($"{api}/videos?part=snippet,statistics,contentDetails&id={string.Join(',', ids)}", ct, bearer, cle);
                 foreach (var v in videos.RootElement.GetProperty("items").EnumerateArray())
                 {
                     var idv = Texte(v, "id")!;
@@ -318,13 +344,13 @@ namespace SchoolWebApp.Api.Services.Reseaux
         {
             var compte = Conf("MetaAds:IdCompte")!;
             if (!compte.StartsWith("act_", StringComparison.Ordinal)) compte = $"act_{compte}";
-            var jeton = Uri.EscapeDataString(Conf("MetaAds:Jeton") ?? Conf("Meta:Jeton")!);
+            var jeton = Conf("MetaAds:Jeton") ?? Conf("Meta:Jeton")!;
             var jour = JourParis(_maintenant());
             var j = jour.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var plage = Uri.EscapeDataString($"{{\"since\":\"{j}\",\"until\":\"{j}\"}}");
 
             using var doc = await GetAsync($"{Graph}/{compte}/insights?level=ad&time_range={plage}&limit=500"
-                + $"&fields=ad_id,ad_name,adset_id,spend,impressions,reach,clicks,inline_link_clicks,actions&access_token={jeton}", ct);
+                + $"&fields=ad_id,ad_name,adset_id,spend,impressions,reach,clicks,inline_link_clicks,actions", ct, jeton);
 
             var elements = new List<ElementEntrant>();
             var releves = new List<ReleveEntrant>();

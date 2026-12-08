@@ -53,6 +53,10 @@ builder.Services.AddCors(options =>
 // Le filtre confine les sessions enfants : posé GLOBALEMENT, il ferme par
 // défaut toute route qui ne porte pas explicitement `[AutoriseEleve]`.
 builder.Services.AddHttpClient();
+// Réseaux en direct : le HttpClient .NET 8 journalise l'URL complète au niveau Information → client « reseaux-live » en Warning
+// (les secrets sont déjà en en-tête, ceci est une seconde barrière ; posé dans le code car appsettings.json n'est pas versionné).
+builder.Logging.AddFilter("System.Net.Http.HttpClient.reseaux-live", LogLevel.Warning);
+SchoolWebApp.Api.Services.Reseaux.ReseauxLive.AjouterClient(builder.Services);
 // Réseaux en direct (08/12/2026) : un seul service (cache par réseau + jeton Google en mémoire)
 builder.Services.AddSingleton<SchoolWebApp.Api.Services.Reseaux.ReseauxLive>(sp => new SchoolWebApp.Api.Services.Reseaux.ReseauxLive(
     sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<IConfiguration>(),

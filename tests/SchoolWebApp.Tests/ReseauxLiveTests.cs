@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using SchoolWebApp.Api.Controllers;
@@ -26,11 +28,13 @@ namespace SchoolWebApp.Tests
         private sealed class FauxHttp : HttpMessageHandler
         {
             public readonly List<string> Appels = [];
+            public readonly List<string> Entetes = [];
             public Func<string, (HttpStatusCode, string)> Reponse = _ => (HttpStatusCode.NotFound, "{}");
             public TimeSpan Attente = TimeSpan.Zero;
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
             {
                 Appels.Add(r.RequestUri!.AbsoluteUri);
+                Entetes.Add(string.Join(" | ", r.Headers.Select(x => $"{x.Key}: {string.Join(",", x.Value)}")));
                 if (Attente > TimeSpan.Zero) await Task.Delay(Attente, ct);
                 var (code, corps) = Reponse(r.RequestUri!.ToString());
                 return new HttpResponseMessage(code) { Content = new StringContent(corps, Encoding.UTF8, "application/json") };
@@ -274,7 +278,89 @@ namespace SchoolWebApp.Tests
                 Assert.Equal(3, (await db.ReseauComptesJour.SingleAsync()).Abonnes);
                 Assert.Equal(130, (await db.ReseauComptesAnalytiqueJour.SingleAsync()).VuesTotales);
             }
-            Assert.All(h.Appels, u => Assert.Contains("key=cle-factice", u));
+            // la clé d'API part en en-tête, jamais dans l'URL
+            Assert.All(h.Appels, u => Assert.DoesNotContain("cle-factice", u));
+            Assert.All(h.Entetes, e => Assert.Contains("X-Goog-Api-Key: cle-factice", e));
+        }
+
+        /// <summary>Journal qui capture TOUT (niveau Trace), comme le ferait la prod sans filtre.</summary>
+        private sealed class JournalCapture : ILoggerProvider
+        {
+            public readonly System.Collections.Concurrent.ConcurrentQueue<string> Lignes = new();
+            public ILogger CreateLogger(string categorie) => new Journal(this, categorie);
+            public void Dispose() { }
+            private sealed class Journal(JournalCapture p, string categorie) : ILogger
+            {
+                public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+                public bool IsEnabled(LogLevel niveau) => true;
+                public void Log<TState>(LogLevel niveau, EventId id, TState etat, Exception? e, Func<TState, Exception?, string> f) =>
+                    p.Lignes.Enqueue($"{niveau} {categorie} {f(etat, e)} {(etat is IEnumerable<KeyValuePair<string, object?>> kv ? string.Join(";", kv.Select(x => $"{x.Key}={x.Value}")) : "")}");
+            }
+        }
+
+        /// <summary>
+        /// 🔴 Omar (08/12) : en .NET 8, le HttpClient de la fabrique journalise l'URL complète au niveau Information. Vrai
+        /// <c>AddHttpClient("reseaux-live")</c> + journal qui capture tout (Trace) : après Instagram, Meta et YouTube (clé d'API),
+        /// aucune ligne ne contient le jeton, la clé, <c>access_token=</c> ni <c>?key=</c>/<c>&amp;key=</c> ; les en-têtes secrets sont masqués (« * »).
+        /// </summary>
+        [Fact]
+        public async Task Aucun_jeton_ni_cle_dans_les_journaux_du_client_http()
+        {
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/IG1") ? Instagram(u)
+                    : u.Contains("/insights?") ? (HttpStatusCode.OK, "{\"data\":[]}")
+                    : u.Contains("/channels?") ? (HttpStatusCode.OK, "{\"items\":[{\"id\":\"UC1\",\"snippet\":{\"title\":\"Mimia\"},\"statistics\":{\"subscriberCount\":\"3\"},\"contentDetails\":{\"relatedPlaylists\":{\"uploads\":\"UU1\"}}}]}")
+                    : u.Contains("/playlistItems?") ? (HttpStatusCode.OK, "{\"items\":[]}")
+                    : (HttpStatusCode.NotFound, "{}"),
+            };
+            var capture = new JournalCapture();
+            var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+            Microsoft.Extensions.DependencyInjection.LoggingServiceCollectionExtensions.AddLogging(services, b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(capture));
+            ReseauxLive.AjouterClient(services).ConfigurePrimaryHttpMessageHandler(() => h);   // même enregistrement que Program.cs
+            using var sp = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+            var fabrique = (IHttpClientFactory)sp.GetService(typeof(IHttpClientFactory))!;
+            var live = new ReseauxLive(fabrique, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Reseaux:Live:Instagram:IdCompte"] = "IG1", ["Reseaux:Live:Meta:Jeton"] = "jeton-factice",
+                ["Reseaux:Live:MetaAds:IdCompte"] = "act_1",
+                ["Reseaux:Live:Youtube:CleApi"] = "cle-factice", ["Reseaux:Live:Youtube:IdChaine"] = "UC1",
+            }).Build(), ((ILoggerFactory)sp.GetService(typeof(ILoggerFactory))!).CreateLogger<ReseauxLive>(), () => Midi);
+
+            foreach (var reseau in ReseauxLive.Reseaux)
+                Assert.Equal("direct", (await live.ActualiserAsync(reseau, _ => Task.FromResult(1), false, CancellationToken.None)).Etat);
+
+            Assert.Equal(5, h.Appels.Count);                                        // 2 Instagram + 1 Meta + 2 YouTube (aucune vidéo)
+            Assert.Contains(capture.Lignes, l => l.Contains("System.Net.Http.HttpClient.reseaux-live"));   // le framework journalise bien
+            foreach (var interdit in new[] { "jeton-factice", "cle-factice", "access_token=", "?key=", "&key=" })
+                if (capture.Lignes.FirstOrDefault(l => l.Contains(interdit, StringComparison.OrdinalIgnoreCase)) is { } fuite)
+                    Assert.Fail($"« {interdit} » trouvé dans le journal : {fuite}");
+            Assert.Contains(capture.Lignes, l => l.Contains("Authorization: *"));                          // en-têtes masqués
+            Assert.All(h.Appels, u => { Assert.DoesNotContain("jeton-factice", u); Assert.DoesNotContain("cle-factice", u); });
+            Assert.Equal(3, h.Entetes.Count(e => e.Contains("Authorization: Bearer jeton-factice")));     // les 3 appels Graph
+            Assert.Equal(2, h.Entetes.Count(e => e.Contains("X-Goog-Api-Key: cle-factice")));             // les 2 appels YouTube
+        }
+
+        /// <summary>🟡 Omar (08/12) : après un échec, « Actualiser » ne relance pas d'appel avant 15 s (quotas).</summary>
+        [Fact]
+        public async Task Apres_un_echec_actualiser_attend_15_s_avant_un_nouvel_appel()
+        {
+            var t = Midi;
+            var h = new FauxHttp { Reponse = _ => (HttpStatusCode.InternalServerError, "{}") };
+            var live = Live(h, () => t);
+            Task<int> Rien(CorpsReleves _) => Task.FromResult(1);
+
+            var r1 = await live.ActualiserAsync("instagram", Rien, true, CancellationToken.None);
+            Assert.Equal("repli", r1.Etat);
+            Assert.Single(h.Appels);
+            t = Midi.AddSeconds(10);
+            var r2 = await live.ActualiserAsync("instagram", Rien, true, CancellationToken.None);
+            Assert.Equal("repli", r2.Etat);
+            Assert.Equal(r1.Raison, r2.Raison);
+            Assert.Single(h.Appels);                                                 // pas de nouvel appel
+            t = Midi.AddSeconds(16);
+            await live.ActualiserAsync("instagram", Rien, true, CancellationToken.None);
+            Assert.Equal(2, h.Appels.Count);
         }
 
         [Fact]
