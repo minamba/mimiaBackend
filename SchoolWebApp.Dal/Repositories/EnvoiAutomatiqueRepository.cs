@@ -206,6 +206,64 @@ namespace SchoolWebApp.Dal.Repositories
             public List<DateTime?> Recus { get; init; } = [];
         }
 
+        public async Task<IReadOnlyList<DestinataireAutomatique>> GetDemandeAvis1hAsync(
+            IReadOnlyCollection<string> adressesExclues, IReadOnlyCollection<int> parentsExclus, DateTime maintenantUtc,
+            int limite, CancellationToken ct = default)
+        {
+            // « DÉJÀ REÇU À LA MAIN » : les objets du modèle manuel (id 24 en ligne, retrouvé par son nom) et du modèle
+            // automatique lui-même. Lus d'abord : modifiables depuis l'écran.
+            var noms = DemandeAvis1h.NomsModeleManuel.ToList();
+            var sujets = await _context.ModelesMail.AsNoTracking()
+                .Where(m => noms.Contains(m.Nom) || m.Code == CodeModeleMail.AvisDemande1h)
+                .Select(m => m.Sujet)
+                .ToListAsync(ct);
+
+            var lignes = await RequeteDemandeAvis1h(sujets, adressesExclues, parentsExclus, maintenantUtc)
+                .Take(Math.Max(1, limite))
+                .ToListAsync(ct);
+
+            return lignes.Select(l => new DestinataireAutomatique(l.Id, l.Mail!.Trim(), l.Prenom, null, null)).ToList();
+        }
+
+        /// <summary>La requête seule : les tests vérifient sa traduction SQL Server (`ToQueryString`) sans base.</summary>
+        public IQueryable<Entities.Parent> RequeteDemandeAvis1h(
+            IReadOnlyCollection<string> sujetsDejaRecus, IReadOnlyCollection<string> adressesExclues,
+            IReadOnlyCollection<int> parentsExclus, DateTime maintenantUtc)
+        {
+            var sujets = sujetsDejaRecus.Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => o.Trim()).Distinct().ToList();
+            var exclues = adressesExclues.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim().ToLower()).Distinct().ToList();
+            var ids = parentsExclus.Distinct().ToList();
+            var code = CodeModeleMail.AvisDemande1h;
+
+            return Joignables(CategorieDesabonnement.Avis)
+                .Where(p => !p.EstAdministrateur
+                            && !ids.Contains(p.Id)
+                            && !exclues.Contains(p.Mail!.Trim().ToLower())
+                            && !p.Eleves.Any(e => e.Prenom != null && e.Prenom.Contains("Test"))
+
+                            // 1 H EXACTE (3 600 s), tous enfants et tous abonnements confondus.
+                            && _context.ConsommationsEleves
+                                .Where(c => c.Abonnement!.ParentId == p.Id)
+                                .Sum(c => c.SecondesConsommees) >= DemandeAvis1h.SeuilSecondes
+
+                            // UNE PÉRIODE EN COURS (Othman) : un essai jugé sur sa fin de période (un essai expiré reste
+                            // « Actif » en base), une formule sur sa date de fin (sa période se renouvelle à la lecture).
+                            && p.Abonnements.Any(a => a.Statut != StatutAbonnement.Resilie
+                                                      && (a.DateFin == null || a.DateFin > maintenantUtc)
+                                                      && (!a.Offre!.EstEssai || a.PeriodeFin >= maintenantUtc))
+
+                            // NI AVIS, NI HEURE OFFERTE, NI CET ENVOI (réservé, envoyé ou antérieur), NI LE MODÈLE MANUEL.
+                            && !_context.AvisClients.Any(v => v.ParentId == p.Id)
+                            && !_context.CadeauxAvis.Any(k => k.ParentId == p.Id)
+                            && !_context.EnvoisAutomatiques.Any(e => e.ParentId == p.Id
+                                                                     && e.CodeModele == code
+                                                                     && e.Statut != StatutEnvoiAutomatique.Echec)
+                            && !_context.JournalMails.Any(j => !j.EnCopie
+                                                               && (j.ParentId == p.Id || j.Destinataire == p.Mail)
+                                                               && sujets.Contains(j.Sujet)))
+                .OrderBy(p => p.Id);
+        }
+
         public async Task<IReadOnlyList<DestinataireAutomatique>> GetAvisEssaiAsync(
             DateTime inscritApresUtc, DateTime inscritAvantUtc, int limite, CancellationToken ct = default) =>
             await Joignables(CategorieDesabonnement.Avis)

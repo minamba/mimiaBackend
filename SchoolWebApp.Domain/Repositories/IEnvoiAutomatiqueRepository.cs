@@ -38,6 +38,16 @@ namespace SchoolWebApp.Domain.Repositories
             IReadOnlyCollection<string> adressesExclues, DateTime maintenantUtc, CancellationToken ct = default);
 
         /// <summary>
+        /// LA DEMANDE D'AVIS APRÈS 1 H DE COURS (08/12/2026, voir `DemandeAvis1h`) : parents joignables pour les demandes
+        /// d'avis (adresse, pas banni, pas désabonné des avis), non administrateurs, hors comptes de test, dont les enfants
+        /// ont consommé ensemble au moins 3 600 s, avec une période en cours, sans avis ni heure offerte, sans trace de cet
+        /// envoi au journal (y compris « antérieur ») ni du modèle manuel dans le journal des mails. Les plus anciens d'abord.
+        /// </summary>
+        Task<IReadOnlyList<DestinataireAutomatique>> GetDemandeAvis1hAsync(
+            IReadOnlyCollection<string> adressesExclues, IReadOnlyCollection<int> parentsExclus, DateTime maintenantUtc,
+            int limite, CancellationToken ct = default);
+
+        /// <summary>
         /// Les parents inscrits dans la fenêtre donnée, qui ont eu un essai,
         /// n'ont laissé aucun avis et n'ont jamais reçu cette demande.
         /// </summary>

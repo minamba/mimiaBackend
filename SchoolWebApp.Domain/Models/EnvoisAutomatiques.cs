@@ -55,6 +55,14 @@ namespace SchoolWebApp.Domain.Models
         public const string AvisCadeau = "AVIS_CADEAU";
 
         /// <summary>
+        /// LA DEMANDE D'AVIS APRÈS 1 H DE COURS — Min's, le 08/12/2026 (Telegram 5445/5447) : « Demande d'avis : 1 h offerte »,
+        /// une seule fois, au parent dont les enfants ont fait ensemble 1 h de cours (temps réellement décompté). Passé par le
+        /// planificateur (5 min), interrupteur seul ; catégorie « Demandes d'avis » (lien de désinscription). Voir
+        /// <see cref="DemandeAvis1h"/>.
+        /// </summary>
+        public const string AvisDemande1h = "AVIS_DEMANDE_1H";
+
+        /// <summary>
         /// Ceux que le planificateur générique envoie lui-même. Les bilans ont
         /// leur propre envoi, étalé sur plusieurs jours.
         /// </summary>
@@ -67,14 +75,14 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public static bool EstRelieAUnEnvoi(string? code) =>
             code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise
-                or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau;
+                or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau or AvisDemande1h;
 
         /// <summary>
         /// PARTI SUR UN ÉVÉNEMENT, PAS À UNE HEURE (04/12/2026) : ni fréquence ni heure, un interrupteur seulement. Le
         /// planificateur ne le touche pas (`EnvoiGenerique` est faux).
         /// </summary>
         public static bool SurEvenement(string? code) => code is PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise
-            or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau;
+            or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau or AvisDemande1h;
 
         /// <summary>
         /// Un courriel automatique SANS règle d'envoi : Relance, Rappels — Camara,
@@ -108,6 +116,7 @@ namespace SchoolWebApp.Domain.Models
             EssaiNonCommence => "Le parent en essai qui a ajouté au moins un enfant mais n’a fait aucun cours : le lendemain de l’inscription à 18 h, puis une relance 2 jours plus tard à 18 h (objet « " + RelanceEssaiNonCommence.ObjetRelanceAvecEnfant + " ») s’il n’a toujours rien fait. Jamais plus de 2 courriels de ce type, envois manuels compris. Sans les administrateurs, les comptes de test, les adresses bannies ni ceux qui se sont désabonnés d’un courriel.",
             EssaiNonCommenceSansEnfant => "Le parent en essai qui n’a ajouté aucun enfant et n’a fait aucun cours : le lendemain de l’inscription à 18 h, puis une relance 2 jours plus tard à 18 h (objet « " + RelanceEssaiNonCommence.ObjetRelanceSansEnfant + " ») s’il n’a toujours rien fait. Jamais plus de 2 courriels de ce type, envois manuels compris. Sans les administrateurs, les comptes de test, les adresses bannies ni ceux qui se sont désabonnés d’un courriel.",
             AvisCadeau => "Le parent qui écrit son tout premier avis, juste après l’ajout automatique d’1 heure offerte à son forfait. Une seule fois par parent : ni une modification de l’avis, ni un avis retiré puis réécrit ne renvoient de courriel. Aucun courriel si l’heure n’a pas pu être ajoutée (compte sans abonnement en cours).",
+            AvisDemande1h => "Le parent dont les enfants ont fait, ensemble, 1 heure de cours (temps réellement décompté), une seule fois. Pas à celui qui a déjà écrit un avis ou reçu l’heure offerte, ni à celui qui a déjà reçu « Demande d’avis : 1 h offerte » à la main, ni sans période en cours. Sans les administrateurs, les comptes de test, les adresses bannies ni ceux qui se sont désabonnés des demandes d’avis. Les parents qui avaient déjà 1 h avant la mise en ligne sont marqués « antérieur » : rien ne leur part.",
             _ => null,
         };
 
@@ -128,7 +137,7 @@ namespace SchoolWebApp.Domain.Models
         public static string? Categorie(string? code) => code switch
         {
             Bilans or FinEssai or PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise => null,
-            AvisEssai or AvisGeneral => CategorieDesabonnement.Avis,
+            AvisEssai or AvisGeneral or AvisDemande1h => CategorieDesabonnement.Avis,
             Relance => CategorieDesabonnement.Relance,
             Rappels => CategorieDesabonnement.Rappels,
 
@@ -319,6 +328,39 @@ namespace SchoolWebApp.Domain.Models
         public const string Reserve = "Reserve";
         public const string Envoye = "Envoye";
         public const string Echec = "Echec";
+
+        /// <summary>
+        /// DÉJÀ AU-DELÀ DU SEUIL À LA MISE EN LIGNE (AVIS_DEMANDE_1H, 08/12/2026) : rien n'est parti, rien ne partira. Posé par
+        /// la migration `AvisDemande1h` ; Min's leur écrit à la main.
+        /// </summary>
+        public const string Anterieur = "Anterieur";
+    }
+
+    /// <summary>
+    /// LA DEMANDE D'AVIS APRÈS 1 H DE COURS — Min's, le 08/12/2026 (5445/5447), règles de Slimane et d'Othman :
+    /// - seuil : 3 600 s EXACTES, cumulées sur tous les enfants et tous les abonnements (`ConsommationEleve`, la source du
+    ///   décompte du compte) ;
+    /// - une fois par parent, pour toujours (journal `EnvoiAutomatique`, clé `parent:{id}`) ;
+    /// - catégorie « Demandes d'avis » : tous les parents (pas seulement ceux qui acceptent les offres), sauf désabonnés ;
+    /// - jamais si un avis existe déjà, si l'heure offerte a déjà été donnée (`CadeauAvis`), si le modèle manuel
+    ///   « Demande d'avis : 1 h offerte » est déjà parti à la main (`JournalMail`), ni sans période en cours (sinon
+    ///   « l'heure est ajoutée tout de suite » serait faux).
+    /// </summary>
+    public static class DemandeAvis1h
+    {
+        public const int SeuilSecondes = 3600;
+
+        /// <summary>Les noms possibles du modèle envoyé à la main (id 24 en ligne), apostrophe droite ou typographique.</summary>
+        public static readonly IReadOnlyList<string> NomsModeleManuel =
+            ["Demande d'avis : 1 h offerte", "Demande d’avis : 1 h offerte"];
+
+        /// <summary>
+        /// LES COMPTES INTERNES / DE TEST (Othman, 08/12/2026 : parents 1, 3, 11, 30, 31, 84), en plus des adresses exclues
+        /// de la relance. Remplaçable par `Courrier:AvisDemande1h:ParentsExclus`.
+        /// </summary>
+        public static readonly IReadOnlyList<int> ParentsExclusParDefaut = [1, 3, 11, 30, 31, 84];
+
+        public static string Cle(int parentId) => $"parent:{parentId}";
     }
 
     /// <summary>

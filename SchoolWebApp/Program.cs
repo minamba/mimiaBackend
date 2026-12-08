@@ -427,6 +427,9 @@ builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IEnvoisAutoma
 // La relance « essai pas encore commencé » (07/12/2026) : passée par le même planificateur, toutes les 5 minutes.
 builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IRelanceEssaiNonCommenceService,
     SchoolWebApp.Api.Services.Notifications.RelanceEssaiNonCommenceService>();
+// La demande d'avis après 1 h de cours (08/12/2026) : même planificateur.
+builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IDemandeAvis1hService,
+    SchoolWebApp.Api.Services.Notifications.DemandeAvis1hService>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.EnvoisAutomatiquesWorker>();
 builder.Services.AddScoped<IBannissementRepository, BannissementRepository>();
 builder.Services.AddScoped<IVerrouBannissement, VerrouBannissement>();

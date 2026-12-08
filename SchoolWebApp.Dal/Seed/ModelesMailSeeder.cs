@@ -210,6 +210,27 @@ namespace SchoolWebApp.Dal.Seed
                 Actif = true,
             }];
 
+            // LA DEMANDE D'AVIS APRÈS 1 H DE COURS (Min's, 08/12/2026, 5445/5447) : ÉTEINTE, allumée seulement après le « oui » de
+            // Min's sur le texte. La migration `AvisDemande1h` la crée d'abord en recopiant le modèle manuel « Demande d'avis :
+            // 1 h offerte » (id 24 en ligne) ; ce texte de secours ne sert que s'il n'existe pas.
+            modeles = [.. modeles, new ModeleMail
+            {
+                Code = CodeModeleMail.AvisDemande1h,
+                Nom = "Avis : demande après 1 h de cours",
+                Description = "Envoyé tout seul, une seule fois, au parent dont les enfants ont fait ensemble 1 heure de cours. "
+                              + "Catégorie « Demandes d’avis » (lien de désinscription). Texte PROVISOIRE : à relire avant d’allumer.",
+                Sujet = "Votre avis compte : 1 heure de cours offerte",
+                Titre = "Votre avis compte",
+                Texte = "Bonjour {{prenom}},\n\n"
+                        + "Votre enfant a déjà passé 1 heure en cours avec son professeur Mimia. Merci de votre confiance !\n\n"
+                        + "Pourriez-vous nous dire en quelques mots ce que vous en pensez ? Pour vous remercier, "
+                        + "1 heure de cours est ajoutée tout de suite à votre forfait dès que votre avis est envoyé.\n\n"
+                        + "[[Donner mon avis]]({{lienAvis}})\n\n"
+                        + "À bientôt,\nL’équipe Mimia",
+                Frequence = FrequenceEnvoi.Aucune,
+                Actif = false,
+            }];
+
             var dejaSemes = await context.ModelesMail
                 .AnyAsync(m => m.Nature == NatureModeleMail.Automatique, ct);
 

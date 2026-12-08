@@ -86,6 +86,22 @@ namespace SchoolWebApp.Api.Workers
                     _logger.LogError(ex, "Echec d'un passage de la relance « essai non commence ».");
                 }
 
+                // LA DEMANDE D'AVIS APRÈS 1 H DE COURS (08/12/2026) : à part, elle aussi. Rien tant que le modèle est éteint.
+                try
+                {
+                    using var portee = _scopes.CreateScope();
+                    await portee.ServiceProvider.GetRequiredService<IDemandeAvis1hService>()
+                        .ExecuterAsync(DateTime.UtcNow, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Echec d'un passage de la demande d'avis 1 h.");
+                }
+
                 try { await Task.Delay(Intervalle, ct); }
                 catch (OperationCanceledException) { break; }
             }
