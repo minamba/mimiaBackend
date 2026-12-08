@@ -109,9 +109,10 @@ namespace SchoolWebApp.Dal.Seed
     /// QUATRE ÉCRITS POUR UN ÉLÈVE SOUS STATUT SCOLAIRE : français, HG-EMC, PSE,
     /// et l'économie de sa spécialité. Les mathématiques, la physique-chimie, les
     /// langues vivantes, les arts appliqués et l'EPS sont en CCF pour lui (article
-    /// 4) : pas de carte, une note le dit. Le « ponctuel sur support
-    /// informatique » de maths et de physique-chimie (24 mai – 4 juin 2027) vise
-    /// les candidats libres et les établissements non habilités au CCF.
+    /// 4) : une note le dit. Le « ponctuel sur support informatique » de maths
+    /// et de physique-chimie (24 mai – 4 juin 2027) et l'écrit de LVA (3 juin)
+    /// visent les candidats libres et les établissements non habilités au CCF :
+    /// ils ont leur carte depuis le 08/12/2026 (tâche 1915), qui le précise.
     ///
     /// L'ÉCONOMIE SUIT LA FILIÈRE : deux cartes, et l'élève ne voit que la sienne
     /// (`ExamenRepository.ConcerneEleve`, `VoiesScolaires.MatiereDeLaFiliere`).
@@ -641,6 +642,37 @@ namespace SchoolWebApp.Dal.Seed
                 + "sur une situation d'entreprise, puis une réponse argumentée à une question d'économie-gestion, "
                 + "au choix parmi deux.",
                 "Un seul programme pour les trois ans : tous les modules peuvent tomber.");
+
+            // LES ÉPREUVES PONCTUELLES DE MATHS, PHYSIQUE-CHIMIE ET LANGUE VIVANTE A — ajoutées le 08/12/2026 (tâche
+            // 1915, Slimane/Omar en préparant le mail examens) : l'annexe V du calendrier 2027 les date. Elles ne
+            // concernent que les candidats évalués en ponctuel ; l'élève en CCF garde la note qui le lui explique
+            // (`ExamenRepository.NotesControleContinu`), et la carte le prépare sur les mêmes notions. La physique-chimie
+            // suit la filière, comme la grille (`VoiesScolaires.MatiereDeLaFiliere`). Pas de carte pour la LVB ni pour
+            // les arts appliqués : aucune matière Mimia derrière (la carte serait vide, sans professeur).
+            Epreuve(bacPro, "BAC_PRO_2027_MATHS", "Mathématiques (épreuve ponctuelle)", "MATHS", "TERMINALE_PRO", 6,
+                "Du lundi 24 mai au vendredi 4 juin 2027, à partir de 8 h : épreuve pratique et écrite sur "
+                + "ordinateur, le jour indiqué par ta convocation. Elle concerne les candidats qui ne sont pas évalués "
+                + "en contrôle en cours de formation (CCF) : candidats libres, Cned, établissements non habilités.",
+                "Au lycée public ou sous contrat, les mathématiques sont évaluées en CCF pendant la formation : les "
+                + "notions sont les mêmes, et cette carte t'y prépare aussi.");
+
+            Epreuve(bacPro, "BAC_PRO_2027_PHYSIQUE_CHIMIE", "Physique-chimie (épreuve ponctuelle)", "PHYSIQUE_CHIMIE",
+                "TERMINALE_PRO", 7,
+                "Du lundi 24 mai au vendredi 4 juin 2027, à partir de 8 h : épreuve pratique et écrite sur "
+                + "ordinateur, le jour indiqué par ta convocation. Elle concerne les candidats qui ne sont pas évalués "
+                + "en contrôle en cours de formation (CCF) : candidats libres, Cned, établissements non habilités.",
+                "Seulement si ta spécialité de bac pro a de la physique-chimie. Au lycée public ou sous contrat, elle "
+                + "est évaluée en CCF pendant la formation : les notions sont les mêmes, et cette carte t'y prépare "
+                + "aussi.");
+
+            Epreuve(bacPro, "BAC_PRO_2027_LVA", "Langue vivante A : anglais (épreuve ponctuelle)", "ANGLAIS",
+                "TERMINALE_PRO", 8,
+                "Jeudi 3 juin 2027, 8 h – 9 h : écrit ponctuel de langue vivante A. Il concerne les candidats qui ne "
+                + "sont pas évalués en contrôle en cours de formation (CCF) : candidats libres, Cned, établissements "
+                + "non habilités.",
+                "Au lycée public ou sous contrat, l'anglais est évalué en CCF pendant la formation : cette carte t'y "
+                + "prépare aussi. La langue vivante B (vendredi 4 juin, 8 h – 9 h) n'a pas de carte : Mimia ne "
+                + "couvre pas encore la seconde langue de la voie professionnelle.");
 
             // LES CARTES DES MATIÈRES RETIRÉES SE SUPPRIMENT — 17/09/2026. Elles ne se
             // ferment pas : une épreuve ne porte pas de drapeau « actif », contrairement

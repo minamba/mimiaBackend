@@ -50,6 +50,21 @@ namespace SchoolWebApp.Dal.Seed
                 Extrait = extrait,
             };
 
+        /// <summary>Une épreuve sur une PÉRIODE (début → fin), sans heure de fin connue.</summary>
+        private static M.DateEpreuveOfficielle P(
+            string code, DateTime debut, DateTime fin, TimeSpan heureDebut, string annexe, string extrait) => new()
+            {
+                EpreuveCode = code,
+                Nature = M.CalendrierExamens.Periode,
+                DateEpreuve = debut,
+                DateFin = fin,
+                HeureDebut = heureDebut,
+                SourceLibelle = NoteLibelle,
+                SourceUrl = Note,
+                AnnexeUrl = annexe,
+                Extrait = extrait,
+            };
+
         public static IReadOnlyList<M.DateEpreuveOfficielle> Session2027()
         {
             var spe = "Annexe III : spécialité le mercredi 16 ou le jeudi 17 juin 2027 selon la convocation "
@@ -134,6 +149,19 @@ namespace SchoolWebApp.Dal.Seed
                 D("BAC_PRO_2027_PSE", J14, H(8), H(10), AnnexePro, "Annexe V : lundi 14 juin, prévention, santé et environnement, 8 h – 10 h."),
                 D("BAC_PRO_2027_ECO_DROIT", J15, H(8), H(10), AnnexePro, "Annexe V : mardi 15 juin, économie-droit et économie-gestion, 8 h – 10 h."),
                 D("BAC_PRO_2027_ECO_GESTION", J15, H(8), H(10), AnnexePro, "Annexe V : mardi 15 juin, économie-droit et économie-gestion, 8 h – 10 h."),
+
+                // Ajoutés le 08/12/2026 (tâche 1915, annexe V relue en PDF le même jour). Mathématiques et
+                // physique-chimie : une PÉRIODE, sans heure de fin (« à partir de 8 h »). Langue vivante A : l'anglais,
+                // seule langue de la voie pro couverte par Mimia. Pas de ligne pour la LVB ni les arts appliqués :
+                // aucune carte (aucune matière Mimia derrière).
+                P("BAC_PRO_2027_MATHS", new(2027, 5, 24), new(2027, 6, 4), H(8), AnnexePro,
+                    "Annexe V : mathématiques, physique-chimie, « épreuves pratiques et écrites sur support informatique, "
+                    + "du lundi 24 mai au vendredi 4 juin, à partir de 8 h »."),
+                P("BAC_PRO_2027_PHYSIQUE_CHIMIE", new(2027, 5, 24), new(2027, 6, 4), H(8), AnnexePro,
+                    "Annexe V : mathématiques, physique-chimie, « épreuves pratiques et écrites sur support informatique, "
+                    + "du lundi 24 mai au vendredi 4 juin, à partir de 8 h »."),
+                D("BAC_PRO_2027_LVA", new(2027, 6, 3), H(8), H(9), AnnexePro,
+                    "Annexe V : jeudi 3 juin, langue vivante obligatoire A, 8 h – 9 h (la LVB : vendredi 4 juin, 8 h – 9 h)."),
             ];
         }
 

@@ -44,8 +44,11 @@ namespace SchoolWebApp.Dal.Repositories
                     ? "Tes mathématiques, ta physique-chimie et ton anglais"
                     : "Tes mathématiques et tes langues vivantes";
 
-                return [$"{enCours} n'ont pas d'épreuve finale : ils sont évalués au lycée, pendant ta formation, "
-                    + "en contrôle en cours de formation (CCF). Tes professeurs t'y préparent comme pour un écrit."];
+                // Depuis le 08/12/2026 (tâche 1915), leurs épreuves ponctuelles ont une carte datée : la note dit à
+                // qui ces dates s'adressent, pour que l'élève en CCF ne se croie pas convoqué.
+                return [$"{enCours} sont évalués au lycée, pendant ta formation, en contrôle en cours de formation "
+                    + "(CCF). Leurs cartes t'y préparent ; leurs dates ne concernent que les candidats en épreuve "
+                    + "ponctuelle (candidats libres, Cned, établissements non habilités)."];
             }
 
             if (!examen.Code.StartsWith("BAC", StringComparison.Ordinal) || !VoiesScolaires.AUneLv2(niveauCode))

@@ -74,8 +74,15 @@ namespace SchoolWebApp.Tests
                 Assert.False(string.IsNullOrWhiteSpace(d.Extrait));
                 Assert.Contains(d.Nature, CalendrierExamens.Natures);
                 Assert.Equal(2027, d.DateEpreuve.Year);
-                Assert.True(d.HeureFin > d.HeureDebut, d.EpreuveCode);
-                if (d.Nature == CalendrierExamens.UnDesDeux) Assert.NotNull(d.DateFin);
+                // Une PÉRIODE peut n'avoir que son heure de début (bac pro, maths et physique-chimie sur ordinateur :
+                // « à partir de 8 h », annexe V) : on n'invente pas de fin.
+                if (d.Nature == CalendrierExamens.Periode && d.HeureFin is null) Assert.NotNull(d.HeureDebut);
+                else Assert.True(d.HeureFin > d.HeureDebut, d.EpreuveCode);
+                if (d.Nature is CalendrierExamens.UnDesDeux or CalendrierExamens.Periode)
+                {
+                    Assert.NotNull(d.DateFin);
+                    Assert.True(d.DateFin > d.DateEpreuve, d.EpreuveCode);
+                }
             });
         }
     }
