@@ -334,6 +334,13 @@ namespace SchoolWebApp.Api.Controllers
                 if (base_ is not null) { etat = etat with { Compte = base_.Value.Compte, Videos = base_.Value.Videos, LuLe = base_.Value.Le }; source = "base"; }
             }
             var totaux = ReseauxTiktok.Totaux(etat.Videos, du, au);
+            // COURBE DES ABONNÉS (09/12, Min's 5979) : les relevés quotidiens en base (relevés du clic + historique
+            // TikTok Studio injecté), tous les jours ; l'écran garde ceux de la période choisie.
+            var jours = await _db.ReseauComptesJour.AsNoTracking()
+                .Where(j => j.Compte!.Reseau == reseau && j.Abonnes != null)
+                .OrderBy(j => j.Jour)
+                .Select(j => new { jour = j.Jour, abonnes = j.Abonnes })
+                .ToListAsync(ct);
             bool Dans(VideoTiktok v) => (du is null && au is null) || (v.PublieLe is { } p && ReseauxLive.JourParis(p) is var j && (du is null || j >= du) && (au is null || j <= au));
             return Ok(new
             {
@@ -346,6 +353,7 @@ namespace SchoolWebApp.Api.Controllers
                 complet = etat.Complet,
                 compte = etat.Compte is { } c ? new { c.Nom, c.AvatarUrl, c.Abonnes, c.Abonnements, c.JaimeTotal, c.Videos } : null,
                 periode = new { du, au, totaux.NbVideos, totaux.Vues, totaux.Jaime, totaux.Commentaires, totaux.Partages, totaux.Engagement },
+                jours,
                 videos = etat.Videos.OrderByDescending(v => v.PublieLe ?? DateTime.MinValue).Select(v => new
                 {
                     v.Id, v.Titre, publieLe = v.PublieLe is { } p ? DateTime.SpecifyKind(p, DateTimeKind.Utc) : (DateTime?)null,

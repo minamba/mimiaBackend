@@ -304,6 +304,38 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public async Task Courbe_des_abonnes_historique_studio_puis_releve_du_clic_jours_dans_l_ordre()
+        {
+            // 09/12 (Min's 5979) : l'historique TikTok Studio arrive par le collecteur (comptes_jour seuls), le clic
+            // ajoute le jour courant ; `jours` les rend tous, dans l'ordre, sans les jours sans abonnés.
+            var fab = ContexteEnMemoire.Fabrique();
+            await using (var db = fab())
+            {
+                var studio = new CorpsReleves
+                {
+                    Version = 1, Reseau = "tiktok", Source = "studio", Compte = new CompteEntrant { IdExterne = "OPEN1" },
+                    ComptesJour =
+                    [
+                        new CompteJourEntrant { Jour = new DateOnly(2026, 12, 7), Abonnes = 6 },
+                        new CompteJourEntrant { Jour = new DateOnly(2026, 11, 30), Abonnes = 0 },
+                        new CompteJourEntrant { Jour = new DateOnly(2026, 12, 3), Abonnes = 2 },
+                        new CompteJourEntrant { Jour = new DateOnly(2026, 12, 4), Abonnes = null, Publications = 1 },
+                    ],
+                };
+                Assert.Null(ReseauxReleves.Verifier(studio));
+                await new ReseauxReleves(db).EnregistrerAsync(studio, Midi.AddHours(-2), CancellationToken.None);
+            }
+            JetonValide(Midi.AddHours(1));
+            await using (var db = fab())
+            {
+                var json = Json(await Controleur(db).LiveTiktok(Service(new FauxHttp { Reponse = TiktokOk }), false, null, null, CancellationToken.None));
+                var jours = json.GetProperty("jours").EnumerateArray()
+                    .Select(j => $"{j.GetProperty("jour").GetString()}={j.GetProperty("abonnes").GetInt64()}").ToList();
+                Assert.Equal(["2026-11-30=0", "2026-12-03=2", "2026-12-07=6", "2026-12-09=1200"], jours);
+            }
+        }
+
+        [Fact]
         public async Task Periode_plus_large_dans_les_15_s_relit_tout_de_suite_et_les_sommes_sont_justes()
         {
             // retour Omar 09/12 : 30 jours lus à l'ouverture, puis « Depuis le lancement » 5 s plus tard
