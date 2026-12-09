@@ -23,6 +23,21 @@ using SchoolWebApp.Domain.Services.impl;
 var builder = WebApplication.CreateBuilder(args);
 
 // ---------------------------------------------------------------------------
+// RÉGLAGES PROPRES AU SERVEUR (09/12/2026)
+//
+// Le 08/12 au soir, une publication Visual Studio recopiée en entier sur le
+// serveur a écrasé appsettings.Production.json par une vieille copie locale :
+// les clés Reseaux:* (clé du collecteur, jetons en direct) ont disparu et les
+// réseaux sont tombés. Les réglages qui n'existent QUE sur le serveur vont donc
+// dans appsettings.Serveur.json : jamais dans le projet, jamais publié (voir
+// le .csproj), ignoré par git. Aucune publication ne peut plus l'écraser.
+// Chargé en dernier : ses clés priment sur les autres fichiers (et sur les
+// variables d'environnement, mais seulement pour les clés qu'il contient).
+// Absent (poste de dev, tests) = sans effet.
+// ---------------------------------------------------------------------------
+builder.Configuration.AddJsonFile("appsettings.Serveur.json", optional: true, reloadOnChange: true);
+
+// ---------------------------------------------------------------------------
 // CORS
 //
 // En production le site est servi par cette application elle-même (wwwroot),

@@ -56,4 +56,13 @@
     <EmbeddedResource Include="Ressources\banque-mots-adrien-fr.bin" LogicalName="SchoolWebApp.Api.Ressources.banque-mots-adrien-fr.bin" />
   </ItemGroup>
 
+  <!-- RÉGLAGES DU SERVEUR JAMAIS PUBLIÉS (09/12/2026) : appsettings.Production.json vit sur le serveur (clés
+       Reseaux:*, chaîne de connexion…) ; une publication qui embarquait la copie locale, plus ancienne, l'a écrasé
+       le 08/12. Ni lui ni appsettings.Serveur.json (réglages propres au serveur, voir Program.cs) ne partent
+       plus jamais dans le dossier de publication. -->
+  <ItemGroup>
+    <Content Update="appsettings.Production.json" CopyToPublishDirectory="Never" />
+    <Content Update="appsettings.Serveur.json" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
 </Project>

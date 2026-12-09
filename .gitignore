@@ -46,6 +46,8 @@ appsettings.*.json
 *.p12
 secrets.json
 appsettings.*.Local.json
+## Réglages propres au serveur (09/12/2026, voir Program.cs) : n'existe QUE sur le serveur.
+appsettings.Serveur.json
 
 ## NuGet
 *.nupkg
