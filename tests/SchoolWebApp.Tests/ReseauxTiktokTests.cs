@@ -304,6 +304,75 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public async Task Periode_plus_large_dans_les_15_s_relit_tout_de_suite_et_les_sommes_sont_justes()
+        {
+            // retour Omar 09/12 : 30 jours lus à l'ouverture, puis « Depuis le lancement » 5 s plus tard
+            JetonValide(Midi.AddHours(1));
+            var maintenant = Midi;
+            var h = new FauxHttp { Reponse = TiktokOk };
+            var s = Service(h, () => maintenant);
+            var fab = ContexteEnMemoire.Fabrique();
+            await using (var db = fab())
+            {
+                var j30 = Json(await Controleur(db).LiveTiktok(s, false, new DateOnly(2026, 11, 10), null, CancellationToken.None));
+                Assert.Equal(2, j30.GetProperty("periode").GetProperty("NbVideos").GetInt32());
+            }
+            maintenant = Midi.AddSeconds(5);
+            await using (var db = fab())
+            {
+                var tout = Json(await Controleur(db).LiveTiktok(s, false, null, null, CancellationToken.None));
+                Assert.Equal("direct", tout.GetProperty("etat").GetString()); // pas le cache tronqué
+                Assert.True(tout.GetProperty("complet").GetBoolean());          // pas de faux « lecture limitée »
+                var p = tout.GetProperty("periode");
+                Assert.Equal(3, p.GetProperty("NbVideos").GetInt32());
+                Assert.Equal(10500, p.GetProperty("Vues").GetInt64());
+                Assert.Equal(1010, p.GetProperty("Jaime").GetInt64());
+            }
+            Assert.Equal(2, h.Appels.Count(a => a.Url.Contains("/v2/video/list/"))); // 2e lecture faite tout de suite
+
+            // même période relue dans les 15 s : cache (la garde reste pour les relectures d'une même période)
+            maintenant = Midi.AddSeconds(8);
+            var r = await s.ActualiserAsync(null, true, _ => Task.FromResult(0), CancellationToken.None);
+            Assert.Equal("cache", r.Etat);
+            Assert.Equal(2, h.Appels.Count(a => a.Url.Contains("/v2/video/list/")));
+        }
+
+        [Fact]
+        public async Task Ecriture_du_jeton_refusee_apres_rotation_pas_de_500_jeton_garde_en_memoire()
+        {
+            JetonValide(Midi.AddMinutes(3)); // rafraîchissement au 1er clic
+            var maintenant = Midi;
+            var h = new FauxHttp
+            {
+                Reponse = (url, corps) => url.Contains("/v2/oauth/token/") ? (HttpStatusCode.OK, ReponseJeton("acces-2", "refresh-2")) : TiktokOk(url, corps),
+            };
+            var s = Service(h, () => maintenant);
+            var dossier = Path.GetDirectoryName(Fichier)!;
+            // disque qui refuse l'écriture : fichier verrouillé (Windows) ou dossier en lecture seule (Linux)
+            FileStream? verrou = null;
+            if (OperatingSystem.IsWindows()) verrou = new FileStream(Fichier, FileMode.Open, FileAccess.Read, FileShare.Read);
+            else File.SetUnixFileMode(dossier, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            try
+            {
+                var r = await s.ActualiserAsync(null, false, _ => Task.FromResult(0), CancellationToken.None);
+                Assert.Equal("direct", r.Etat);                    // pas d'exception, pas de 500
+                Assert.Contains("non enregistré", r.Raison);
+
+                // 2e lecture (« Actualiser », 20 s plus tard) : le jeton NEUF gardé en mémoire sert, aucun nouveau rafraîchissement
+                maintenant = Midi.AddSeconds(20);
+                var r2 = await s.ActualiserAsync(null, true, _ => Task.FromResult(0), CancellationToken.None);
+                Assert.Equal("direct", r2.Etat);
+                Assert.Single(h.Appels, a => a.Url.Contains("/oauth/token/"));
+                Assert.Equal("Bearer acces-2", h.Appels.Last().Auth);
+            }
+            finally
+            {
+                verrou?.Dispose();
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(dossier, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        [Fact]
         public void Totaux_sans_vue_engagement_nul_et_sans_borne_tout_compte()
         {
             var v = new[] { new VideoTiktok("A", null, Midi, null, null, null, 0, 0, 0, 0), new VideoTiktok("B", null, null, null, null, null, null, 2, null, null) };

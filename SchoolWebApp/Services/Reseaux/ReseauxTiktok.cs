@@ -70,9 +70,17 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(dossier, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
             var temporaire = $"{_chemin}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllText(temporaire, _protecteur.Protect(JsonSerializer.Serialize(jeton)));
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporaire, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            File.Move(temporaire, _chemin, overwrite: true);
+            try
+            {
+                File.WriteAllText(temporaire, _protecteur.Protect(JsonSerializer.Serialize(jeton)));
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporaire, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                File.Move(temporaire, _chemin, overwrite: true);
+            }
+            catch
+            {
+                try { File.Delete(temporaire); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                throw;
+            }
         }
     }
 
@@ -109,6 +117,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
         private DateOnly? _lueDu;       // début de période demandé à la dernière lecture réussie (null = tout)
         private bool _lueComplete;      // la dernière lecture est allée jusqu'à ce début (pas coupée à 10 pages)
         private (DateTime Le, string Message, bool Reconnecter)? _dernierEchec;
+        private JetonTiktok? _jetonNonEcrit;      // jeton renouvelé que le disque a refusé (gardé en mémoire)
+        private string? _avertissementJeton;
 
         public ReseauxTiktok(IHttpClientFactory http, IConfiguration config, ILogger<ReseauxTiktok> logger, JetonsTiktok jetons, Func<DateTime>? maintenant = null)
         {
@@ -160,6 +170,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
                     ["code"] = code, ["grant_type"] = "authorization_code", ["redirect_uri"] = Retour,
                 }, ct);
                 _jetons.Ecrire(jeton);
+                _jetonNonEcrit = null;
+                _avertissementJeton = null;
                 _derniereReussite = null;
                 _dernierEchec = null;
                 _lueDu = null;
@@ -204,7 +216,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             await _verrouJeton.WaitAsync(ct);
             try
             {
-                var jeton = _jetons.Lire() ?? throw new RefusTiktok("aucun_jeton", true);
+                var jeton = _jetonNonEcrit ?? _jetons.Lire() ?? throw new RefusTiktok("aucun_jeton", true);
                 if (!forcerRafraichissement && jeton.ExpireLe - _maintenant() > TimeSpan.FromMinutes(5)) return jeton.AccessToken;
                 if (jeton.RefreshExpireLe <= _maintenant()) throw new RefusTiktok("refresh_expire", true);
                 using var propre = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -212,7 +224,20 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 {
                     ["grant_type"] = "refresh_token", ["refresh_token"] = jeton.RefreshToken,
                 }, propre.Token);
-                _jetons.Ecrire(neuf with { OpenId = neuf.OpenId ?? jeton.OpenId });
+                neuf = neuf with { OpenId = neuf.OpenId ?? jeton.OpenId };
+                try
+                {
+                    _jetons.Ecrire(neuf);
+                    _jetonNonEcrit = null;
+                    _avertissementJeton = null;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // l'ancien jeton de rafraîchissement ne marche plus : on garde le neuf EN MÉMOIRE (retour Omar 09/12)
+                    _jetonNonEcrit = neuf;
+                    _avertissementJeton = "Nouveau jeton TikTok non enregistré sur le serveur : il sera perdu au prochain redémarrage (reconnecter TikTok si besoin).";
+                    _logger.LogError("TikTok : jeton renouvelé mais non enregistré ({Type}), gardé en mémoire.", e.GetType().Name);
+                }
                 return neuf.AccessToken;
             }
             finally { _verrouJeton.Release(); }
@@ -236,9 +261,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 var fenetre = forcer ? Math.Min(15, CacheSecondes) : CacheSecondes;
                 if (couvre && _derniereReussite!.LuLe is { } luLe && (maintenant - luLe).TotalSeconds < fenetre)
                     return _derniereReussite with { Etat = "cache" };
-                // une période plus longue que la lecture en cache : on relit, mais jamais plus d'une fois toutes les 15 s
-                if (!couvre && _derniereReussite?.LuLe is { } l2 && (maintenant - l2).TotalSeconds < Math.Min(15, CacheSecondes))
-                    return _derniereReussite with { Etat = "cache", Complet = false };
+                // période NON couverte par la dernière lecture (ex. 30 j puis « Depuis le lancement ») : on relit tout de
+                // suite (retour Omar 09/12) ; la garde de 15 s ne protège que les relectures d'une même période, et
+                // _verrouLecture empêche déjà deux lectures en parallèle.
                 if (_dernierEchec is { } ec && (maintenant - ec.Le).TotalSeconds < Math.Min(15, CacheSecondes))
                     return Repli(ec.Reconnecter ? "a_reconnecter" : "repli", ec.Message);
 
@@ -265,7 +290,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
                     return Echec($"TikTok a refusé la lecture en direct{((e as HttpRequestException)?.StatusCode is { } sc ? $" (code {(int)sc})" : "")}.", false);
                 }
 
-                var etat = new EtatTiktok("direct", maintenant, null, lu.Compte, lu.Videos, lu.Complet);
+                var etat = new EtatTiktok("direct", maintenant, _avertissementJeton, lu.Compte, lu.Videos, lu.Complet);
                 try { await enregistrer(Corps(lu.Compte, lu.Videos, maintenant)); }
                 catch (Exception e) when (e is InvalidOperationException or Microsoft.EntityFrameworkCore.DbUpdateException)
                 {
