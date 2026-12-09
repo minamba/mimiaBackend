@@ -169,7 +169,8 @@
 <dialog id="fenetre-cases-requises" class="fenetre-cases" aria-labelledby="fenetre-cases-titre">
     <h2 id="fenetre-cases-titre">Encore une étape</h2>
     <p>
-        Avant de continuer avec Google ou Apple, cochez la <strong>première case</strong> :
+        @* #137 : « Apple » seulement si son bouton est affiché. *@
+        Avant de continuer avec @string.Join(" ou ", new[] { "Google", "Apple" }.Where(Model.FournisseursExternes.Contains)), cochez la <strong>première case</strong> :
     </p>
     <ul>
         <li>vous êtes le parent ou le responsable légal des élèves que vous inscrirez ;</li>
