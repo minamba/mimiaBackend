@@ -210,6 +210,28 @@ namespace SchoolWebApp.Tests
         }
 
         [Fact]
+        public async Task Objet_B_change_le_0912_l_ancien_objet_compte_toujours_comme_deja_recu()
+        {
+            // Oui de Min's 5938 : « en deux minutes » remplace « en 1 minute ». Un parent qui a reçu l'ANCIEN objet hier
+            // est reconnu (1 déjà reçu) : à J+2 (rattrapage du premier courriel), il ne reçoit PAS le nouveau.
+            Assert.NotEqual(RelanceEssaiNonCommence.ObjetPremierSansEnfantAvant0912, RelanceEssaiNonCommence.ObjetPremierSansEnfant);
+            Assert.Contains("en deux minutes", RelanceEssaiNonCommence.ObjetPremierSansEnfant);
+            Assert.Contains(RelanceEssaiNonCommence.ObjetPremierSansEnfantAvant0912, RelanceEssaiNonCommence.Objets);
+
+            var p = await ParentAsync();
+            await JournalMailAsync(p, "Ajoutez votre enfant en 1 minute : son 1er cours l’attend", Maintenant.AddDays(-1));
+
+            var ligne = (await CibleAsync()).Single(x => x.ParentId == p);
+            Assert.Equal(1, ligne.DejaRecus);
+
+            var aujourdhui = DateOnly.FromDateTime(Maintenant);
+            var inscription = aujourdhui.AddDays(-2);
+            Assert.Equal(1, RelanceEssaiNonCommence.Etape(aujourdhui, inscription, 0, null));          // sans le compte : repartait
+            Assert.Equal(0, RelanceEssaiNonCommence.Etape(aujourdhui, inscription, ligne.DejaRecus,
+                DateOnly.FromDateTime(ligne.DernierEnvoiUtc!.Value)));                                    // avec : rien
+        }
+
+        [Fact]
         public async Task Adoption_du_template_de_Mins_le_plus_recent_allume_dans_automatique()
         {
             await using (var c = _nouveau())
