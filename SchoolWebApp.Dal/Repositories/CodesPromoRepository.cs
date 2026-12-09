@@ -213,6 +213,10 @@ namespace SchoolWebApp.Dal.Repositories
             throw new InvalidOperationException("Impossible de créer un code de parrainage unique.");
         }
 
+        public Task<string?> CodeDeParrainageExistantAsync(int parentId, CancellationToken ct = default) =>
+            _context.CodesParrainage.AsNoTracking()
+                .Where(c => c.ParentId == parentId).Select(c => (string?)c.Code).FirstOrDefaultAsync(ct);
+
         public async Task<int?> ParrainDuCodeAsync(string code, CancellationToken ct = default)
         {
             var normalise = Normaliser(code);

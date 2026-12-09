@@ -35,7 +35,9 @@ namespace SchoolWebApp.Api.Services
         Task<int> CompterAsync(CancellationToken ct = default);
 
         /// <summary>Rend le bilan d'un élève en HTML sans l'envoyer. Null si l'élève n'existe pas.</summary>
-        Task<string?> ApercuAsync(int eleveId, DateTime? finSemaine = null, CancellationToken ct = default);
+        /// <param name="sansAppelAuModele">« Voir comme le parent » : texte déjà rédigé ou chiffres seuls, aucun appel au modèle.</param>
+        Task<string?> ApercuAsync(
+            int eleveId, DateTime? finSemaine = null, CancellationToken ct = default, bool sansAppelAuModele = false);
 
         /// <summary>
         /// Un bilan FICTIF rendu en HTML, avec l'objet et le mot d'introduction
@@ -162,7 +164,7 @@ namespace SchoolWebApp.Api.Services
         /// Prépare le bilan d'un élève et le rend en HTML, sans rien envoyer.
         /// </summary>
         public async Task<string?> ApercuAsync(
-            int eleveId, DateTime? finSemaine = null, CancellationToken ct = default)
+            int eleveId, DateTime? finSemaine = null, CancellationToken ct = default, bool sansAppelAuModele = false)
         {
             BilanEleve? bilan;
 
@@ -193,7 +195,8 @@ namespace SchoolWebApp.Api.Services
 
             if (bilan is null) return null;
 
-            await _redacteur.RedigerAsync(bilan, ct);
+            if (sansAppelAuModele) await _redacteur.AppliquerDejaRedigeAsync(bilan, ct);
+            else await _redacteur.RedigerAsync(bilan, ct);
 
             var modele = await _modeles.GetParCodeAsync(CodeModeleMail.Bilans, ct);
             var (sujet, gabarit, valeurs) = Composer(bilan, modele);

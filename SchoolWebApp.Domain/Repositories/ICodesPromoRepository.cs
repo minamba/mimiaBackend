@@ -32,6 +32,9 @@ namespace SchoolWebApp.Domain.Repositories
         /// <summary>Le code de parrainage du parent, créé à la première demande.</summary>
         Task<string> CodeDeParrainageAsync(int parentId, string prenom, CancellationToken ct = default);
 
+        /// <summary>Le code de parrainage du parent s'il existe déjà, sinon null — ne crée RIEN (« Voir comme le parent »).</summary>
+        Task<string?> CodeDeParrainageExistantAsync(int parentId, CancellationToken ct = default);
+
         /// <summary>Le parent qui porte ce code de parrainage, ou null.</summary>
         Task<int?> ParrainDuCodeAsync(string code, CancellationToken ct = default);
 

@@ -1832,6 +1832,7 @@ namespace SchoolWebApp.Api.Controllers
         public async Task<IActionResult> GetBilan(
             int id,
             [FromServices] IEnvoiBilansService envoi,
+            [FromServices] ICurrentUserAccessor utilisateur,
             CancellationToken ct)
         {
             try
@@ -1839,7 +1840,8 @@ namespace SchoolWebApp.Api.Controllers
                 var eleve = await _eleveBuilder.GetEleveByIdAsync(id);
                 if (eleve is null) return NotFound();
 
-                var html = await envoi.ApercuAsync(id, null, ct);
+                // « Voir comme le parent » : jamais d'appel au modèle pendant la visite d'un admin.
+                var html = await envoi.ApercuAsync(id, null, ct, sansAppelAuModele: utilisateur.VueAdmin);
                 return html is null
                     ? NotFound(new { message = "Aucun bilan pour l'instant : le premier arrive lundi." })
                     : Content(html, "text/html; charset=utf-8");
@@ -1980,7 +1982,8 @@ namespace SchoolWebApp.Api.Controllers
         [SwaggerResponse(404, "Élève inexistant ou n'appartenant pas au parent authentifié.")]
         public async Task<IActionResult> GetCode(
             int id,
-            [FromServices] IEleveService eleves)
+            [FromServices] IEleveService eleves,
+            [FromServices] ICurrentUserAccessor utilisateur)
         {
             var vue = await _eleveBuilder.GetEleveByIdAsync(id);
             if (vue is null) return NotFound();
@@ -1991,6 +1994,12 @@ namespace SchoolWebApp.Api.Controllers
             if (eleve is null) return NotFound();
 
             var code = eleve.CodeAcces;
+
+            // « Voir comme le parent » : un enfant sans code reste sans code, l'admin ne le crée pas au nom du parent.
+            if (string.IsNullOrEmpty(code) && utilisateur.VueAdmin)
+            {
+                return Ok(new { code = (string?)null, suspendu = eleve.AccesSuspenduLe is not null, depuis = eleve.AccesSuspenduLe });
+            }
 
             if (string.IsNullOrEmpty(code))
             {

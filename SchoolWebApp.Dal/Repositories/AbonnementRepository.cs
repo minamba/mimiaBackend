@@ -1567,7 +1567,18 @@ namespace SchoolWebApp.Dal.Repositories
                 modifie = true;
             }
 
-            if (modifie) await _context.SaveChangesAsync(ct);
+            if (modifie)
+            {
+                try
+                {
+                    await _context.SaveChangesAsync(ct);
+                }
+                catch (SchoolWebApp.Domain.Services.VueAdminLectureSeuleException)
+                {
+                    // « Voir comme le parent » : l'état est recalculé en mémoire pour l'affichage, mais rien n'est
+                    // enregistré au nom du parent ; sa prochaine venue fera l'enregistrement.
+                }
+            }
         }
 
         /// <summary>
