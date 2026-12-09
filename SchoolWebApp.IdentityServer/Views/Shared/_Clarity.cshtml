@@ -1,0 +1,29 @@
+@inject IConfiguration Configuration
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
+@{
+    // MICROSOFT CLARITY SUR LA PAGE D'INSCRIPTION — Min's, 09/12/2026 (bilan Clarity du midi : les parents venus de
+    // l'essai abandonnaient au formulaire, et on ne le voyait pas, Clarity s'arrêtant à mimia.fr).
+    //
+    // MÊME PROJET QUE LE SITE (REACT_APP_CLARITY_ID de school_ia/.env.production), MÊME CONSENTEMENT :
+    // rien ne se charge sans le « oui » à la mesure d'audience donné dans la fenêtre des cookies de mimia.fr.
+    // Ce choix vit dans le stockage local du site, que auth.mimia.fr ne peut pas lire : le site le recopie donc dans
+    // un cookie `mimia-consentement` posé sur .mimia.fr (school_ia, lib/storage/consentement.js), valeur « m1p0 »
+    // = mesure oui, publicité non. Lu ICI, côté serveur : sans « m1 », la balise n'est même pas écrite dans la page.
+    // Pas de cookie (jamais répondu, ou venu d'ailleurs) = pas de Clarity, jamais un accord supposé.
+    //
+    // L'identifiant n'a rien de secret (il est dans le JavaScript du site) : réglage `Clarity:Id` s'il existe,
+    // sinon celui du site en production, rien en développement.
+    var idClarity = Configuration["Clarity:Id"] ?? (Env.IsProduction() ? "ymswhen7c0" : null);
+    var choix = Context.Request.Cookies["mimia-consentement"];
+    var mesureAcceptee = choix is not null && choix.StartsWith("m1", StringComparison.Ordinal);
+}
+@if (!string.IsNullOrWhiteSpace(idClarity) && mesureAcceptee)
+{
+    <script>
+        (function (c, l, a, r, i, t, y) {
+            c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments); };
+            t = l.createElement(r); t.async = 1; t.src = "https://www.clarity.ms/tag/" + i;
+            y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y);
+        })(window, document, "clarity", "script", "@idClarity");
+    </script>
+}

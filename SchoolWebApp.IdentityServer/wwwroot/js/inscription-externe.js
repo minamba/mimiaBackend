@@ -3,7 +3,9 @@
  * n'a pas coché au moins les deux premières cases, quand il cliquera sur Google il ne pourra pas y aller : un message
  * dans une fenêtre ». Les boutons externes de la page d'inscription portent la classe `inscription-externe`.
  *
- * Cases cochées : leurs réponses partent avec la demande (champs cachés `conditions` et `offres`), pour être gardées
+ * Depuis le 09/12/2026 (Min's), ces deux cases n'en font plus qu'une (`AccepteConditions`).
+ *
+ * Case cochée : les réponses partent avec la demande (champs cachés `conditions` et `offres`), pour être gardées
  * sur le compte créé, comme par le formulaire. Sinon : la fenêtre, et rien ne part.
  */
 (function () {
@@ -38,12 +40,10 @@
     var formulaire = e.target;
     if (!formulaire.classList || !formulaire.classList.contains('inscription-externe')) return;
 
-    var parent = caseCochee('ConfirmeResponsabiliteParentale');
-    var conditions = caseCochee('AccepteConditions');
-
-    if (!parent || !conditions) {
+    // UNE SEULE CASE OBLIGATOIRE DEPUIS LE 09/12/2026 : elle porte la certification parentale ET les conditions.
+    if (!caseCochee('AccepteConditions')) {
       e.preventDefault();
-      ouvrirFenetre(document.getElementById(parent ? 'AccepteConditions' : 'ConfirmeResponsabiliteParentale'));
+      ouvrirFenetre(document.getElementById('AccepteConditions'));
       return;
     }
 

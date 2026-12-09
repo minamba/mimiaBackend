@@ -82,19 +82,18 @@
        pas partir. Le navigateur bloque l'envoi, tout ce qui est saisi reste à
        l'écran, et rien ne transite. Ça ne remplace pas la validation serveur —
        qui reste la seule autorité — ça lui évite un aller-retour inutile. *@
-    <div class="checkbox">
-        <input asp-for="ConfirmeResponsabiliteParentale" type="checkbox" required
-               data-message-requis="Vous devez certifier être le parent ou le responsable légal pour créer un compte." />
-        <label asp-for="ConfirmeResponsabiliteParentale" style="margin:0;font-weight:400;"></label>
-    </div>
-    <span asp-validation-for="ConfirmeResponsabiliteParentale" class="field-error"></span>
+    @* UNE SEULE CASE OBLIGATOIRE AU LIEU DE DEUX — Min's, 09/12/2026 (bilan Clarity du midi : sur téléphone, les
+       parents abandonnaient au formulaire, « Créer mon compte » sous le premier écran). Elle porte les deux
+       engagements d'avant, mot pour mot : parent ou responsable légal, ET conditions + confidentialité. Le serveur
+       enregistre exactement ce qu'il enregistrait avec les deux cases (AccountController.Register : date du clic et
+       version des conditions) ; `ConfirmeResponsabiliteParentale` suit désormais cette case (AccountViewModels).
 
-    @* LE LIEN S'OUVRE DANS UN AUTRE ONGLET : ici, il ferait perdre tout le formulaire, mots de passe compris. *@
+       LES LIENS S'OUVRENT DANS UN AUTRE ONGLET : ici, ils feraient perdre tout le formulaire, mots de passe compris. *@
     <div class="checkbox">
         <input asp-for="AccepteConditions" type="checkbox" required
-               data-message-requis="Vous devez accepter les conditions générales et la politique de confidentialité pour créer un compte." />
+               data-message-requis="Vous devez certifier être le parent ou le responsable légal et accepter les conditions générales et la politique de confidentialité pour créer un compte." />
         <label for="AccepteConditions" style="margin:0;font-weight:400;">
-            J’ai lu et j’accepte les
+            Je suis le parent ou le responsable légal et j’accepte les
             <a href="@spaUrl/cgv" target="_blank" rel="noopener">conditions générales de vente et d’utilisation</a>
             et la <a href="@spaUrl/confidentialite" target="_blank" rel="noopener">politique de confidentialité</a>
         </label>
@@ -157,11 +156,12 @@
 </form>
 }
 
-@* LA FENÊTRE DES CASES OBLIGATOIRES (30/11/2026) : ouverte quand on clique sur Google ou Apple sans les deux cases. *@
+@* LA FENÊTRE DE LA CASE OBLIGATOIRE (30/11/2026 ; une seule case depuis le 09/12/2026) : ouverte quand on clique
+   sur Google ou Apple sans l'avoir cochée. *@
 <dialog id="fenetre-cases-requises" class="fenetre-cases" aria-labelledby="fenetre-cases-titre">
     <h2 id="fenetre-cases-titre">Encore une étape</h2>
     <p>
-        Avant de continuer avec Google ou Apple, cochez les <strong>deux premières cases</strong> :
+        Avant de continuer avec Google ou Apple, cochez la <strong>première case</strong> :
     </p>
     <ul>
         <li>vous êtes le parent ou le responsable légal des élèves que vous inscrirez ;</li>
@@ -177,4 +177,5 @@
 
 @section Scripts {
     <script src="~/js/inscription-externe.js" asp-append-version="true" defer></script>
+    <partial name="_Clarity" />
 }
