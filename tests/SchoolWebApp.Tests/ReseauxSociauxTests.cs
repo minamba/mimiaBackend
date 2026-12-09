@@ -227,7 +227,7 @@ namespace SchoolWebApp.Tests
             Assert.Null(ReseauxReleves.Verifier(Corps([("P1", "2026-12-06", 5m, 1)])));
             Assert.NotNull(ReseauxReleves.Verifier(null));
             var c = Corps(); c.Version = 2; Assert.NotNull(ReseauxReleves.Verifier(c));
-            c = Corps(); c.Reseau = "tiktok"; Assert.NotNull(ReseauxReleves.Verifier(c));
+            c = Corps(); c.Reseau = "linkedin"; Assert.NotNull(ReseauxReleves.Verifier(c));
             c = Corps(); c.Compte = null; Assert.NotNull(ReseauxReleves.Verifier(c));
             c = Corps(); c.Elements![0].Type = "inconnu"; Assert.NotNull(ReseauxReleves.Verifier(c));
             c = Corps([("P1", "2026-12-06", 5m, 1)]); c.Releves![0].Jour = null; Assert.NotNull(ReseauxReleves.Verifier(c));
