@@ -44,6 +44,12 @@ namespace SchoolWebApp.Api.Services.Reseaux
         private readonly ConcurrentDictionary<string, SemaphoreSlim> _verrous = new();
         private readonly ConcurrentDictionary<string, DateTime> _derniereReussite = new();
         private readonly ConcurrentDictionary<string, (DateTime Le, string Message)> _dernierEchec = new();
+        /// <summary>Une lecture réussie MAIS incomplète (ex. liste des pubs Meta indisponible) : redit tant que le cache sert.</summary>
+        private readonly ConcurrentDictionary<string, string?> _avertissement = new();
+        /// <summary>Le message de la lecture en cours, par réseau (un seul appel à la fois par réseau : verrou).</summary>
+        private readonly ConcurrentDictionary<string, string> _avertissementLecture = new();
+        /// <summary>Pages de 500 pubs suivies au plus (paging.next) : borne contre une boucle sans fin.</summary>
+        public const int PagesPubsMax = 10;
         private (string Jeton, DateTime Expire)? _jetonGoogle;
 
         public ReseauxLive(IHttpClientFactory http, IConfiguration config, ILogger<ReseauxLive> logger, Func<DateTime>? maintenant = null)
@@ -91,7 +97,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 // « Actualiser » (forcer) passe outre le cache, mais jamais plus d'un appel toutes les 15 s par réseau.
                 var fenetre = forcer ? Math.Min(15, CacheSecondes) : CacheSecondes;
                 if (_derniereReussite.TryGetValue(reseau, out var d) && (_maintenant() - d).TotalSeconds < fenetre)
-                    return new EtatLive("cache", d);
+                    return new EtatLive("cache", d, _avertissement.GetValueOrDefault(reseau));
                 // Après un échec aussi : pas de nouvel appel avant 15 s (quotas des plateformes), on redonne le même repli.
                 if (_dernierEchec.TryGetValue(reseau, out var echec) && (_maintenant() - echec.Le).TotalSeconds < Math.Min(15, CacheSecondes))
                     return new EtatLive("repli", null, echec.Message);
@@ -99,6 +105,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 using var delai = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 delai.CancelAfter(TimeSpan.FromSeconds(DelaiSecondes));
                 CorpsReleves corps;
+                _avertissementLecture.TryRemove(reseau, out _);
                 try
                 {
                     corps = reseau switch
@@ -126,7 +133,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 // rien d'écrit, jamais de compte fantôme créé par un clic.
                 if (ecrits < 0) return new EtatLive("repli", null, $"Le compte {Libelle(reseau)} lu en direct n’est pas celui des relevés (vérifier la configuration).");
                 _derniereReussite[reseau] = corps.ReleveLe.Value;
-                return new EtatLive("direct", corps.ReleveLe, null, ecrits);
+                _avertissementLecture.TryRemove(reseau, out var avertissement);
+                _avertissement[reseau] = avertissement;
+                return new EtatLive("direct", corps.ReleveLe, avertissement, ecrits);
             }
             finally { verrou.Release(); }
         }
@@ -353,17 +362,18 @@ namespace SchoolWebApp.Api.Services.Reseaux
             // Les deux lectures en parallèle : le délai maximal (8 s) couvre l'ensemble.
             var lectureChiffres = GetAsync($"{Graph}/{compte}/insights?level=ad&time_range={plage}&limit=500"
                 + $"&fields=ad_id,ad_name,adset_id,spend,impressions,reach,clicks,inline_link_clicks,actions", ct, jeton);
-            var lecturePubs = GetAsync($"{Graph}/{compte}/ads?limit=500"
+            var lecturePubs = LirePubsMetaAsync($"{Graph}/{compte}/ads?limit=500"
                 + "&fields=id,name,effective_status,adset{id,name,effective_status,campaign{id,name,effective_status}}", ct, jeton);
             using var doc = await lectureChiffres;
-            using var pubs = await lecturePubs;
+            var (pages, avertissement) = await lecturePubs;
+            if (avertissement is not null) _avertissementLecture["meta_ads"] = avertissement;
 
             // LA STRUCTURE D'ABORD, parents avant enfants (campagne → ensemble → pub) : l'enregistrement rattache un
             // élément à son parent déjà rencontré dans le même envoi.
             var campagnes = new Dictionary<string, ElementEntrant>();
             var ensembles = new Dictionary<string, ElementEntrant>();
             var pubsListees = new Dictionary<string, ElementEntrant>();
-            foreach (var a in pubs.RootElement.GetProperty("data").EnumerateArray())
+            foreach (var a in pages.SelectMany(pg => pg.RootElement.GetProperty("data").EnumerateArray()))
             {
                 var id = Texte(a, "id");
                 if (id is null) continue;
@@ -381,6 +391,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 }
                 pubsListees[id] = new ElementEntrant { Type = "pub", IdExterne = id, ParentIdExterne = idEnsemble, Nom = Texte(a, "name"), Statut = Texte(a, "effective_status") };
             }
+
+            foreach (var pg in pages) pg.Dispose();
 
             var elements = new List<ElementEntrant>();
             elements.AddRange(campagnes.Values);
@@ -409,6 +421,44 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 Compte = new CompteEntrant { IdExterne = compte },
                 Elements = elements, Releves = releves, ComptesJour = [],
             };
+        }
+
+        public const string PubsIndisponibles = "liste des pubs Meta indisponible : statuts et structure du dernier relevé";
+
+        /// <summary>
+        /// La LISTE DES PUBS (/ads), page par page (<c>paging.next</c>, au plus <see cref="PagesPubsMax"/> pages de 500).
+        /// Son échec ne fait plus tomber tout le live Meta (09/12/2026) : les chiffres du jour (/insights) passent quand
+        /// même, la structure et les statuts restent ceux du dernier relevé, et l'écran le dit. Une page suivante en échec
+        /// garde les pages déjà lues (liste incomplète, signalée). Le délai global reste celui de l'appelant.
+        /// </summary>
+        private async Task<(List<JsonDocument> Pages, string? Avertissement)> LirePubsMetaAsync(string url, CancellationToken ct, string jeton)
+        {
+            var pages = new List<JsonDocument>();
+            string? suivante = url;
+            try
+            {
+                while (suivante is not null)
+                {
+                    if (pages.Count >= PagesPubsMax)
+                        return (pages, $"liste des pubs Meta tronquée à {PagesPubsMax * 500} pubs");
+                    var page = await GetAsync(suivante, ct, jeton);
+                    pages.Add(page);
+                    if (!page.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+                        throw new JsonException("réponse /ads sans data");
+                    suivante = page.RootElement.TryGetProperty("paging", out var pg) && Texte(pg, "next") is { } n
+                        && n.StartsWith(Graph, StringComparison.Ordinal) ? n : null;
+                }
+                return (pages, null);
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or JsonException or InvalidOperationException or OperationCanceledException)
+            {
+                // jamais l'URL (paging.next peut porter un jeton) : seulement le type et le code
+                _logger.LogWarning("Réseaux en direct meta_ads : /ads en échec ({Type} {Code}), chiffres du jour seuls.", e.GetType().Name, (e as HttpRequestException)?.StatusCode);
+                var valides = pages.Where(p => p.RootElement.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array).ToList();
+                foreach (var p in pages.Except(valides)) p.Dispose();
+                var code = (e as HttpRequestException)?.StatusCode is { } sc ? $" (code {(int)sc})" : "";
+                return (valides, valides.Count == 0 ? PubsIndisponibles + code : $"liste des pubs Meta incomplète{code}");
+            }
         }
     }
 }

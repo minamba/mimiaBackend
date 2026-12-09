@@ -414,7 +414,13 @@ namespace SchoolWebApp.Domain.Models
     {
         /// <summary>Les objets du premier courriel (templates de Mins, 07/12) et de la relance (objets « B » de Slimane).</summary>
         public const string ObjetPremierAvecEnfant = "Le 1er cours de votre enfant l’attend";
-        public const string ObjetPremierSansEnfant = "Ajoutez votre enfant en 1 minute : son 1er cours l’attend";
+        public const string ObjetPremierSansEnfant = "Ajoutez votre enfant en deux minutes : son 1er cours l’attend";
+
+        /// <summary>
+        /// L'ANCIEN OBJET de la version B (« en 1 minute », jusqu'au 09/12/2026, oui de Min's 5938) : il reste compté comme
+        /// « déjà reçu », sinon un parent qui l'a reçu ne serait plus reconnu et recevrait le courriel une deuxième fois.
+        /// </summary>
+        public const string ObjetPremierSansEnfantAvant0912 = "Ajoutez votre enfant en 1 minute : son 1er cours l’attend";
         public const string ObjetRelanceAvecEnfant = "Ses 30 minutes offertes sont toujours là";
         public const string ObjetRelanceSansEnfant = "Il ne manque plus que votre enfant";
 
@@ -436,7 +442,7 @@ namespace SchoolWebApp.Domain.Models
 
         /// <summary>Tous les objets qui comptent comme « déjà reçu » dans le journal des mails.</summary>
         public static readonly IReadOnlyList<string> Objets =
-            [ObjetPremierAvecEnfant, ObjetPremierSansEnfant, ObjetRelanceAvecEnfant, ObjetRelanceSansEnfant];
+            [ObjetPremierAvecEnfant, ObjetPremierSansEnfant, ObjetPremierSansEnfantAvant0912, ObjetRelanceAvecEnfant, ObjetRelanceSansEnfant];
 
         public static bool DansLaFenetre(DateTime heureParis) =>
             heureParis.TimeOfDay >= Debut && heureParis.TimeOfDay < Fin;

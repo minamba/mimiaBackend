@@ -361,6 +361,28 @@ namespace SchoolWebApp.Tests
             Assert.Equal(0.5m + 2.4m * 18m / 24m, SeuilsOthman.Depense24h(parJour, j, 6)); // relevé à 6 h
         }
 
+        /// <summary>
+        /// JEU A/B (09/12/2026) : Meta compte hier + aujourd'hui (jours de Paris, aujourd'hui arrêté au relevé) ; la base
+        /// était sur 48 h glissantes jusqu'à maintenant → faux écart. Même fenêtre des deux côtés désormais.
+        /// </summary>
+        [Fact]
+        public void JeuAB_meme_fenetre_que_Meta_hier_et_aujourd_hui_jusqu_au_releve()
+        {
+            var paris = ReseauxController.FuseauParis();
+            var releve = new DateTime(2026, 12, 9, 10, 0, 0, DateTimeKind.Utc);           // 11 h à Paris
+            var (debut, fin) = SeuilsOthman.FenetreSuivi(new DateOnly(2026, 12, 9), releve, paris);
+            Assert.Equal(new DateTime(2026, 12, 7, 23, 0, 0), debut);                     // 08/12 0 h à Paris (hiver, UTC+1)
+            Assert.Equal(new DateTime(2026, 12, 9, 10, 0, 0), fin);
+
+            // un essai d'avant-hier 23 h 30 (Paris) : dans les anciennes 48 h glissantes, HORS des jours de Meta
+            var avantHierSoir = new DateTime(2026, 12, 7, 22, 30, 0);
+            Assert.True(avantHierSoir >= releve.AddHours(-48));
+            Assert.False(avantHierSoir >= debut);
+            // l'été (UTC+2) : minuit de Paris = 22 h UTC la veille
+            var (debutEte, _) = SeuilsOthman.FenetreSuivi(new DateOnly(2026, 7, 10), new DateTime(2026, 7, 10, 8, 0, 0), paris);
+            Assert.Equal(new DateTime(2026, 7, 8, 22, 0, 0), debutEte);
+        }
+
         [Fact]
         public async Task Cas11_PubsMeta_RenvoieLaPastille_SurToutLHistorique()
         {

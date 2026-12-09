@@ -121,8 +121,12 @@ namespace SchoolWebApp.Api.Controllers
             var dernierCollecte = lignes.Count > 0 ? lignes.Max(l => l.ReleveLe) : maintenant;
             var releveParis = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(dernierCollecte, DateTimeKind.Utc), paris);
             var jourReleve = DateOnly.FromDateTime(releveParis);
-            var essaisBase48h = await _db.ReperesMeta.AsNoTracking()
-                .CountAsync(r => r.EssaiEnvoyeLe != null && r.EssaiEnvoyeLe >= maintenant.AddHours(-48), ct);
+            // JEU A/B — MÊMES JOURS DES DEUX CÔTÉS (09/12/2026) : Meta ne donne que des JOURS (hier + aujourd'hui, jours de
+            // Paris, aujourd'hui arrêté au relevé) ; la base était comptée sur 48 h GLISSANTES jusqu'à maintenant → faux écart
+            // (essais d'avant-hier soir ou d'après le relevé comptés d'un seul côté). La base suit désormais la même fenêtre.
+            var (suiviDebutUtc, suiviFinUtc) = SeuilsOthman.FenetreSuivi(jourReleve, dernierCollecte, paris);
+            var essaisBaseSuivi = await _db.ReperesMeta.AsNoTracking()
+                .CountAsync(r => r.EssaiEnvoyeLe != null && r.EssaiEnvoyeLe >= suiviDebutUtc && r.EssaiEnvoyeLe <= suiviFinUtc, ct);
 
             (string? Nom, int? Id) Campagne(int? idParent)
             {
@@ -137,7 +141,7 @@ namespace SchoolWebApp.Api.Controllers
                 g => (
                     Tout: g.Sum(p => parPub[p.Id].Sum(l => l.EssaisMeta ?? 0)),
                     Recents: g.Sum(p => parPub[p.Id].Where(l => l.Jour >= jourReleve.AddDays(-1)).Sum(l => l.EssaisMeta ?? 0))));
-            var fiables = essaisParCampagne.ToDictionary(k => k.Key, k => SeuilsOthman.SuiviFiable(k.Value.Tout, k.Value.Recents, essaisBase48h));
+            var fiables = essaisParCampagne.ToDictionary(k => k.Key, k => SeuilsOthman.SuiviFiable(k.Value.Tout, k.Value.Recents, essaisBaseSuivi));
 
             Pastille Juger(int idPub, string? statut, int? idParent)
             {
@@ -203,8 +207,17 @@ namespace SchoolWebApp.Api.Controllers
             {
                 dernierReleve = dernier is { } dr ? DateTime.SpecifyKind(dr, DateTimeKind.Utc) : (DateTime?)null,
                 essaisBase,
-                essaisBase48h,
+                essaisBaseSuivi,
                 suivi = fiables.ToDictionary(f => f.Key.ToString(), f => f.Value ? "A" : "B"),
+                // Le libellé honnête du jeu A/B : ce que Meta voit et ce que la base compte, sur la MÊME fenêtre.
+                suiviDetail = essaisParCampagne.ToDictionary(k => k.Key.ToString(),
+                    k => new { essaisMeta = k.Value.Recents, essaisBase = essaisBaseSuivi }),
+                suiviFenetre = new
+                {
+                    du = DateTime.SpecifyKind(suiviDebutUtc, DateTimeKind.Utc),
+                    au = DateTime.SpecifyKind(suiviFinUtc, DateTimeKind.Utc),
+                    libelle = SeuilsOthman.LibelleFenetreSuivi,
+                },
                 pubs,
             });
         }

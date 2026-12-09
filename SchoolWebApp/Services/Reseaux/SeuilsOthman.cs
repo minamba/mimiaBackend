@@ -30,10 +30,25 @@ namespace SchoolWebApp.Api.Services.Reseaux
 
         /// <summary>
         /// « Suivi fiable » = Meta voit au moins 1 StartTrial sur la campagne ET au moins 4 essais sur 5 de ceux entrés
-        /// en base sur les dernières 48 h. Sans essai en base sur 48 h, la 2e condition ne peut pas échouer.
+        /// en base sur la MÊME fenêtre (<see cref="FenetreSuivi"/> : hier + aujourd'hui jusqu'au relevé, jours de Paris).
+        /// Sans essai en base sur cette fenêtre, la 2e condition ne peut pas échouer.
         /// </summary>
         public static bool SuiviFiable(int essaisMetaCampagne, int essaisMeta48h, int essaisBase48h) =>
             essaisMetaCampagne >= 1 && essaisMeta48h * 5 >= essaisBase48h * 4;
+
+        public const string LibelleFenetreSuivi = "hier + aujourd’hui jusqu’au relevé (jours de Paris)";
+
+        /// <summary>
+        /// LA FENÊTRE DU JEU A/B, la même pour Meta et pour la base : Meta ne donne que des jours (hier et aujourd'hui,
+        /// jours de Paris), aujourd'hui arrêté à l'heure du relevé. La base est donc comptée du début d'hier (Paris) à
+        /// l'heure du relevé (UTC), bornes comprises — plus de 48 h glissantes jusqu'à « maintenant ».
+        /// </summary>
+        public static (DateTime DebutUtc, DateTime FinUtc) FenetreSuivi(DateOnly jourReleve, DateTime releveUtc, TimeZoneInfo paris)
+        {
+            var debutParis = DateTime.SpecifyKind(jourReleve.AddDays(-1).ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified);
+            var debut = TimeZoneInfo.ConvertTimeToUtc(debutParis, paris);
+            return (DateTime.SpecifyKind(debut, DateTimeKind.Unspecified), DateTime.SpecifyKind(releveUtc, DateTimeKind.Unspecified));
+        }
 
         public static Pastille Juger(PubAJuger p, bool suiviFiable)
         {

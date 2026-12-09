@@ -454,6 +454,94 @@ namespace SchoolWebApp.Tests
             }
         }
 
+        private static async Task<Func<SchoolWebAppDatabaseContext>> MetaDuMatin()
+        {
+            var fab = ContexteEnMemoire.Fabrique();
+            await using var db = fab();
+            await new ReseauxReleves(db).EnregistrerAsync(new CorpsReleves
+            {
+                Version = 1, Reseau = "meta_ads", Compte = new CompteEntrant { IdExterne = "act_1", Nom = "mimia" },
+                Elements =
+                [
+                    new ElementEntrant { Type = "campagne", IdExterne = "C1", Nom = "Campagne", Statut = "ACTIVE" },
+                    new ElementEntrant { Type = "ensemble", IdExterne = "E1", ParentIdExterne = "C1", Nom = "Ensemble", Statut = "ACTIVE" },
+                    new ElementEntrant { Type = "pub", IdExterne = "P1", ParentIdExterne = "E1", Nom = "Pub 1", Statut = "ACTIVE" },
+                ],
+                Releves = [new ReleveEntrant { IdExterne = "P1", Jour = Jour.AddDays(-1), Depense = 9m }],
+            }, Midi.AddHours(-4), CancellationToken.None);
+            return fab;
+        }
+
+        private const string InsightsP1 = "{\"data\":[{\"ad_id\":\"P1\",\"ad_name\":\"Pub 1\",\"adset_id\":\"E1\",\"spend\":\"5.40\",\"impressions\":\"610\"}]}";
+
+        /// <summary>
+        /// 09/12/2026 : un échec de /ads faisait tomber TOUT le live Meta (repli). Désormais les chiffres du jour passent,
+        /// la structure et les statuts restent ceux du relevé, et la raison dit « liste des pubs indisponible » (même au cache).
+        /// </summary>
+        [Fact]
+        public async Task Meta_ads_en_echec_les_chiffres_du_jour_passent_et_la_liste_des_pubs_est_dite_indisponible()
+        {
+            var fab = await MetaDuMatin();
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, InsightsP1)
+                    : u.Contains("/act_1/ads?") ? (HttpStatusCode.InternalServerError, "{\"error\":{}}")
+                    : (HttpStatusCode.NotFound, "{}"),
+            };
+            var live = Live(h);
+            await using (var db = fab())
+            {
+                var r = Json(await Controleur(db).Live("meta_ads", live, true, CancellationToken.None));
+                Assert.Equal("direct", r.GetProperty("etat").GetString());
+                Assert.Equal(ReseauxLive.PubsIndisponibles + " (code 500)", r.GetProperty("raison").GetString());
+                Assert.DoesNotContain("jeton", r.GetRawText());
+            }
+            await using (var db = fab())
+            {
+                Assert.Equal(5.40m, (await db.ReseauRelevesJour.SingleAsync(l => l.Jour == Jour)).Depense);
+                Assert.Equal(9m, (await db.ReseauRelevesJour.SingleAsync(l => l.Jour == Jour.AddDays(-1))).Depense);
+                var p1 = await db.ReseauElements.Include(e => e.ParentElement).SingleAsync(e => e.IdExterne == "P1");
+                Assert.Equal("ACTIVE", p1.Statut);
+                Assert.Equal("E1", p1.ParentElement!.IdExterne);
+            }
+            // second clic dans les 90 s : cache, et l'avertissement est redit
+            await using (var db = fab())
+            {
+                var r = Json(await Controleur(db).Live("meta_ads", live, false, CancellationToken.None));
+                Assert.Equal("cache", r.GetProperty("etat").GetString());
+                Assert.StartsWith(ReseauxLive.PubsIndisponibles, r.GetProperty("raison").GetString());
+            }
+        }
+
+        [Fact]
+        public async Task Meta_ads_pagine_suit_paging_next_et_lit_toutes_les_pubs()
+        {
+            var fab = await MetaDuMatin();
+            const string page2 = "https://graph.facebook.com/v21.0/act_1/ads?limit=500&after=CURSEUR2";
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, "{\"data\":[]}")
+                    : u.Contains("after=CURSEUR2") ? (HttpStatusCode.OK, "{\"data\":[" +
+                        "{\"id\":\"P2\",\"name\":\"Pub page 2\",\"effective_status\":\"ACTIVE\",\"adset\":{\"id\":\"E1\",\"name\":\"Ensemble\",\"effective_status\":\"ACTIVE\",\"campaign\":{\"id\":\"C1\",\"name\":\"Campagne\",\"effective_status\":\"ACTIVE\"}}}]}")
+                    : u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, "{\"data\":[" +
+                        "{\"id\":\"P1\",\"name\":\"Pub 1\",\"effective_status\":\"PAUSED\",\"adset\":{\"id\":\"E1\",\"name\":\"Ensemble\",\"effective_status\":\"ACTIVE\",\"campaign\":{\"id\":\"C1\",\"name\":\"Campagne\",\"effective_status\":\"ACTIVE\"}}}]," +
+                        "\"paging\":{\"cursors\":{\"after\":\"CURSEUR2\"},\"next\":\"" + page2 + "\"}}")
+                    : (HttpStatusCode.NotFound, "{}"),
+            };
+            await using (var db = fab())
+            {
+                var r = Json(await Controleur(db).Live("meta_ads", Live(h), true, CancellationToken.None));
+                Assert.Equal("direct", r.GetProperty("etat").GetString());
+                Assert.Equal(JsonValueKind.Null, r.GetProperty("raison").ValueKind);
+            }
+            Assert.Equal(2, h.Appels.Count(u => u.Contains("/act_1/ads?")));
+            await using (var db = fab())
+            {
+                Assert.Equal("PAUSED", (await db.ReseauElements.SingleAsync(e => e.IdExterne == "P1")).Statut);
+                Assert.Equal("ACTIVE", (await db.ReseauElements.SingleAsync(e => e.IdExterne == "P2")).Statut);
+            }
+        }
+
         [Theory]
         [InlineData("PT45S", 45)]
         [InlineData("PT4M10S", 250)]
