@@ -56,7 +56,8 @@ namespace SchoolWebApp.Api.Services.Paiement
         /// <summary>Le webhook `invoice.paid` : utilisation des codes, parrainage, report des réductions du parrain.</summary>
         Task ApresFacturePayeeAsync(Invoice facture, CancellationToken ct = default);
 
-        Task<EtatParrainage> EtatPourParentAsync(Parent parent, CancellationToken ct = default);
+        /// <param name="creerLeCode">Faux en « Voir comme le parent » : le code existant ou null, rien n'est créé.</param>
+        Task<EtatParrainage> EtatPourParentAsync(Parent parent, bool creerLeCode = true, CancellationToken ct = default);
 
         /// <summary>
         /// Changement de rythme (mensuel ⇄ annuel) : les remises à poser avec le nouveau tarif, le coupon de parrain
@@ -808,12 +809,14 @@ namespace SchoolWebApp.Api.Services.Paiement
 
         // ---- Mon forfait -------------------------------------------------
 
-        public async Task<EtatParrainage> EtatPourParentAsync(Parent parent, CancellationToken ct = default)
+        public async Task<EtatParrainage> EtatPourParentAsync(Parent parent, bool creerLeCode = true, CancellationToken ct = default)
         {
             var reglages = await ReglagesAsync(ct);
             if (!reglages.Actif) return new EtatParrainage(false, null, 0, 0, 0, 0);
 
-            var code = await _codes.CodeDeParrainageAsync(parent.Id, parent.Prenom ?? string.Empty, ct);
+            var code = creerLeCode
+                ? await _codes.CodeDeParrainageAsync(parent.Id, parent.Prenom ?? string.Empty, ct)
+                : await _codes.CodeDeParrainageExistantAsync(parent.Id, ct);
             var parrainages = await _codes.ParrainagesDuParrainAsync(parent.Id, ct);
 
             return new EtatParrainage(

@@ -130,8 +130,11 @@ builder.Services.AddSwaggerGen(c =>
 // ---------------------------------------------------------------------------
 // Base de données métier
 // ---------------------------------------------------------------------------
-builder.Services.AddDbContext<SchoolWebAppDatabaseContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+// « Voir comme le parent » : garde qui refuse toute écriture en base pendant la visite d'un admin (VueParentAdminGardeEf).
+builder.Services.AddSingleton<SchoolWebApp.Api.Auth.VueParentAdminGardeEf>();
+builder.Services.AddDbContext<SchoolWebAppDatabaseContext>((sp, options) =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
+           .AddInterceptors(sp.GetRequiredService<SchoolWebApp.Api.Auth.VueParentAdminGardeEf>()));
 
 // ---------------------------------------------------------------------------
 // AutoMapper — syntaxe obligatoire en 16.x

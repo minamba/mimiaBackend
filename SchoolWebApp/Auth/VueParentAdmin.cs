@@ -171,7 +171,21 @@ namespace SchoolWebApp.Api.Auth
 
             contexte.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "VueParentAdmin", "email", "role"));
 
-            await _suivant(contexte);
+            try
+            {
+                await _suivant(contexte);
+            }
+            catch (VueAdminLectureSeuleException)
+            {
+                // Un GET qui voulait écrire (garde EF, VueParentAdminGardeEf) : rien n'a été enregistré.
+                _logger.LogWarning(
+                    "Vue parent admin : ecriture en base bloquee sur GET {Chemin} (admin {AdminSub}, parent {ParentId}).",
+                    contexte.Request.Path, adminSub, parent.Id);
+                if (contexte.Response.HasStarted) throw;
+                contexte.Response.Clear();
+                await Refuser(contexte, VueParentAdmin.CodeLectureSeule,
+                    "Mode admin en lecture seule : cette page voulait enregistrer quelque chose, rien n'a été fait.");
+            }
         }
 
         private static async Task Refuser(HttpContext contexte, string code, string message)

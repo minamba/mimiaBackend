@@ -320,12 +320,14 @@ namespace SchoolWebApp.Api.Controllers
         /// <summary>Le parrainage du parent connecté : son code, ses filleuls, ce qui l'attend.</summary>
         [HttpGet("parrainage")]
         [Authorize]
-        public async Task<IActionResult> Parrainage([FromServices] ICodesPromoService codes, CancellationToken ct)
+        public async Task<IActionResult> Parrainage(
+            [FromServices] ICodesPromoService codes, [FromServices] ICurrentUserAccessor utilisateur, CancellationToken ct)
         {
             try
             {
                 var parent = await _resolver.ResoudreParentAsync();
-                return Ok(await codes.EtatPourParentAsync(parent, ct));
+                // « Voir comme le parent » : l'admin voit le code s'il existe, sans le créer au nom du parent.
+                return Ok(await codes.EtatPourParentAsync(parent, creerLeCode: !utilisateur.VueAdmin, ct));
             }
             catch (UnauthorizedAccessException)
             {
