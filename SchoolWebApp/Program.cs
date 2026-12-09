@@ -194,8 +194,7 @@ builder.Services.AddAuthentication(options =>
     .AddScheme<AuthenticationSchemeOptions, SchoolWebApp.Api.Auth.AuthentificationEleve>(
         SchoolWebApp.Api.Auth.AuthentificationEleve.Schema, _ => { });
 
-// Billets « Voir comme le parent » (VueParentAdmin) : protection de données d'ASP.NET, déjà présente, déclarée ici.
-builder.Services.AddDataProtection();
+// Billets « Voir comme le parent » (VueParentAdmin) : protection de données d'ASP.NET, déclarée UNE seule fois plus haut (TikTok).
 
 builder.Services.AddAuthorization(options =>
 {
