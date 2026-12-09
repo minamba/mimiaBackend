@@ -182,6 +182,9 @@ builder.Services.AddAuthentication(options =>
     .AddScheme<AuthenticationSchemeOptions, SchoolWebApp.Api.Auth.AuthentificationEleve>(
         SchoolWebApp.Api.Auth.AuthentificationEleve.Schema, _ => { });
 
+// Billets « Voir comme le parent » (VueParentAdmin) : protection de données d'ASP.NET, déjà présente, déclarée ici.
+builder.Services.AddDataProtection();
+
 builder.Services.AddAuthorization(options =>
 {
     // On teste le claim `role` directement plutôt que RequireRole() : le type
@@ -1154,6 +1157,11 @@ app.Use(async (contexte, suivant) =>
 // sens ; le navigateur fait de même dans l'autre (voir ecouteTempsReel.js).
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseAuthentication();
+// « VOIR COMME LE PARENT » (09/12/2026) : ENTRE l'authentification et l'autorisation. Il lit le billet de l'admin,
+// remplace l'identité par celle du parent regardé (sans le rôle Admin) et refuse toute écriture. Avant
+// l'autorisation, pour que les politiques jugent l'identité du parent ; avant le verrou de bannissement et la salle
+// d'attente, qui voient alors ce que le parent verrait. Sans l'en-tête X-Vue-Parent, il ne fait rien.
+app.UseMiddleware<SchoolWebApp.Api.Auth.VueParentAdminMiddleware>();
 app.UseAuthorization();
 
 // APRES L AUTHENTIFICATION : le verrou a besoin de savoir QUI appelle.

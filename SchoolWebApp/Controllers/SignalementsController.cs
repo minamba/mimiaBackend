@@ -100,7 +100,7 @@ namespace SchoolWebApp.Api.Controllers
             // parent pour présent.
             var parent = await _parentService.GetOrCreateAsync(
                 identifiant, _currentUser.Mail, _currentUser.Prenom, _currentUser.Nom,
-                noterLaVenue: _currentUser.EleveId is null);
+                noterLaVenue: _currentUser.NoteLaVenue);
 
             if (string.IsNullOrWhiteSpace(parent.Mail))
             {
@@ -178,7 +178,7 @@ namespace SchoolWebApp.Api.Controllers
 
             var parent = await _parentService.GetOrCreateAsync(
                 identifiant, _currentUser.Mail, _currentUser.Prenom, _currentUser.Nom,
-                noterLaVenue: _currentUser.EleveId is null);
+                noterLaVenue: _currentUser.NoteLaVenue);
 
             // SEULEMENT SUR SON PROPRE SIGNALEMENT : même réponse s'il n'existe pas, pour
             // ne rien apprendre de ceux des autres.

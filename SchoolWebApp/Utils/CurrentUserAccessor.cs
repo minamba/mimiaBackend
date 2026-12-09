@@ -43,6 +43,18 @@ namespace SchoolWebApp.Api.Utils
         /// créé avant ce claim : sa case portait sur un texte plus ancien.
         /// </summary>
         string? ConditionsVersionCochee { get; }
+
+        /// <summary>
+        /// Vrai quand un ADMINISTRATEUR regarde l'espace de ce parent (« Voir comme le parent », 09/12/2026) : l'identité
+        /// est celle du parent, mais ce n'est pas lui. Sa venue ne doit pas être notée, rien ne doit partir à son nom.
+        /// </summary>
+        bool VueAdmin { get; }
+
+        /// <summary>
+        /// La venue du parent se note-t-elle sur cette requête ? Non pour une session enfant, non pour un admin qui
+        /// regarde son compte.
+        /// </summary>
+        bool NoteLaVenue => EleveId is null && !VueAdmin;
     }
 
     public class CurrentUserAccessor : ICurrentUserAccessor
@@ -79,6 +91,8 @@ namespace SchoolWebApp.Api.Utils
                 System.Globalization.DateTimeStyles.RoundtripKind, out var le) ? le : null;
 
         public string? ConditionsVersionCochee => Premier("cgv_version");
+
+        public bool VueAdmin => Premier(Auth.VueParentAdmin.ClaimAdmin) is not null;
 
         public DateTime? OffresCocheesLe =>
             DateTime.TryParse(Premier("offres_cochees_le"), System.Globalization.CultureInfo.InvariantCulture,

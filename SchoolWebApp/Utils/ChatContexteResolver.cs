@@ -92,7 +92,7 @@ namespace SchoolWebApp.Api.Utils
                 // SEULEMENT SI CE N EST PAS L ENFANT. Son jeton porte le « sub »
                 // du parent : sans ce test, chaque clic d un enfant ferait
                 // passer son parent pour présent.
-                noterLaVenue: _currentUser.EleveId is null);
+                noterLaVenue: _currentUser.NoteLaVenue);
         }
     }
 }
