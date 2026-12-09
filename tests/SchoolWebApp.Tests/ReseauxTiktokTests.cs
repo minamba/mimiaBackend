@@ -56,12 +56,12 @@ namespace SchoolWebApp.Tests
 
         private JetonsTiktok Jetons() => new(_dp, Fichier);
 
-        private ReseauxTiktok Service(FauxHttp h, Func<DateTime>? maintenant = null, bool cles = true) =>
+        private ReseauxTiktok Service(FauxHttp h, Func<DateTime>? maintenant = null, bool cles = true, string? creerCompte = null) =>
             new(new Fabrique(h), new ConfigurationBuilder().AddInMemoryCollection(cles
                 ? new Dictionary<string, string?>
                 {
                     ["Reseaux:Live:Tiktok:ClientKey"] = "cle-factice", ["Reseaux:Live:Tiktok:ClientSecret"] = "secret-factice",
-                    ["Reseaux:Live:DelaiSecondes"] = "1",
+                    ["Reseaux:Live:DelaiSecondes"] = "1", ["Reseaux:Live:Tiktok:CreerCompte"] = creerCompte,
                 }
                 : new Dictionary<string, string?>()).Build(), NullLogger<ReseauxTiktok>.Instance, Jetons(), maintenant ?? (() => Midi));
 
@@ -369,6 +369,55 @@ namespace SchoolWebApp.Tests
             {
                 verrou?.Dispose();
                 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(dossier, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        /// <summary>
+        /// CreerCompte (oui de Min's 5977, réserve d'Omar) : true → le 1er clic crée UNE ligne « tiktok » avec l'open_id
+        /// renvoyé par TikTok (user/info, pas celui du jeton) et range les relevés ; un 2e clic qui relit vraiment TikTok
+        /// (cache dépassé) n'en crée pas d'autre. false (ou absent) → aucune ligne, aucun relevé, l'écran s'affiche quand même.
+        /// </summary>
+        [Theory]
+        [InlineData("true", true)]
+        [InlineData("TRUE", true)]
+        [InlineData("false", false)]
+        [InlineData(null, false)]
+        public async Task CreerCompte_premier_clic_cree_une_seule_ligne_tiktok_avec_l_open_id_de_tiktok(string? creer, bool cree)
+        {
+            var fab = ContexteEnMemoire.Fabrique();
+            Jetons().Ecrire(new JetonTiktok("acces-1", Midi.AddHours(3), "refresh-1", Midi.AddDays(100), "OPEN-DU-JETON"));
+            var t = Midi;
+            var h = new FauxHttp { Reponse = TiktokOk };
+            var s = Service(h, () => t, creerCompte: creer);
+
+            await using (var db = fab())
+                Assert.Equal("direct", Json(await Controleur(db).LiveTiktok(s, false, null, null, CancellationToken.None)).GetProperty("etat").GetString());
+            t = Midi.AddSeconds(s.CacheSecondes + 1); // 2e clic après le cache : vraie relecture, donc 2e appel à « enregistrer »
+            await using (var db = fab())
+            {
+                var json = Json(await Controleur(db).LiveTiktok(s, false, null, null, CancellationToken.None));
+                Assert.Equal("direct", json.GetProperty("etat").GetString());
+                Assert.Equal(1200, json.GetProperty("compte").GetProperty("Abonnes").GetInt64()); // affiché dans tous les cas
+            }
+            Assert.Equal(2, h.Appels.Count(a => a.Url.Contains("/v2/user/info/")));
+
+            await using (var db = fab())
+            {
+                var comptes = await db.ReseauComptes.ToListAsync();
+                if (!cree)
+                {
+                    Assert.Empty(comptes);
+                    Assert.Equal(0, await db.ReseauRelevesJour.CountAsync());
+                    Assert.Equal(0, await db.ReseauComptesJour.CountAsync());
+                    return;
+                }
+                var c = Assert.Single(comptes);
+                Assert.Equal("tiktok", c.Reseau);
+                Assert.Equal("OPEN1", c.IdExterne);
+                Assert.Equal("mimia", c.Nom);
+                Assert.True(c.Actif);
+                Assert.Equal(3, await db.ReseauRelevesJour.CountAsync()); // même jour : fusion, pas de doublon
+                Assert.Equal(1, await db.ReseauComptesJour.CountAsync());
             }
         }
 
