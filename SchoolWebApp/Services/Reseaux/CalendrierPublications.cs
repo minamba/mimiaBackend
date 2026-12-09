@@ -94,12 +94,15 @@ namespace SchoolWebApp.Api.Services.Reseaux
             var s = Simplifier(brut);
             if (s.StartsWith("face") || s == "fb") return "facebook";
             if (s == "x" || s.StartsWith("twit")) return "x";
-            if (s.StartsWith("tik")) return "tiktok";
+            if (EstTiktok(s)) return "tiktok";
             if (EstYoutube(s)) return "youtube";
             return "instagram";
         }
 
         private static bool EstYoutube(string simplifie) => simplifie == "yt" || simplifie.StartsWith("youtu") || simplifie.StartsWith("you tube");
+
+        // TikTok (09/12/2026, Min's 5964) : « TikTok », « tik tok », « tik-tok », « tt » → « tiktok » (colonne texte, sans migration).
+        private static bool EstTiktok(string simplifie) => simplifie == "tt" || simplifie.StartsWith("tik");
 
         /// <summary>
         /// Écran et collecteur (JSON) : « YouTube », « yt », « Short »… ramenés au code. Une valeur INCONNUE est laissée
@@ -112,6 +115,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 var s = Simplifier(e.Reseau);
                 if (Reseaux.Contains(s)) e.Reseau = s;
                 else if (EstYoutube(s)) e.Reseau = "youtube";
+                else if (EstTiktok(s)) e.Reseau = "tiktok";
                 else if (s == "fb") e.Reseau = "facebook";
                 else if (s == "twitter") e.Reseau = "x";
                 else if (s is "ig" or "insta") e.Reseau = "instagram";
