@@ -1,15 +1,9 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using SchoolWebApp.Domain.Services;
 
 namespace SchoolWebApp.Api.Auth
 {
-    /// <summary>Levée quand une écriture en base est tentée pendant « Voir comme le parent ».</summary>
-    public class VueAdminLectureSeuleException : InvalidOperationException
-    {
-        public VueAdminLectureSeuleException()
-            : base("Vue parent admin : écriture en base refusée (lecture seule).") { }
-    }
-
     /// <summary>
     /// « VOIR COMME LE PARENT » — LECTURE SEULE AU NIVEAU DE LA BASE (retour d'Omar, 09/12/2026).
     ///

@@ -17,6 +17,12 @@ namespace SchoolWebApp.Api.Services
         /// mieux qu'un mail non envoyé.
         /// </summary>
         Task RedigerAsync(BilanEleve bilan, CancellationToken ct = default);
+
+        /// <summary>
+        /// « Voir comme le parent » : applique le texte DÉJÀ rédigé de la semaine s'il existe, sans jamais appeler le
+        /// modèle ni rien écrire (pas de jetons dépensés pendant la visite d'un admin).
+        /// </summary>
+        Task AppliquerDejaRedigeAsync(BilanEleve bilan, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     /// <summary>
@@ -47,6 +53,21 @@ namespace SchoolWebApp.Api.Services
             _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
             _journal = journal ?? throw new ArgumentNullException(nameof(journal));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        }
+
+        public async Task AppliquerDejaRedigeAsync(BilanEleve bilan, CancellationToken ct = default)
+        {
+            if (!bilan.Actif || bilan.Matieres.Count == 0 || _rediges is null || bilan.EleveId <= 0) return;
+
+            try
+            {
+                var garde = await _rediges.LireAsync(bilan.EleveId, bilan.Fin, ct);
+                if (garde is not null) Appliquer(bilan, garde);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Lecture du bilan redige impossible pour l'eleve {EleveId}.", bilan.EleveId);
+            }
         }
 
         public async Task RedigerAsync(BilanEleve bilan, CancellationToken ct = default)

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using SchoolWebApp.Api.Auth;
+using SchoolWebApp.Domain.Services;
 using SchoolWebApp.Api.Controllers;
 using SchoolWebApp.Api.Services.Paiement;
 using SchoolWebApp.Api.Utils;
@@ -162,5 +163,54 @@ namespace SchoolWebApp.Tests
             Assert.StartsWith("CLAIRE-", etat.Code);
             Assert.Equal(1, lignes);
         }
-    }
+    
+        // ---- Rafraîchissement d'abonnement (GET mon-quota, fiches, podcasts, espace…) : calculé, jamais enregistré ----
+
+        private sealed class BaseAvecVue : SchoolWebAppDatabaseContext
+        {
+            public BaseAvecVue(DbContextOptions<SchoolWebAppDatabaseContext> o) : base(o) { }
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                base.OnModelCreating(modelBuilder);
+#pragma warning disable CS0618
+                modelBuilder.Entity<ForfaitAbonnement>().ToInMemoryQuery(
+                    () => Set<Abonnement>().Where(a => false).Select(a => new ForfaitAbonnement { AbonnementId = a.Id }));
+#pragma warning restore CS0618
+            }
+        }
+
+        private static BaseAvecVue BaseQuota(IHttpContextAccessor http, string nom) =>
+            new(new DbContextOptionsBuilder<SchoolWebAppDatabaseContext>()
+                .UseInMemoryDatabase(nom).AddInterceptors(new VueParentAdminGardeEf(http)).Options);
+
+        [Fact]
+        public async Task Vue_admin_le_rafraichissement_d_abonnement_s_affiche_sans_etre_enregistre()
+        {
+            var nom = "quota-" + Guid.NewGuid();
+            var debut = DateTime.UtcNow.Date.AddDays(-3);
+            await using (var c = BaseQuota(SansRequete(), nom))
+            {
+                c.Offres.Add(new Offre { Id = 2, Code = "SOLO", Libelle = "Solo", MinutesPotMensuel = 600, MinutesPlafondEnfant = 600, NombreEnfantsMax = 1, Active = true });
+                c.Parents.Add(new SchoolWebApp.Dal.Entities.Parent { Id = 42, IdentityUserId = "sub-parent-42", Mail = "p@exemple.invalid", Prenom = "Claire", DateCreation = debut });
+                c.Abonnements.Add(new Abonnement
+                {
+                    Id = 30, ParentId = 42, OffreId = 2, DateDebut = debut, PeriodeDebut = debut, PeriodeFin = debut.AddMonths(1),
+                    DateCreation = debut, Statut = StatutAbonnement.EnPause, PauseJusquau = DateTime.UtcNow.AddDays(-1),
+                });
+                await c.SaveChangesAsync();
+            }
+
+            await using (var c = BaseQuota(Requete(vueAdmin: true), nom))
+            {
+                var etat = await new AbonnementRepository(c).GetEtatQuotaAsync(42);
+                Assert.NotNull(etat);                                   // la page s'affiche (pas de 403)
+            }
+
+            await using var verif = BaseQuota(SansRequete(), nom);
+            var ligne = await verif.Abonnements.AsNoTracking().SingleAsync();
+            Assert.Equal(StatutAbonnement.EnPause, ligne.Statut);       // rien d'enregistré au nom du parent
+            Assert.NotNull(ligne.PauseJusquau);
+        }
+}
 }

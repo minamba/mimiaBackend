@@ -51,7 +51,7 @@ namespace SchoolWebApp.Api.Controllers
 
             // LA CASE COCHÉE À L'INSCRIPTION arrive ici : le formulaire vit sur le serveur d'identité, avec sa propre base. Sa
             // date est celle du clic, pas celle de cette première venue.
-            if (_currentUser.EleveId is null
+            if (_currentUser.EleveId is null && !_currentUser.VueAdmin
                 && !ConditionsEnVigueur.Acceptees(parent.ConditionsVersion)
                 && ConditionsEnVigueur.ValentPourLaCaseDe(_currentUser.ConditionsVersionCochee, _currentUser.ConditionsCocheesLe))
             {
@@ -63,7 +63,7 @@ namespace SchoolWebApp.Api.Controllers
             // seulement si le parent n'a encore jamais rien décidé (ni consentement ni retrait enregistrés). Le jeton
             // porte cette date pour toujours ; sans ce garde-fou, un parent qui s'est désinscrit serait réinscrit à sa
             // connexion suivante.
-            if (_currentUser.EleveId is null
+            if (_currentUser.EleveId is null && !_currentUser.VueAdmin
                 && _currentUser.OffresCocheesLe is { } offresCocheesLe
                 && !parent.OffresEmail
                 && parent.OffresEmailConsentiLe is null
