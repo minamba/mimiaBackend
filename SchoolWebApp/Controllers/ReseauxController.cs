@@ -255,6 +255,117 @@ namespace SchoolWebApp.Api.Controllers
             });
         }
 
+        // ================================================================ TIKTOK EN DIRECT (09/12/2026, Min's 5943-5954)
+
+        public sealed record EntreeConnexionTiktok(string? Code, string? State);
+
+        /// <summary>« Connecter TikTok » : l'URL d'autorisation (lecture seule, 3 droits) avec un <c>state</c> gardé 10 min.</summary>
+        [HttpPost("tiktok/autoriser")]
+        public async Task<IActionResult> AutoriserTiktok([FromServices] ReseauxTiktok tiktok)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+            return tiktok.UrlAutorisation() is { } url
+                ? Ok(new { url })
+                : BadRequest(new { message = "TikTok n’est pas configuré sur le serveur (clés de l’app absentes)." });
+        }
+
+        /// <summary>Retour de TikTok (page front <c>/admin/reseaux/tiktok-retour</c>) : vérifie le <c>state</c>, échange le code, enregistre le jeton chiffré.</summary>
+        [HttpPost("tiktok/connexion")]
+        public async Task<IActionResult> ConnexionTiktok([FromBody] EntreeConnexionTiktok? e, [FromServices] ReseauxTiktok tiktok, CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+            if (!tiktok.Configure) return BadRequest(new { message = "TikTok n’est pas configuré sur le serveur (clés de l’app absentes)." });
+            if (string.IsNullOrWhiteSpace(e?.Code)) return BadRequest(new { message = "Code TikTok absent." });
+            if (!tiktok.ConsommerState(e.State))
+                return BadRequest(new { message = "Lien de connexion expiré ou invalide : recommencez depuis « Connecter TikTok »." });
+            try
+            {
+                await tiktok.ConnecterAsync(e.Code.Trim(), ct);
+            }
+            catch (RefusTiktok r)
+            {
+                _logger.LogWarning("Connexion TikTok refusée ({Code}).", r.Code);
+                return BadRequest(new { message = $"TikTok a refusé la connexion ({r.Code})." });
+            }
+            catch (HttpRequestException h)
+            {
+                _logger.LogWarning("Connexion TikTok : échec ({Code}).", h.StatusCode);
+                return StatusCode(502, new { message = "TikTok n’a pas pu être joint : réessayez." });
+            }
+            _logger.LogInformation("TikTok connecté (jeton enregistré, chiffré).");
+            return Ok(new { connecte = true });
+        }
+
+        /// <summary>
+        /// TIKTOK EN DIRECT : lecture au clic (cache 90 s, délai 8 s), sommes de la période (vidéos PUBLIÉES entre
+        /// <paramref name="du"/> et <paramref name="au"/>), relevé rangé en base (fusion) si la ligne de compte existe.
+        /// En repli : dernières valeurs lues, sinon celles de la base. Un échec TikTok ne touche aucun autre réseau.
+        /// </summary>
+        [HttpPost("tiktok/live")]
+        public async Task<IActionResult> LiveTiktok([FromServices] ReseauxTiktok tiktok, [FromQuery] bool forcer, [FromQuery] DateOnly? du, [FromQuery] DateOnly? au, CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+            const string reseau = "tiktok";
+            var etat = await tiktok.ActualiserAsync(du, forcer, async corps =>
+            {
+                var idCompte = corps.Compte!.IdExterne!.Trim();
+                if (!tiktok.CreerCompte && !await _db.ReseauComptes.AnyAsync(c => c.Reseau == reseau && c.IdExterne == idCompte, ct)) return -1;
+                if (ReseauxReleves.Verifier(corps) is { } raison) throw new InvalidOperationException(raison);
+                return (await new ReseauxReleves(_db).EnregistrerAsync(corps, DateTime.UtcNow, ct, fusion: true)).Releves;
+            }, ct);
+
+            var source = etat.Compte is null ? null : etat.Etat is "direct" or "cache" ? "direct" : "memoire";
+            if (etat.Compte is null && etat.Etat is "repli" or "a_reconnecter")
+            {
+                var base_ = await TiktokEnBaseAsync(ct);
+                if (base_ is not null) { etat = etat with { Compte = base_.Value.Compte, Videos = base_.Value.Videos, LuLe = base_.Value.Le }; source = "base"; }
+            }
+            var totaux = ReseauxTiktok.Totaux(etat.Videos, du, au);
+            bool Dans(VideoTiktok v) => (du is null && au is null) || (v.PublieLe is { } p && ReseauxLive.JourParis(p) is var j && (du is null || j >= du) && (au is null || j <= au));
+            return Ok(new
+            {
+                reseau,
+                etat = etat.Etat,
+                raison = etat.Raison,
+                source,
+                dernierReleve = etat.LuLe is { } d ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : (DateTime?)null,
+                cacheSecondes = tiktok.CacheSecondes,
+                complet = etat.Complet,
+                compte = etat.Compte is { } c ? new { c.Nom, c.AvatarUrl, c.Abonnes, c.Abonnements, c.JaimeTotal, c.Videos } : null,
+                periode = new { du, au, totaux.NbVideos, totaux.Vues, totaux.Jaime, totaux.Commentaires, totaux.Partages, totaux.Engagement },
+                videos = etat.Videos.OrderByDescending(v => v.PublieLe ?? DateTime.MinValue).Select(v => new
+                {
+                    v.Id, v.Titre, publieLe = v.PublieLe is { } p ? DateTime.SpecifyKind(p, DateTimeKind.Utc) : (DateTime?)null,
+                    v.DureeS, v.Lien, v.VignetteUrl, v.Vues, v.Jaime, v.Commentaires, v.Partages,
+                    engagement = v.Vues is > 0 ? Math.Round((decimal)((v.Jaime ?? 0) + (v.Commentaires ?? 0) + (v.Partages ?? 0)) / v.Vues.Value, 4) : (decimal?)null,
+                    dansPeriode = Dans(v),
+                }),
+            });
+        }
+
+        /// <summary>Dernières valeurs TikTok enregistrées en base (repli) ; null si aucun compte tiktok.</summary>
+        private async Task<(CompteTiktok Compte, List<VideoTiktok> Videos, DateTime? Le)?> TiktokEnBaseAsync(CancellationToken ct)
+        {
+            var compte = await _db.ReseauComptes.AsNoTracking().Where(c => c.Reseau == "tiktok").Select(c => new { c.Id, c.IdExterne, c.Nom }).FirstOrDefaultAsync(ct);
+            if (compte is null) return null;
+            var jour = await _db.ReseauComptesJour.AsNoTracking().Where(c => c.CompteId == compte.Id).OrderByDescending(c => c.Jour)
+                .Select(c => new { c.Abonnes, c.Publications, c.ReleveLe }).FirstOrDefaultAsync(ct);
+            var elements = await _db.ReseauElements.AsNoTracking().Where(e => e.Reseau == "tiktok" && e.Type == "video")
+                .Select(e => new { e.Id, e.IdExterne, e.Nom, e.Lien, e.VignetteUrl, e.PublieLe, e.MajLe }).ToListAsync(ct);
+            var ids = elements.Select(e => e.Id).ToList();
+            var releves = (await _db.ReseauRelevesJour.AsNoTracking().Where(r => ids.Contains(r.ElementId))
+                    .Select(r => new { r.ElementId, r.Jour, r.Vues, r.Jaime, r.Commentaires, r.Partages, r.Autres }).ToListAsync(ct))
+                .GroupBy(r => r.ElementId).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Jour).Last());
+            var videos = elements.Select(e =>
+            {
+                releves.TryGetValue(e.Id, out var r);
+                return new VideoTiktok(e.IdExterne, e.Nom, e.PublieLe, DureeS(r?.Autres), e.Lien, e.VignetteUrl, r?.Vues, r?.Jaime, r?.Commentaires, r?.Partages);
+            }).ToList();
+            DateTime? le = jour?.ReleveLe;
+            foreach (var m in elements.Select(e => (DateTime?)e.MajLe)) if (m > le || le is null) le = m;
+            return (new CompteTiktok(compte.IdExterne, compte.Nom, null, jour?.Abonnes, null, null, jour?.Publications), videos, le);
+        }
+
         /// <summary>
         /// INSTAGRAM (lot 2) : le compte (abonnés jour par jour, à partir du 1er relevé : cas 14) et ses publications
         /// avec leurs TOTAUX jour par jour (chiffres cumulés depuis la publication). Le gain du jour se calcule à l'écran

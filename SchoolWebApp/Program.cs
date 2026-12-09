@@ -76,6 +76,15 @@ SchoolWebApp.Api.Services.Reseaux.ReseauxLive.AjouterClient(builder.Services);
 builder.Services.AddSingleton<SchoolWebApp.Api.Services.Reseaux.ReseauxLive>(sp => new SchoolWebApp.Api.Services.Reseaux.ReseauxLive(
     sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<IConfiguration>(),
     sp.GetRequiredService<ILogger<SchoolWebApp.Api.Services.Reseaux.ReseauxLive>>()));
+// TikTok en direct (09/12/2026) : jeton chiffré par DataProtection dans /storage/private/reseaux (le jeton de rafraîchissement
+// change à chaque rafraîchissement : il ne peut pas vivre dans appsettings). Clés de l'app dans appsettings.Serveur.json.
+builder.Services.AddDataProtection();
+builder.Services.AddSingleton<SchoolWebApp.Api.Services.Reseaux.ReseauxTiktok>(sp => new SchoolWebApp.Api.Services.Reseaux.ReseauxTiktok(
+    sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<IConfiguration>(),
+    sp.GetRequiredService<ILogger<SchoolWebApp.Api.Services.Reseaux.ReseauxTiktok>>(),
+    new SchoolWebApp.Api.Services.Reseaux.JetonsTiktok(
+        sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+        builder.Configuration["Reseaux:Live:Tiktok:FichierJeton"] is { Length: > 0 } f ? f : SchoolWebApp.Api.Services.Reseaux.ReseauxTiktok.FichierParDefaut)));
 
 // Les trois alertes Telegram de l'exploitant : inscription, abonnement,
 // résiliation. Singleton : il ne porte que trois chaînes de configuration et

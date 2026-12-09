@@ -154,10 +154,10 @@ namespace SchoolWebApp.Api.Services.Reseaux
     /// </summary>
     public sealed class ReseauxReleves
     {
-        public static readonly string[] ReseauxConnus = ["meta_ads", "instagram", "facebook", "x", "youtube"];
+        public static readonly string[] ReseauxConnus = ["meta_ads", "instagram", "facebook", "x", "youtube", "tiktok"];
         public static readonly string[] TypesConnus = ["campagne", "ensemble", "pub", "post", "reel", "carrousel", "story", "tweet", "short", "video"];
         /// <summary>Type pris par un élément envoyé SANS type (contrat : « type par défaut du réseau »).</summary>
-        public static string TypeParDefaut(string? reseau) => reseau switch { "instagram" or "facebook" => "post", "x" => "tweet", "youtube" => "video", _ => "pub" };
+        public static string TypeParDefaut(string? reseau) => reseau switch { "instagram" or "facebook" => "post", "x" => "tweet", "youtube" or "tiktok" => "video", _ => "pub" };
 
         /// <summary>Type normalisé : minuscules ; vide → type par défaut du réseau.</summary>
         public static string TypeNormalise(string? type, string? reseau) =>
