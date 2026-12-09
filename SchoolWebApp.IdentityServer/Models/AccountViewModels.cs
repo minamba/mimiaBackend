@@ -59,16 +59,17 @@ namespace SchoolWebApp.IdentityServer.Models
         /// <summary>
         /// Le compte est celui d'un adulte responsable : obligatoire pour le RGPD
         /// (consentement parental pour les profils enfants de moins de 15 ans).
+        /// UNE SEULE CASE DEPUIS LE 09/12/2026 (Min's) : la certification est dans le libellé de la case des conditions
+        /// (« Je suis le parent ou le responsable légal et j'accepte… »). Elle n'est donc plus postée à part : elle vaut
+        /// ce que vaut cette case, et ne peut pas être vraie sans elle.
         /// </summary>
-        [Display(Name = "Je certifie être le parent ou le responsable légal des élèves que j’inscrirai")]
-        [Range(typeof(bool), "true", "true", ErrorMessage = "Cette confirmation est obligatoire.")]
-        public bool ConfirmeResponsabiliteParentale { get; set; }
+        public bool ConfirmeResponsabiliteParentale => AccepteConditions;
 
         /// <summary>
         /// Camara, le 08/11/2026 : obligatoire pour que l'inscription soit valide. Le libellé est écrit dans la vue : il
-        /// porte un lien vers les conditions.
+        /// porte les liens vers les conditions — et, depuis le 09/12/2026, la certification parentale.
         /// </summary>
-        [Range(typeof(bool), "true", "true", ErrorMessage = "Vous devez accepter les conditions générales et la politique de confidentialité pour créer un compte.")]
+        [Range(typeof(bool), "true", "true", ErrorMessage = "Vous devez certifier être le parent ou le responsable légal et accepter les conditions générales et la politique de confidentialité pour créer un compte.")]
         public bool AccepteConditions { get; set; }
 
         /// <summary>
