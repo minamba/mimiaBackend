@@ -198,5 +198,61 @@ namespace SchoolWebApp.Tests
 
             Assert.Null(LecteurExamensBlancs.ImageReduiteDeLaPage(pdf, 1));
         }
+
+        /// <summary>
+        /// CONTRÔLE OMAR (10/12/2026) : page lourde à DEUX photos de copie (≈ 4 Mo sur 60 % + ≈ 3 Mo sur 35 %).
+        /// Pas de raccourci « plus grande image » (la 2e serait perdue) : la page part en PDF entier.
+        /// </summary>
+        [Fact]
+        public async Task Page_lourde_a_deux_images_envoyee_en_pdf_sans_perte()
+        {
+            var grande = JpegLourd(1750, 1700, graine: 2);
+            var seconde = JpegLourd(1500, 1450, graine: 3);
+            Assert.True(grande.Length + seconde.Length > ReducteurImages.OctetsLourds, $"total : {grande.Length + seconde.Length}");
+
+            var builder = new PdfDocumentBuilder();
+            var p = builder.AddPage(595, 842);
+            p.AddJpeg(grande, new PdfRectangle(0, 842 - 505, 595, 842));  // 60 % de la page
+            p.AddJpeg(seconde, new PdfRectangle(0, 0, 595, 295));         // 35 % de la page
+            var octets = builder.Build();
+
+            using (var pdf = PdfDocument.Open(octets))
+                Assert.Null(LecteurExamensBlancs.ImageReduiteDeLaPage(pdf, 1));
+
+            var document = new DocumentALire(92, 1, 11, "11/92.pdf", ValidationPieceJointe.TypePdf, "scan.pdf");
+            var (lecteur, modele, examens) = Lecteur(document, octets);
+
+            await lecteur.LireAsync(5, CancellationToken.None);
+
+            var envoi = Assert.Single(modele.Envois);
+            Assert.True(envoi.Pdf);
+            Assert.False(envoi.Image);
+            Assert.True(envoi.Octets > (grande.Length + seconde.Length) * 4L / 3, $"PDF envoyé incomplet : {envoi.Octets} caractères");
+            examens.Verify(e => e.EnregistrerLectureAsync(92, It.Is<string>(t => t.Contains("EXERCICE 1") && !t.Contains("trop lourde")), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        /// <summary>Contre-épreuve : un grand scan + un petit logo (léger, &lt; 5 % de la page) reste lu en image réduite.</summary>
+        [Fact]
+        public async Task Page_lourde_scan_plus_petit_logo_toujours_en_image_reduite()
+        {
+            var scan = JpegLourd(2600, 3600, graine: 4);
+            var logo = JpegLourd(60, 60, graine: 5);
+            Assert.True(scan.Length > ReducteurImages.OctetsLourds);
+
+            var builder = new PdfDocumentBuilder();
+            var p = builder.AddPage(595, 842);
+            p.AddJpeg(scan, new PdfRectangle(0, 0, 595, 842));
+            p.AddJpeg(logo, new PdfRectangle(10, 800, 40, 830)); // ~0,2 % de la page
+            var octets = builder.Build();
+
+            var document = new DocumentALire(93, 1, 11, "11/93.pdf", ValidationPieceJointe.TypePdf, "scan.pdf");
+            var (lecteur, modele, _) = Lecteur(document, octets);
+
+            await lecteur.LireAsync(5, CancellationToken.None);
+
+            var envoi = Assert.Single(modele.Envois);
+            Assert.True(envoi.Image);
+            Assert.False(envoi.Pdf);
+        }
     }
 }

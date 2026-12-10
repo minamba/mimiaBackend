@@ -265,7 +265,9 @@ namespace SchoolWebApp.Api.Services
 
         /// <summary>
         /// L'image d'une page scannée, réduite (voir <see cref="ReducteurImages"/>), ou null : pas d'image couvrant
-        /// au moins la moitié de la page (scan découpé en bandes, page vectorielle), ou image indécodable.
+        /// au moins la moitié de la page (scan découpé en bandes, page vectorielle), image indécodable, ou page à
+        /// PLUSIEURS images utiles (contrôle Omar, 10/12/2026 : n'envoyer que la plus grande perdait les autres sans
+        /// le dire → la page repart en PDF entier, chemin de 95c5b72).
         /// </summary>
         internal static byte[]? ImageReduiteDeLaPage(PdfDocument pdf, int numero)
         {
@@ -273,8 +275,16 @@ namespace SchoolWebApp.Api.Services
             {
                 var page = pdf.GetPage(numero);
                 var aire = page.Width * page.Height;
-                var image = page.GetImages().MaxBy(i => i.Bounds.Width * i.Bounds.Height);
+                var images = page.GetImages().ToList();
+                var image = images.MaxBy(i => i.Bounds.Width * i.Bounds.Height);
                 if (image is null || aire <= 0 || image.Bounds.Width * image.Bounds.Height < aire / 2) return null;
+
+                // UNE SEULE IMAGE UTILE : la plus grande porte au moins 90 % du poids des images de la page, et les
+                // autres (logos, tampons) couvrent ensemble moins de 5 % de la page. Sinon : null → PDF de la page.
+                var autres = images.Where(i => !ReferenceEquals(i, image)).ToList();
+                long poidsTotal = images.Sum(i => (long)i.RawMemory.Length);
+                if (image.RawMemory.Length < poidsTotal * 0.9
+                    || autres.Sum(i => i.Bounds.Width * i.Bounds.Height) >= aire * 0.05) return null;
 
                 // Un scan est presque toujours un JPEG brut (lu tel quel, décodé à l'échelle réduite) ; sinon PNG.
                 var reduite = ReducteurImages.Reduire(image.RawMemory.Span);
