@@ -85,6 +85,10 @@ builder.Services.AddSingleton<SchoolWebApp.Api.Services.Reseaux.ReseauxTiktok>(s
     new SchoolWebApp.Api.Services.Reseaux.JetonsTiktok(
         sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
         builder.Configuration["Reseaux:Live:Tiktok:FichierJeton"] is { Length: > 0 } f ? f : SchoolWebApp.Api.Services.Reseaux.ReseauxTiktok.FichierParDefaut)));
+// X en direct au clic (10/12/2026, Min's 6089) : service x-direct du VPS de l'équipe, certificat épinglé, délai 100 s.
+builder.Logging.AddFilter("System.Net.Http.HttpClient." + SchoolWebApp.Api.Services.Reseaux.ReseauxXDirect.NomClient, LogLevel.Warning);
+SchoolWebApp.Api.Services.Reseaux.ReseauxXDirect.AjouterClient(builder.Services);
+builder.Services.AddSingleton<SchoolWebApp.Api.Services.Reseaux.ReseauxXDirect>();
 
 // Les trois alertes Telegram de l'exploitant : inscription, abonnement,
 // résiliation. Singleton : il ne porte que trois chaînes de configuration et
