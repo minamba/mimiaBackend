@@ -1270,6 +1270,7 @@ FROM sys.database_files;";
                     a.Offre.Libelle,
                     a.Offre.EstEssai,
                     a.Offre.PrixMensuelCentimes,
+                    Offert = a.OffertLe != null,
                 })
                 .ToListAsync();
 
@@ -1282,14 +1283,23 @@ FROM sys.database_files;";
                     Courant = g.Where(l => l.Statut != StatutAbonnement.Resilie)
                                .OrderByDescending(l => l.DateDebut)
                                .FirstOrDefault(),
-                    APayeUnJour = g.Any(l => !l.EstEssai),
+                    // Un abonnement offert n'est pas un paiement (10/12/2026).
+                    APayeUnJour = g.Any(l => !l.EstEssai && !l.Offert),
                 })
                 .ToList();
 
+            // L'ABONNEMENT OFFERT A SA CASE (Camara, 10/12/2026) : il était compté
+            // parmi les payants et gonflait le tableau des formules.
+            var offerts = parAbonne.Count(p => p.Courant is not null
+                                               && p.Courant.Statut == StatutAbonnement.Actif
+                                               && p.Courant.Offert);
+
+            // Le tableau des formules : les abonnements PAYANTS et ACTIFS, rien d'autre.
             var forfaits = parAbonne
                 .Where(p => p.Courant is not null
                             && p.Courant.Statut == StatutAbonnement.Actif
-                            && !p.Courant.EstEssai)
+                            && !p.Courant.EstEssai
+                            && !p.Courant.Offert)
                 .GroupBy(p => new { p.Courant!.Code, p.Courant.Libelle, p.Courant.PrixMensuelCentimes })
                 .Select(g => new LigneForfait
                 {
@@ -1308,7 +1318,10 @@ FROM sys.database_files;";
 
                 Essais = parAbonne.Count(p => p.Courant is not null
                                               && p.Courant.EstEssai
+                                              && !p.Courant.Offert
                                               && p.Courant.Statut == StatutAbonnement.Actif),
+
+                Offerts = offerts,
 
                 EnPause = parAbonne.Count(p => p.Courant is not null
                                                && p.Courant.Statut == StatutAbonnement.EnPause),
@@ -1321,8 +1334,10 @@ FROM sys.database_files;";
                 // même le jour où un état nouveau apparaît dans la table.
                 JamaisAbonnes = total
                                 - forfaits.Sum(f => f.Total)
+                                - offerts
                                 - parAbonne.Count(p => p.Courant is not null
                                                        && p.Courant.EstEssai
+                                                       && !p.Courant.Offert
                                                        && p.Courant.Statut == StatutAbonnement.Actif)
                                 - parAbonne.Count(p => p.Courant is not null
                                                        && p.Courant.Statut == StatutAbonnement.EnPause)

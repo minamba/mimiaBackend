@@ -144,6 +144,13 @@ namespace SchoolWebApp.Domain.Models
         /// <summary>Un essai gratuit en cours.</summary>
         public int Essais { get; set; }
 
+        /// <summary>
+        /// Un abonnement offert par l'admin en cours (Camara, 10/12/2026) : ni
+        /// payant ni essai, il a sa propre case et n'entre pas dans le tableau
+        /// des formules.
+        /// </summary>
+        public int Offerts { get; set; }
+
         /// <summary>Abonnement suspendu pour un mois, à leur demande.</summary>
         public int EnPause { get; set; }
 
