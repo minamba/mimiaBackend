@@ -265,6 +265,31 @@ namespace SchoolWebApp.IdentityServer.Controllers
             var result = await _userManager.CreateAsync(user, model.Password);
             if (!result.Succeeded)
             {
+                // DOUBLON D'UNE ADRESSE JAMAIS CONFIRMÉE (10/12/2026) : le parent n'a pas trouvé le mail et recommence.
+                // « Un compte existe déjà » le laissait dans une impasse (connexion → « Vérifiez votre boîte », inscription
+                // → refus). On renvoie le lien et on le remet sur la page de confirmation. Rien de plus n'est révélé :
+                // le message de doublon disait déjà que l'adresse est inscrite. Adresse confirmée : message inchangé.
+                if (result.Errors.Any(e => e.Code is "DuplicateEmail" or "DuplicateUserName"))
+                {
+                    var existant = await _userManager.FindByEmailAsync(model.Email);
+                    if (existant is not null && !existant.EmailConfirmed)
+                    {
+                        _logger.LogInformation(
+                            "Inscription refusee : adresse deja inscrite, non confirmee ({Email}). Lien renvoye.",
+                            MasquerAdresse(model.Email));
+
+                        await EnvoyerConfirmationSiPasTropTotAsync(existant);
+                        TempData["DejaCommence"] = true;
+                        TempData["LienVientDePartir"] = true;
+
+                        return RedirectToAction(nameof(ConfirmezVotreAdresse), new
+                        {
+                            mail = existant.Email,
+                            returnUrl = model.ReturnUrl,
+                        });
+                    }
+                }
+
                 foreach (var error in result.Errors)
                 {
                     ModelState.AddModelError(string.Empty, TraduireErreurIdentity(error));
@@ -322,6 +347,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
             // son sens — il utiliserait le service et ne cliquerait jamais,
             // jusqu'au jour où il aurait besoin d'un mot de passe oublié.
             await EnvoyerConfirmationAsync(user, model.Prenom);
+            TempData["LienVientDePartir"] = true;
 
             return RedirectToAction(nameof(ConfirmezVotreAdresse), new
             {
@@ -339,8 +365,13 @@ namespace SchoolWebApp.IdentityServer.Controllers
         /// qu'il reste quelque chose à corriger.
         /// </summary>
         [HttpGet]
-        public IActionResult ConfirmezVotreAdresse(string? mail = null, string? returnUrl = null) =>
-            View(new ConfirmationViewModel { Mail = mail, ReturnUrl = returnUrl });
+        public async Task<IActionResult> ConfirmezVotreAdresse(string? mail = null, string? returnUrl = null) =>
+            View(new ConfirmationViewModel
+            {
+                Mail = mail,
+                ReturnUrl = returnUrl,
+                FournisseursExternes = await FournisseursExternesAsync(),
+            });
 
         /// <summary>
         /// Le clic depuis le mail.
@@ -418,12 +449,44 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             if (utilisateur is not null && !utilisateur.EmailConfirmed)
             {
-                await EnvoyerConfirmationAsync(utilisateur, utilisateur.Prenom);
+                await EnvoyerConfirmationSiPasTropTotAsync(utilisateur);
             }
 
             TempData["ConfirmationRenvoyee"] = true;
+            TempData["LienVientDePartir"] = true;
 
             return RedirectToAction(nameof(ConfirmezVotreAdresse), new { mail, returnUrl });
+        }
+
+        /// <summary>
+        /// UN LIEN AU PLUS TOUTES LES 60 SECONDES PAR COMPTE (10/12/2026) : on a vu 3 mails en 24 s pour la même
+        /// adresse. Les renvois rapprochés ne font pas arriver le mail plus vite, et ils abîment la réputation de
+        /// l'expéditeur chez Microsoft. Même réponse à l'écran dans tous les cas (le bouton est bloqué 60 s côté page).
+        /// En mémoire : un seul serveur d'identité ; un redémarrage remet simplement les compteurs à zéro.
+        /// </summary>
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> DerniersEnvois = new();
+        private static readonly TimeSpan DelaiEntreDeuxLiens = TimeSpan.FromSeconds(60);
+
+        private async Task EnvoyerConfirmationSiPasTropTotAsync(ApplicationUser utilisateur)
+        {
+            var maintenant = DateTime.UtcNow;
+            if (DerniersEnvois.TryGetValue(utilisateur.Id, out var dernier) && maintenant - dernier < DelaiEntreDeuxLiens)
+            {
+                _logger.LogInformation("Lien de confirmation non renvoye : dernier envoi il y a moins de 60 s ({UserId}).",
+                    utilisateur.Id);
+                return;
+            }
+
+            await EnvoyerConfirmationAsync(utilisateur, utilisateur.Prenom);
+        }
+
+        /// <summary>« a***@hotmail.fr » : assez pour compter par messagerie, sans l'adresse en clair dans le journal.</summary>
+        internal static string MasquerAdresse(string? adresse)
+        {
+            if (string.IsNullOrWhiteSpace(adresse)) return "?";
+            var at = adresse.IndexOf('@');
+            if (at <= 0) return "***";
+            return adresse[0] + "***" + adresse[at..];
         }
 
         /// <summary>
@@ -454,6 +517,14 @@ namespace SchoolWebApp.IdentityServer.Controllers
                     ["apercu"] = "Un clic, et votre compte est ouvert.",
                     ["lien"] = lien,
                 });
+
+            // Noté après l'envoi (y compris celui de l'inscription) : c'est lui que la garde des 60 s compare.
+            DerniersEnvois[utilisateur.Id] = DateTime.UtcNow;
+            if (DerniersEnvois.Count > 1000)
+            {
+                foreach (var ancien in DerniersEnvois.Where(p => DateTime.UtcNow - p.Value > DelaiEntreDeuxLiens).ToList())
+                    DerniersEnvois.TryRemove(ancien.Key, out _);
+            }
         }
 
         // ------------------------------------------------------------------

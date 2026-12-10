@@ -139,5 +139,8 @@ namespace SchoolWebApp.IdentityServer.Models
         public string? Mail { get; set; }
 
         public string? ReturnUrl { get; set; }
+
+        /// <summary>Fournisseurs configurés : « Pas reçu ? Continuez avec Google » n'apparaît que si Google l'est.</summary>
+        public IList<string> FournisseursExternes { get; set; } = new List<string>();
     }
 }

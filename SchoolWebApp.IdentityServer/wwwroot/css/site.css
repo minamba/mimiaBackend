@@ -1208,3 +1208,8 @@ html.blue-sky.saison-cyber-week body {
         background-attachment: scroll;
     }
 }
+
+/* Page « Vérifiez votre boîte » (10/12/2026) : message de réussite en vert, bouton « Renvoyer » en attente. */
+.alert.alert--succes { background: #e7f6ec; color: #17603a; }
+.btn:disabled { opacity: .55; cursor: not-allowed; filter: grayscale(.3); }
+.auth-note--attente { margin: 8px 0 0; text-align: center; font-size: 13px; }
