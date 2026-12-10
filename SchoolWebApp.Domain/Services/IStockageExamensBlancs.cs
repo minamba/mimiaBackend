@@ -14,6 +14,13 @@ namespace SchoolWebApp.Domain.Services
 
         Task<byte[]?> LireAsync(string cheminRelatif, CancellationToken ct = default);
 
+        /// <summary>
+        /// GROS PDF LU EN FLUX (10/12/2026, documents de 153 et 164 Mo) : le fichier ouvert en lecture sur le disque,
+        /// sans le charger en mémoire ; null si absent ou si le stockage ne sait pas le faire (on retombe alors sur
+        /// <see cref="LireAsync"/>).
+        /// </summary>
+        Stream? OuvrirLecture(string cheminRelatif) => null;
+
         void Supprimer(string? cheminRelatif);
 
         void SupprimerDossier(int eleveId, int examenBlancId);

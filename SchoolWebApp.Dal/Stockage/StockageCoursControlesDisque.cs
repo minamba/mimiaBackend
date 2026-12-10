@@ -82,6 +82,25 @@ namespace SchoolWebApp.Dal.Stockage
             }
         }
 
+        /// <summary>Le document ouvert en lecture (flux disque, rien n'est chargé), ou null s'il est absent ou illisible.</summary>
+        public Stream? OuvrirLecture(string cheminRelatif)
+        {
+            try
+            {
+                var chemin = Chemin(cheminRelatif);
+                if (File.Exists(chemin))
+                    return new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.RandomAccess);
+
+                _logger.LogError("Document de cours absent du disque : {Chemin}.", cheminRelatif);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Document de cours illisible : {Chemin}.", cheminRelatif);
+                return null;
+            }
+        }
+
         public void Supprimer(string? cheminRelatif)
         {
             if (string.IsNullOrWhiteSpace(cheminRelatif)) return;

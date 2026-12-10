@@ -26,6 +26,65 @@ namespace SchoolWebApp.Api.Services.PiecesJointes
         /// <summary>Plafond du décodage (≈ 160 Mo en couleur) : au-delà, on ne décode pas.</summary>
         public const long PixelsMax = 40_000_000;
 
+        /// <summary>
+        /// PIXELS BRUTS (10/12/2026, scans FlateDecode d'Aperçu macOS) : <paramref name="pixels"/> = lignes de
+        /// <paramref name="largeur"/> pixels de <paramref name="composantes"/> octets (1 = gris, 3 = RVB), sans
+        /// remplissage. Réduits par MOYENNE DE BLOCS directement vers ≤ <see cref="CoteMax"/> px : aucune image pleine
+        /// taille n'est construite (≈ 12 Mo au plus en mémoire en plus des pixels lus). JPEG ou null si incohérent.
+        /// </summary>
+        public static byte[]? ReduirePixels(ReadOnlySpan<byte> pixels, int largeur, int hauteur, int composantes)
+        {
+            if (largeur <= 0 || hauteur <= 0 || composantes is not (1 or 3)) return null;
+            if (pixels.Length < (long)largeur * hauteur * composantes) return null;
+
+            try
+            {
+                var k = Math.Max(1, (int)Math.Ceiling((double)Math.Max(largeur, hauteur) / CoteMax));
+                var l = (largeur + k - 1) / k;
+                var h = (hauteur + k - 1) / k;
+                var sortieComp = composantes == 1 ? 1 : 4;
+                var sortie = new byte[l * h * sortieComp];
+                var sommes = new int[l * composantes];
+                var ligne = largeur * composantes;
+
+                for (var yo = 0; yo < h; yo++)
+                {
+                    Array.Clear(sommes);
+                    var y0 = yo * k;
+                    var y1 = Math.Min(hauteur, y0 + k);
+                    for (var y = y0; y < y1; y++)
+                    {
+                        var src = pixels.Slice(y * ligne, ligne);
+                        for (var x = 0; x < largeur; x++)
+                        {
+                            var b = (x / k) * composantes;
+                            var s = x * composantes;
+                            for (var c = 0; c < composantes; c++) sommes[b + c] += src[s + c];
+                        }
+                    }
+
+                    for (var xo = 0; xo < l; xo++)
+                    {
+                        var n = (y1 - y0) * (Math.Min(largeur, (xo + 1) * k) - xo * k);
+                        var d = (yo * l + xo) * sortieComp;
+                        for (var c = 0; c < composantes; c++) sortie[d + c] = (byte)(sommes[xo * composantes + c] / n);
+                        if (sortieComp == 4) sortie[d + 3] = 255;
+                    }
+                }
+
+                var info = new SKImageInfo(l, h, composantes == 1 ? SKColorType.Gray8 : SKColorType.Rgba8888, SKAlphaType.Opaque);
+                using var bitmap = new SKBitmap(info);
+                System.Runtime.InteropServices.Marshal.Copy(sortie, 0, bitmap.GetPixels(), sortie.Length);
+                using var image = SKImage.FromBitmap(bitmap);
+                using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, QualiteJpeg);
+                return jpeg?.ToArray();
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         /// <summary>Le JPEG réduit, ou null si l'image ne se décode pas (format inconnu de Skia, JPEG 2000, JBIG2…).</summary>
         public static byte[]? Reduire(ReadOnlySpan<byte> donnees)
         {

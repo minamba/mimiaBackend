@@ -8,6 +8,7 @@ using SchoolWebApp.Domain.Models;
 using SchoolWebApp.Domain.Repositories;
 using SchoolWebApp.Domain.Services;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Graphics.Colors;
 using UglyToad.PdfPig.Writer;
 
 namespace SchoolWebApp.Api.Services
@@ -89,8 +90,12 @@ namespace SchoolWebApp.Api.Services
             {
                 ct.ThrowIfCancellationRequested();
 
-                var octets = await _stockage.LireAsync(document.Chemin, ct);
-                if (octets is not { Length: > 0 })
+                // GROS PDF (10/12/2026, documents de 153 et 164 Mo) : lu EN FLUX depuis le disque, jamais chargé en
+                // entier ; seules les pages lues passent en mémoire, une à la fois.
+                var flux = document.TypeMime == ValidationPieceJointe.TypePdf ? _stockage.OuvrirLecture(document.Chemin) : null;
+                if (flux is { Length: 0 }) { flux.Dispose(); flux = null; }
+                var octets = flux is null ? await _stockage.LireAsync(document.Chemin, ct) : null;
+                if (flux is null && octets is not { Length: > 0 })
                 {
                     marques += await EchecAsync(document, null, ct) ? 1 : 0;
                     continue;
@@ -98,20 +103,21 @@ namespace SchoolWebApp.Api.Services
 
                 try
                 {
+                    using var fluxPdf = flux;
                     var typeMime = document.TypeMime;
 
                     // PHOTO LOURDE (10/12/2026) : réduite comme une page scannée ; indécodable, elle part telle quelle
                     // (le transcripteur refuse toujours au-delà de 20 Mo).
-                    if (typeMime.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && octets.Length > ReducteurImages.OctetsLourds
-                        && ReducteurImages.Reduire(octets) is { } photo)
+                    if (octets is not null && typeMime.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+                        && octets.Length > ReducteurImages.OctetsLourds && ReducteurImages.Reduire(octets) is { } photo)
                     {
                         octets = photo;
                         typeMime = "image/jpeg";
                     }
 
                     var texte = typeMime == ValidationPieceJointe.TypePdf
-                        ? await LirePdfAsync(octets, document.NomFichier, ct)
-                        : await _transcripteur.TranscrireAsync(octets, typeMime, document.NomFichier, "transcription-examen-blanc", ct);
+                        ? await LirePdfAsync(fluxPdf ?? new MemoryStream(octets!, writable: false), document.NomFichier, ct)
+                        : await _transcripteur.TranscrireAsync(octets!, typeMime, document.NomFichier, "transcription-examen-blanc", ct);
 
                     if (string.IsNullOrWhiteSpace(texte)) texte = DocumentControle.MentionVide;
                     if (texte.Length > CaracteresMax) texte = texte[..CaracteresMax];
@@ -156,9 +162,9 @@ namespace SchoolWebApp.Api.Services
         /// Le texte d'un PDF : page par page, extrait sans modèle quand la page en porte ; les pages scannées sont lues
         /// par le modèle, par paquets de pages consécutives, puis remises à leur place.
         /// </summary>
-        private async Task<string> LirePdfAsync(byte[] octets, string nom, CancellationToken ct)
+        private async Task<string> LirePdfAsync(Stream source, string nom, CancellationToken ct)
         {
-            using var pdf = PdfDocument.Open(octets);
+            using var pdf = PdfDocument.Open(source);
             var pages = new string?[pdf.NumberOfPages + 1];
             var scannees = new List<int>();
             var lourdes = new List<int>();
@@ -247,7 +253,7 @@ namespace SchoolWebApp.Api.Services
 
             // Rien de lisible : toutes les pages étaient scannées ET trop lourdes → abandon immédiat.
             if (tropLourdes > 0 && tropLourdes == pdf.NumberOfPages)
-                throw new DocumentTropLourdException(nom, octets.Length);
+                throw new DocumentTropLourdException(nom, source.Length);
 
             _logger.LogInformation(
                 "PDF d'examen blanc lu : {Pages} page(s), dont {Scannees} scannee(s) lue(s) par le modele.",
@@ -286,8 +292,11 @@ namespace SchoolWebApp.Api.Services
                 if (image.RawMemory.Length < poidsTotal * 0.9
                     || autres.Sum(i => i.Bounds.Width * i.Bounds.Height) >= aire * 0.05) return null;
 
-                // Un scan est presque toujours un JPEG brut (lu tel quel, décodé à l'échelle réduite) ; sinon PNG.
-                var reduite = ReducteurImages.Reduire(image.RawMemory.Span);
+                // Un scan est souvent un JPEG brut (lu tel quel, décodé à l'échelle réduite). SCAN EN PIXELS BRUTS
+                // (Aperçu macOS, documents 87/88 du 10/12/2026 : FlateDecode RVB 5712×4284, ICC) : les pixels
+                // décompressés sont réduits DIRECTEMENT (≈ 73 Mo lus, ≈ 12 Mo produits), sans passer par un PNG pleine
+                // taille (TryGetPng : PNG de 73 Mo + décodage RGBA de 98 Mo, plus d'1 Go de pic → page perdue).
+                var reduite = ReducteurImages.Reduire(image.RawMemory.Span) ?? PixelsBrutsReduits(image);
                 if (reduite is null && image.TryGetPng(out var png)) reduite = ReducteurImages.Reduire(png);
                 return reduite;
             }
@@ -295,6 +304,31 @@ namespace SchoolWebApp.Api.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Les pixels décompressés d'une image 8 bits en gris ou en couleur (DeviceGray/RGB, CalGray/RGB, ICC à 1 ou
+        /// 3 composantes), réduits ; null pour tout le reste (CMJN, palette, masque, tableau Decode inversé…).
+        /// </summary>
+        private static byte[]? PixelsBrutsReduits(UglyToad.PdfPig.Content.IPdfImage image)
+        {
+            var details = image.ColorSpaceDetails;
+            if (image.IsImageMask || image.BitsPerComponent != 8 || details is null) return null;
+
+            var composantes = details.NumberOfColorComponents;
+            var accepte = details.Type switch
+            {
+                ColorSpace.DeviceGray or ColorSpace.CalGray => composantes == 1,
+                ColorSpace.DeviceRGB or ColorSpace.CalRGB => composantes == 3,
+                ColorSpace.ICCBased => composantes is 1 or 3,
+                _ => false,
+            };
+            if (!accepte) return null;
+            if (image.Decode is { Count: > 0 } decode && decode.Where((v, i) => v != (i % 2 == 0 ? 0 : 1)).Any()) return null;
+
+            return image.TryGetBytesAsMemory(out var pixels)
+                ? ReducteurImages.ReduirePixels(pixels.Span, image.WidthInSamples, image.HeightInSamples, composantes)
+                : null;
         }
 
         /// <summary>
