@@ -31,11 +31,14 @@ namespace SchoolWebApp.Tests
             public readonly List<string> Entetes = [];
             public Func<string, (HttpStatusCode, string)> Reponse = _ => (HttpStatusCode.NotFound, "{}");
             public TimeSpan Attente = TimeSpan.Zero;
+            /// <summary>Attente propre à certaines URL (ex. insights lents) ; null = <see cref="Attente"/>.</summary>
+            public Func<string, TimeSpan?> AttenteUrl = _ => null;
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
             {
                 Appels.Add(r.RequestUri!.AbsoluteUri);
                 Entetes.Add(string.Join(" | ", r.Headers.Select(x => $"{x.Key}: {string.Join(",", x.Value)}")));
-                if (Attente > TimeSpan.Zero) await Task.Delay(Attente, ct);
+                var attente = AttenteUrl(r.RequestUri!.ToString()) ?? Attente;
+                if (attente > TimeSpan.Zero) await Task.Delay(attente, ct);
                 var (code, corps) = Reponse(r.RequestUri!.ToString());
                 return new HttpResponseMessage(code) { Content = new StringContent(corps, Encoding.UTF8, "application/json") };
             }
@@ -130,7 +133,9 @@ namespace SchoolWebApp.Tests
                 Assert.Equal(7, compte.Abonnes);
                 Assert.Equal(40, compte.PorteeCompte);  // gardée
             }
-            Assert.DoesNotContain(h.Appels, u => u.Contains("insights"));
+            // 10/12 : les insights sont demandés (ici refusés par la fausse plateforme) → les valeurs du relevé restent
+            Assert.Contains(h.Appels, u => u.Contains("/M1/insights?"));
+            Assert.Contains(h.Appels, u => u.Contains("/IG1/stories?"));
         }
 
         [Fact]
@@ -143,7 +148,7 @@ namespace SchoolWebApp.Tests
             var live = Live(h, () => maintenant);
 
             await using (var db = fab()) await Controleur(db).Live("instagram", live, false, CancellationToken.None);
-            Assert.Equal(2, h.Appels.Count);
+            Assert.Equal(5, h.Appels.Count);   // compte, médias, stories + insights de M1 et M2
 
             maintenant = Midi.AddSeconds(60);
             await using (var db = fab())
@@ -152,15 +157,15 @@ namespace SchoolWebApp.Tests
                 Assert.Equal("cache", r.GetProperty("etat").GetString());
                 Assert.Equal(Midi, r.GetProperty("dernierReleve").GetDateTime().ToUniversalTime());
             }
-            Assert.Equal(2, h.Appels.Count);
+            Assert.Equal(5, h.Appels.Count);
 
             await using (var db = fab()) await Controleur(db).Live("instagram", live, true, CancellationToken.None); // Actualiser à 60 s > 15 s
-            Assert.Equal(4, h.Appels.Count);
+            Assert.Equal(10, h.Appels.Count);
 
             maintenant = Midi.AddSeconds(65);
             await using (var db = fab())
                 Assert.Equal("cache", Json(await Controleur(db).Live("instagram", live, true, CancellationToken.None)).GetProperty("etat").GetString());
-            Assert.Equal(4, h.Appels.Count);
+            Assert.Equal(10, h.Appels.Count);
 
             maintenant = Midi.AddSeconds(200);
             await using (var db = fab())
@@ -330,14 +335,14 @@ namespace SchoolWebApp.Tests
             foreach (var reseau in ReseauxLive.Reseaux)
                 Assert.Equal("direct", (await live.ActualiserAsync(reseau, _ => Task.FromResult(1), false, CancellationToken.None)).Etat);
 
-            Assert.Equal(6, h.Appels.Count);                                        // 2 Instagram + 2 Meta (chiffres, pubs) + 2 YouTube (aucune vidéo)
+            Assert.Equal(9, h.Appels.Count);                                        // 5 Instagram (compte, médias, stories, 2 insights) + 2 Meta (chiffres, pubs) + 2 YouTube (aucune vidéo)
             Assert.Contains(capture.Lignes, l => l.Contains("System.Net.Http.HttpClient.reseaux-live"));   // le framework journalise bien
             foreach (var interdit in new[] { "jeton-factice", "cle-factice", "access_token=", "?key=", "&key=" })
                 if (capture.Lignes.FirstOrDefault(l => l.Contains(interdit, StringComparison.OrdinalIgnoreCase)) is { } fuite)
                     Assert.Fail($"« {interdit} » trouvé dans le journal : {fuite}");
             Assert.Contains(capture.Lignes, l => l.Contains("Authorization: *"));                          // en-têtes masqués
             Assert.All(h.Appels, u => { Assert.DoesNotContain("jeton-factice", u); Assert.DoesNotContain("cle-factice", u); });
-            Assert.Equal(4, h.Entetes.Count(e => e.Contains("Authorization: Bearer jeton-factice")));     // les 4 appels Graph
+            Assert.Equal(7, h.Entetes.Count(e => e.Contains("Authorization: Bearer jeton-factice")));     // les 7 appels Graph
             Assert.Equal(2, h.Entetes.Count(e => e.Contains("X-Goog-Api-Key: cle-factice")));             // les 2 appels YouTube
         }
 
@@ -352,15 +357,15 @@ namespace SchoolWebApp.Tests
 
             var r1 = await live.ActualiserAsync("instagram", Rien, true, CancellationToken.None);
             Assert.Equal("repli", r1.Etat);
-            Assert.Single(h.Appels);
+            Assert.Equal(3, h.Appels.Count);                                         // compte, médias, stories (en parallèle)
             t = Midi.AddSeconds(10);
             var r2 = await live.ActualiserAsync("instagram", Rien, true, CancellationToken.None);
             Assert.Equal("repli", r2.Etat);
             Assert.Equal(r1.Raison, r2.Raison);
-            Assert.Single(h.Appels);                                                 // pas de nouvel appel
+            Assert.Equal(3, h.Appels.Count);                                         // pas de nouvel appel
             t = Midi.AddSeconds(16);
             await live.ActualiserAsync("instagram", Rien, true, CancellationToken.None);
-            Assert.Equal(2, h.Appels.Count);
+            Assert.Equal(6, h.Appels.Count);
         }
 
         [Fact]
@@ -394,7 +399,9 @@ namespace SchoolWebApp.Tests
             };
             await using (var db = fab())
                 Assert.Equal("direct", Json(await Controleur(db).Live("meta_ads", Live(h), false, CancellationToken.None)).GetProperty("etat").GetString());
-            Assert.Contains(Uri.EscapeDataString("{\"since\":\"2026-12-08\",\"until\":\"2026-12-08\"}"), h.Appels.Single(u => u.Contains("/insights?")));
+            // 10/12 : J-1 ET J, jour par jour
+            Assert.Contains(Uri.EscapeDataString("{\"since\":\"2026-12-07\",\"until\":\"2026-12-08\"}"), h.Appels.Single(u => u.Contains("/insights?")));
+            Assert.Contains("time_increment=1", h.Appels.Single(u => u.Contains("/insights?")));
 
             await using (var db = fab())
             {
@@ -540,6 +547,323 @@ namespace SchoolWebApp.Tests
                 Assert.Equal("PAUSED", (await db.ReseauElements.SingleAsync(e => e.IdExterne == "P1")).Statut);
                 Assert.Equal("ACTIVE", (await db.ReseauElements.SingleAsync(e => e.IdExterne == "P2")).Statut);
             }
+        }
+
+
+        /* ------------------------------------------------------------------ 10/12/2026 : DIRECT COMPLET (Min's 6089) */
+
+        /// <summary>Instagram : insights par média (reel, carrousel) et story en cours lus au clic, rangés en base.</summary>
+        [Fact]
+        public async Task Instagram_direct_lit_les_insights_et_les_stories_en_cours()
+        {
+            var fab = ContexteEnMemoire.Fabrique();
+            await using (var db = fab()) await ReleveDuMatin(db);
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/M1/insights?")
+                    ? (HttpStatusCode.OK, "{\"data\":[{\"name\":\"views\",\"values\":[{\"value\":950}]},{\"name\":\"reach\",\"values\":[{\"value\":610}]},{\"name\":\"saved\",\"values\":[{\"value\":7}]},{\"name\":\"shares\",\"values\":[{\"value\":3}]},{\"name\":\"likes\",\"values\":[{\"value\":5}]},{\"name\":\"ig_reels_avg_watch_time\",\"values\":[{\"value\":4200}]},{\"name\":\"total_interactions\",\"values\":[{\"value\":18}]}]}")
+                    : u.Contains("/M2/insights?") ? (HttpStatusCode.OK, "{\"data\":[{\"name\":\"reach\",\"total_value\":{\"value\":40}}]}")
+                    : u.Contains("/S1/insights?") ? (HttpStatusCode.OK, "{\"data\":[{\"name\":\"views\",\"values\":[{\"value\":33}]},{\"name\":\"replies\",\"values\":[{\"value\":1}]}]}")
+                    : u.Contains("/IG1/stories?") ? (HttpStatusCode.OK, "{\"data\":[{\"id\":\"S1\",\"media_type\":\"IMAGE\",\"media_url\":\"https://exemple.invalid/s.jpg\",\"timestamp\":\"2026-12-08T08:00:00+0000\"}]}")
+                    : Instagram(u),
+            };
+            await using (var db = fab())
+            {
+                var r = Json(await Controleur(db).Live("instagram", Live(h), false, CancellationToken.None));
+                Assert.Equal("direct", r.GetProperty("etat").GetString());
+                Assert.Equal(JsonValueKind.Null, r.GetProperty("raison").ValueKind);
+            }
+            await using (var db = fab())
+            {
+                var m1 = await db.ReseauRelevesJour.Include(l => l.Element).SingleAsync(l => l.Element!.IdExterne == "M1");
+                Assert.Equal(950, m1.Vues);
+                Assert.Equal(610, m1.Portee);
+                Assert.Equal(7, m1.Enregistrements);
+                Assert.Equal(3, m1.Partages);
+                Assert.Equal(5, m1.Jaime);                       // l'insight « likes » prime sur like_count
+                Assert.Equal(4200, m1.DureeMoyenneVueMs);
+                using (var a = JsonDocument.Parse(m1.Autres!))
+                {
+                    Assert.Equal("ok", a.RootElement.GetProperty("insights").GetString());
+                    Assert.Equal(18, a.RootElement.GetProperty("total_interactions").GetInt32());
+                }
+                var m2 = await db.ReseauRelevesJour.Include(l => l.Element).SingleAsync(l => l.Element!.IdExterne == "M2");
+                Assert.Equal(40, m2.Portee);                     // total_value lu
+                Assert.Equal(1, m2.Jaime);                       // repli like_count
+                var s1 = await db.ReseauRelevesJour.Include(l => l.Element).SingleAsync(l => l.Element!.IdExterne == "S1");
+                Assert.Equal("story", s1.Element!.Type);
+                Assert.Equal("EN_COURS", s1.Element.Statut);
+                Assert.Equal(33, s1.Vues);
+                Assert.Null(s1.Jaime);                           // pas de j'aime publics sur une story
+            }
+            // les insights de chaque type ne demandent que leurs mesures
+            Assert.Contains("ig_reels_avg_watch_time", h.Appels.Single(u => u.Contains("/M1/insights?")));
+            Assert.DoesNotContain("ig_reels_avg_watch_time", h.Appels.Single(u => u.Contains("/M2/insights?")));
+            Assert.Contains("replies", h.Appels.Single(u => u.Contains("/S1/insights?")));
+        }
+
+        /// <summary>Droit instagram_manage_insights absent (code 10) : « droit_manquant », dit à l'écran, chiffres publics écrits.</summary>
+        [Fact]
+        public async Task Instagram_droit_insights_manquant_le_dit_et_ecrit_les_chiffres_publics()
+        {
+            var fab = ContexteEnMemoire.Fabrique();
+            await using (var db = fab()) await ReleveDuMatin(db);
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/insights?") ? (HttpStatusCode.Forbidden, "{\"error\":{\"message\":\"(#10) Application does not have permission for this action\",\"code\":10}}")
+                    : u.Contains("/IG1/stories?") ? (HttpStatusCode.OK, "{\"data\":[]}") : Instagram(u),
+            };
+            await using (var db = fab())
+            {
+                var r = Json(await Controleur(db).Live("instagram", Live(h), false, CancellationToken.None));
+                Assert.Equal("direct", r.GetProperty("etat").GetString());
+                Assert.Contains("instagram_manage_insights", r.GetProperty("raison").GetString());
+            }
+            await using (var db = fab())
+            {
+                var m2 = await db.ReseauRelevesJour.Include(l => l.Element).SingleAsync(l => l.Element!.IdExterne == "M2");
+                Assert.Equal(1, m2.Jaime);
+                Assert.Equal("droit_manquant", ReseauxController.EtatInsights(m2.Autres));
+            }
+        }
+
+        /// <summary>Mesure refusée pour un type (erreur 100 qui la cite) : relance sans elle, retenue pour les médias suivants.</summary>
+        [Fact]
+        public async Task Instagram_mesure_refusee_relance_sans_elle()
+        {
+            var fab = ContexteEnMemoire.Fabrique();
+            await using (var db = fab()) await ReleveDuMatin(db);
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/M1/insights?") && u.Contains("ig_reels_video_view_total_time")
+                    ? (HttpStatusCode.BadRequest, "{\"error\":{\"message\":\"(#100) metric[8] ig_reels_video_view_total_time is not supported\",\"code\":100}}")
+                    : u.Contains("/M1/insights?") ? (HttpStatusCode.OK, "{\"data\":[{\"name\":\"views\",\"values\":[{\"value\":77}]}]}")
+                    : u.Contains("/IG1/stories?") ? (HttpStatusCode.OK, "{\"data\":[]}")
+                    : u.Contains("/M2/insights?") ? (HttpStatusCode.OK, "{\"data\":[]}") : Instagram(u),
+            };
+            await using (var db = fab())
+                Assert.Equal("direct", Json(await Controleur(db).Live("instagram", Live(h), false, CancellationToken.None)).GetProperty("etat").GetString());
+            await using (var db = fab())
+                Assert.Equal(77, (await db.ReseauRelevesJour.Include(l => l.Element).SingleAsync(l => l.Element!.IdExterne == "M1")).Vues);
+            Assert.Equal(2, h.Appels.Count(u => u.Contains("/M1/insights?")));
+        }
+
+        /// <summary>
+        /// Insights trop lents : les chiffres publics partent dans le délai TOTAL (ici 2 s), l'écran dit « partiels »,
+        /// les insights du relevé restent.
+        /// </summary>
+        [Fact]
+        public async Task Instagram_insights_lents_les_chiffres_de_base_partent_quand_meme()
+        {
+            var fab = ContexteEnMemoire.Fabrique();
+            await using (var db = fab()) await ReleveDuMatin(db);
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/insights?") ? (HttpStatusCode.OK, "{\"data\":[{\"name\":\"reach\",\"values\":[{\"value\":999}]}]}")
+                    : u.Contains("/IG1/stories?") ? (HttpStatusCode.OK, "{\"data\":[]}") : Instagram(u),
+                AttenteUrl = u => u.Contains("/insights?") ? TimeSpan.FromSeconds(20) : null,
+            };
+            var conf = new Dictionary<string, string?>
+            {
+                ["Reseaux:Live:Instagram:IdCompte"] = "IG1", ["Reseaux:Live:Meta:Jeton"] = "jeton-factice",
+                ["Reseaux:Live:DelaiSecondes"] = "1", ["Reseaux:Live:DelaiCompletSecondes"] = "2",
+            };
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            await using (var db = fab())
+            {
+                var r = Json(await Controleur(db).Live("instagram", Live(h, conf: conf), false, CancellationToken.None));
+                Assert.Equal("direct", r.GetProperty("etat").GetString());
+                Assert.Contains("partiels", r.GetProperty("raison").GetString());
+            }
+            Assert.True(chrono.Elapsed < TimeSpan.FromSeconds(6), $"{chrono.Elapsed}");
+            await using (var db = fab())
+            {
+                var m1 = await db.ReseauRelevesJour.Include(l => l.Element).SingleAsync(l => l.Element!.IdExterne == "M1");
+                Assert.Equal(4, m1.Jaime);      // base écrite
+                Assert.Equal(120, m1.Portee);   // insight du relevé gardé
+            }
+        }
+
+        /// <summary>Meta : J-1 et J lus jour par jour (date_start) ; essais lus dans « conversions » ; mêmes champs que le collecteur.</summary>
+        [Fact]
+        public async Task Meta_direct_ferme_la_veille_et_lit_les_conversions()
+        {
+            var fab = await MetaDuMatin();
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, "{\"data\":[" +
+                        "{\"ad_id\":\"P1\",\"adset_id\":\"E1\",\"date_start\":\"2026-12-07\",\"spend\":\"12.10\",\"impressions\":\"1500\",\"conversions\":[{\"action_type\":\"start_trial_total\",\"value\":\"3\"}],\"video_play_actions\":[{\"action_type\":\"video_view\",\"value\":\"400\"}],\"video_avg_time_watched_actions\":[{\"action_type\":\"video_view\",\"value\":\"2.5\"}]}," +
+                        "{\"ad_id\":\"P1\",\"adset_id\":\"E1\",\"date_start\":\"2026-12-08\",\"spend\":\"4.00\",\"impressions\":\"300\",\"actions\":[{\"action_type\":\"offsite_conversion.fb_pixel_custom\",\"value\":\"5\"}]}]}")
+                    : u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, "{\"data\":[]}")
+                    : (HttpStatusCode.NotFound, "{}"),
+            };
+            await using (var db = fab())
+                Assert.Equal("direct", Json(await Controleur(db).Live("meta_ads", Live(h), false, CancellationToken.None)).GetProperty("etat").GetString());
+            var url = h.Appels.Single(u => u.Contains("/insights?"));
+            Assert.Contains("conversions", url);
+            Assert.Contains("video_thruplay_watched_actions", url);
+            await using (var db = fab())
+            {
+                var hier = await db.ReseauRelevesJour.SingleAsync(l => l.Jour == Jour.AddDays(-1));
+                Assert.Equal(12.10m, hier.Depense);              // la veille est FERMÉE par le direct (9 € du relevé de la nuit remplacés)
+                Assert.Equal(3, hier.EssaisMeta);                // conversions → essais
+                Assert.Equal(400, hier.Vues);
+                Assert.Equal(2500, hier.DureeMoyenneVueMs);
+                Assert.Equal(Midi, hier.ReleveLe);
+                var auj = await db.ReseauRelevesJour.SingleAsync(l => l.Jour == Jour);
+                Assert.Equal(4.00m, auj.Depense);
+                Assert.Null(auj.EssaisMeta);                     // fb_pixel_custom n'est PAS un essai
+            }
+        }
+
+        /// <summary>
+        /// Période de l'écran avec des jours jamais fermés (aucun clic ces jours-là, plus de relevé programmé) : UNE requête
+        /// depuis le 1er jour ouvert ; jours déjà fermés → J-1 seulement ; une période plus ancienne passe outre le cache.
+        /// </summary>
+        [Fact]
+        public async Task Meta_periode_de_l_ecran_les_jours_jamais_fermes_sont_relus_en_une_requete()
+        {
+            var fab = await MetaDuMatin();      // seule ligne : J-1 relue à J 07h (donc fermée) ; J-5…J-2 jamais relus
+            var h = new FauxHttp
+            {
+                // la ligne du 04/12 n'arrive que si la requête part du 04/12
+                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, Uri.UnescapeDataString(u).Contains("\"since\":\"2026-12-04\"")
+                        ? "{\"data\":[{\"ad_id\":\"P1\",\"date_start\":\"2026-12-04\",\"spend\":\"1.00\",\"impressions\":\"10\"}]}" : "{\"data\":[]}")
+                    : u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, "{\"data\":[]}")
+                    : (HttpStatusCode.NotFound, "{}"),
+            };
+            var t = Midi;
+            var live = Live(h, () => t);
+            string Plage(string du, string au) => Uri.EscapeDataString($"{{\"since\":\"{du}\",\"until\":\"{au}\"}}");
+
+            await using (var db = fab()) await Controleur(db).Live("meta_ads", live, false, CancellationToken.None, du: Jour.AddDays(-1));
+            Assert.Contains(Plage("2026-12-07", "2026-12-08"), h.Appels.Last(u => u.Contains("/insights?")));
+
+            t = Midi.AddSeconds(20); // dans le cache de 90 s, mais période plus ancienne : relue
+            await using (var db = fab())
+                Assert.Equal("direct", Json(await Controleur(db).Live("meta_ads", live, false, CancellationToken.None, du: Jour.AddDays(-4))).GetProperty("etat").GetString());
+            Assert.Contains(Plage("2026-12-04", "2026-12-08"), h.Appels.Last(u => u.Contains("/insights?")));
+            Assert.Equal(2, h.Appels.Count(u => u.Contains("/insights?")));
+            await using (var db = fab()) Assert.Equal(1.00m, (await db.ReseauRelevesJour.SingleAsync(l => l.Jour == Jour.AddDays(-4))).Depense);
+
+            t = Midi.AddSeconds(40); // même période : cache
+            await using (var db = fab())
+                Assert.Equal("cache", Json(await Controleur(db).Live("meta_ads", live, false, CancellationToken.None, du: Jour.AddDays(-4))).GetProperty("etat").GetString());
+            Assert.Equal(2, h.Appels.Count(u => u.Contains("/insights?")));
+        }
+
+        [Fact]
+        public void DebutMeta_borne_a_90_jours()
+        {
+            Assert.Equal(Jour.AddDays(-1), ReseauxLive.DebutMeta(Jour, null));
+            Assert.Equal(Jour.AddDays(-1), ReseauxLive.DebutMeta(Jour, Jour));
+            Assert.Equal(Jour.AddDays(-10), ReseauxLive.DebutMeta(Jour, Jour.AddDays(-10)));
+            Assert.Equal(Jour.AddDays(-ReseauxLive.JoursMetaMax), ReseauxLive.DebutMeta(Jour, Jour.AddDays(-400)));
+        }
+
+        private static readonly Dictionary<string, string?> ConfOauth = new()
+        {
+            ["Reseaux:Live:Youtube:ClientId"] = "client", ["Reseaux:Live:Youtube:ClientSecret"] = "secret-factice", ["Reseaux:Live:Youtube:RefreshToken"] = "refresh-factice",
+            ["Reseaux:Live:Youtube:HoteJeton"] = "https://jeton.invalid/token", ["Reseaux:Live:Youtube:HoteAnalytics"] = "https://yta.invalid/v2/reports",
+            ["Reseaux:Live:DelaiSecondes"] = "2",
+        };
+
+        private static (HttpStatusCode, string) YoutubeBase(string u) =>
+            u.StartsWith("https://jeton.invalid") ? (HttpStatusCode.OK, "{\"access_token\":\"acces-factice\",\"expires_in\":3600}")
+            : u.Contains("/channels?") ? (HttpStatusCode.OK, "{\"items\":[{\"id\":\"UC1\",\"snippet\":{\"title\":\"Mimia\"},\"statistics\":{\"subscriberCount\":\"3\",\"videoCount\":\"1\",\"viewCount\":\"130\"},\"contentDetails\":{\"relatedPlaylists\":{\"uploads\":\"UU1\"}}}]}")
+            : u.Contains("/playlistItems?") ? (HttpStatusCode.OK, "{\"items\":[{\"contentDetails\":{\"videoId\":\"V1\"}}]}")
+            : u.Contains("/videos?") ? (HttpStatusCode.OK, "{\"items\":[{\"id\":\"V1\",\"snippet\":{\"title\":\"Vidéo\",\"publishedAt\":\"2026-12-06T09:00:00Z\"},\"contentDetails\":{\"duration\":\"PT2M\"},\"statistics\":{\"viewCount\":\"50\"}}]}")
+            : (HttpStatusCode.NotFound, "{}");
+
+        private static async Task<Func<SchoolWebAppDatabaseContext>> YoutubeConnu()
+        {
+            var fab = ContexteEnMemoire.Fabrique();
+            await using var db = fab();
+            await new ReseauxReleves(db).EnregistrerAsync(new CorpsReleves
+            {
+                Version = 1, Reseau = "youtube", Compte = new CompteEntrant { IdExterne = "UC1", Nom = "Mimia" },
+                Elements = [new ElementEntrant { Type = "video", IdExterne = "V1", Nom = "Vidéo", Statut = "PUBLIE", Cumule = true }],
+            }, Midi.AddHours(-3), CancellationToken.None);
+            return fab;
+        }
+
+        /// <summary>YouTube niveau 2 en direct : Analytics (même jeton OAuth) → tables analytiques vidéo et chaîne, sources nommées.</summary>
+        [Fact]
+        public async Task Youtube_direct_lit_youtube_analytics_avec_le_meme_jeton()
+        {
+            var fab = await YoutubeConnu();
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("yta.invalid") && u.Contains("insightTrafficSourceType")
+                    ? (HttpStatusCode.OK, "{\"columnHeaders\":[{\"name\":\"day\"},{\"name\":\"insightTrafficSourceType\"},{\"name\":\"views\"},{\"name\":\"estimatedMinutesWatched\"}],\"rows\":[[\"2026-12-07\",\"SHORTS\",30,5],[\"2026-12-07\",\"YT_SEARCH\",4,1]]}")
+                    : u.Contains("yta.invalid") && u.Contains("filters=video")
+                    ? (HttpStatusCode.OK, "{\"columnHeaders\":[{\"name\":\"day\"},{\"name\":\"views\"},{\"name\":\"estimatedMinutesWatched\"},{\"name\":\"averageViewDuration\"},{\"name\":\"averageViewPercentage\"},{\"name\":\"subscribersGained\"},{\"name\":\"subscribersLost\"},{\"name\":\"likes\"},{\"name\":\"comments\"},{\"name\":\"shares\"}],\"rows\":[[\"2026-12-07\",34,6,41,62.5,2,0,3,1,0]]}")
+                    : u.Contains("yta.invalid")
+                    ? (HttpStatusCode.OK, "{\"columnHeaders\":[{\"name\":\"day\"},{\"name\":\"views\"},{\"name\":\"estimatedMinutesWatched\"},{\"name\":\"averageViewDuration\"},{\"name\":\"subscribersGained\"},{\"name\":\"subscribersLost\"}],\"rows\":[[\"2026-12-06\",10,2,30,1,0],[\"2026-12-07\",40,7,40,2,1]]}")
+                    : YoutubeBase(u),
+            };
+            await using (var db = fab())
+            {
+                var r = Json(await Controleur(db).Live("youtube", Live(h, conf: ConfOauth), false, CancellationToken.None));
+                Assert.Equal("direct", r.GetProperty("etat").GetString());
+                Assert.Equal(JsonValueKind.Null, r.GetProperty("raison").ValueKind);
+            }
+            await using (var db = fab())
+            {
+                var a = await db.ReseauAnalytiquesJour.SingleAsync();
+                Assert.Equal(new DateOnly(2026, 12, 7), a.Jour);
+                Assert.Equal(34, a.Vues);
+                Assert.Equal(62.5m, a.PourcentageMoyenVu);
+                Assert.Equal(2, a.AbonnesGagnes);
+                using (var s = JsonDocument.Parse(a.Sources!))
+                {
+                    Assert.Equal(30, s.RootElement.GetProperty("fil_shorts").GetInt32());
+                    Assert.Equal(4, s.RootElement.GetProperty("recherche").GetInt32());
+                }
+                var chaine = await db.ReseauComptesAnalytiqueJour.OrderBy(c => c.Jour).ToListAsync();
+                Assert.Equal(3, chaine.Count);                          // 06/12, 07/12 (Analytics) + 08/12 (vues totales du niveau 1)
+                Assert.Equal(40, chaine[1].Vues);
+                Assert.Equal(1, chaine[1].AbonnesPerdus);
+                Assert.Equal(130, chaine[2].VuesTotales);
+            }
+            var yta = h.Appels.Where(u => u.Contains("yta.invalid")).ToList();
+            Assert.Equal(3, yta.Count);                                   // chaîne + 2 par vidéo
+            Assert.All(yta, u => Assert.Contains("endDate=2026-12-08", u));
+            Assert.Contains("startDate=2026-12-06", yta.Single(u => u.Contains("filters=video") && !u.Contains("insightTrafficSourceType"))); // depuis la publication
+            Assert.All(h.Appels, u => Assert.DoesNotContain("acces-factice", u));
+        }
+
+        /// <summary>Analytics refusé (403, API non activée) : message clair, les chiffres de base sont écrits.</summary>
+        [Theory]
+        [InlineData("{\"error\":{\"code\":403,\"message\":\"YouTube Analytics API has not been used in project 1 before or it is disabled.\",\"errors\":[{\"reason\":\"accessNotConfigured\"}]}}", "pas encore activée")]
+        [InlineData("{\"error\":{\"code\":403,\"message\":\"Forbidden\",\"errors\":[{\"reason\":\"forbidden\"}]}}", "pas encore autorisées")]
+        public async Task Youtube_analytics_refuse_message_clair_et_base_ecrite(string erreur, string attendu)
+        {
+            var fab = await YoutubeConnu();
+            var h = new FauxHttp { Reponse = u => u.Contains("yta.invalid") ? (HttpStatusCode.Forbidden, erreur) : YoutubeBase(u) };
+            await using (var db = fab())
+            {
+                var r = Json(await Controleur(db).Live("youtube", Live(h, conf: ConfOauth), false, CancellationToken.None));
+                Assert.Equal("direct", r.GetProperty("etat").GetString());
+                Assert.Contains(attendu, r.GetProperty("raison").GetString());
+            }
+            await using (var db = fab())
+            {
+                Assert.Equal(50, (await db.ReseauRelevesJour.SingleAsync()).Vues);
+                Assert.Empty(await db.ReseauAnalytiquesJour.ToListAsync());
+            }
+            Assert.Single(h.Appels, u => u.Contains("yta.invalid"));    // pas d'appel par vidéo après le refus
+        }
+
+        /// <summary>Clé d'API seule (pas d'OAuth) : aucun appel Analytics, l'écran dit pourquoi.</summary>
+        [Fact]
+        public async Task Youtube_cle_api_seule_pas_d_analytics_et_raison_dite()
+        {
+            var fab = await YoutubeConnu();
+            var h = new FauxHttp { Reponse = YoutubeBase };
+            await using (var db = fab())
+                Assert.Contains("OAuth", Json(await Controleur(db).Live("youtube", Live(h), false, CancellationToken.None)).GetProperty("raison").GetString());
+            Assert.DoesNotContain(h.Appels, u => u.Contains("youtubeanalytics"));
         }
 
         [Theory]
