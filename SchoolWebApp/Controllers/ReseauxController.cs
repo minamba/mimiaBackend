@@ -234,11 +234,12 @@ namespace SchoolWebApp.Api.Controllers
         /// POST (et non GET) : l'appel écrit en base (tables Réseaux seulement, jamais de donnée de parent ou d'enfant).
         /// </summary>
         [HttpPost("{reseau}/live")]
-        public async Task<IActionResult> Live(string reseau, [FromServices] ReseauxLive live, [FromQuery] bool forcer, CancellationToken ct)
+        public async Task<IActionResult> Live(string reseau, [FromServices] ReseauxLive live, [FromQuery] bool forcer, CancellationToken ct, [FromQuery] DateOnly? du = null)
         {
             if (!await AutoriseAsync()) return Interdit();
             reseau = reseau.Trim().ToLowerInvariant().Replace('-', '_');
             if (!ReseauxLive.Reseaux.Contains(reseau)) return BadRequest(new { message = "Réseau sans lecture en direct." });
+            var depuis = reseau == "meta_ads" && du is { } debutEcran ? await PremierJourMetaOuvertAsync(debutEcran, live.Maintenant, ct) : null;
 
             var etat = await live.ActualiserAsync(reseau, async corps =>
             {
@@ -249,7 +250,7 @@ namespace SchoolWebApp.Api.Controllers
                     throw new InvalidOperationException(raison);
                 var r = await new ReseauxReleves(_db).EnregistrerAsync(corps, DateTime.UtcNow, ct, fusion: true);
                 return r.Releves;
-            }, forcer, ct);
+            }, forcer, ct, depuis);
 
             DateTime? dernier = etat.ReleveLe;
             if (etat.Etat == "repli")
@@ -267,6 +268,33 @@ namespace SchoolWebApp.Api.Controllers
                 cacheSecondes = live.CacheSecondes,
             });
         }
+
+        /// <summary>
+        /// PUBS META SANS RELEVÉ PROGRAMMÉ (10/12/2026, Min's 6089) : le 1er jour de la période de l'écran (de <paramref name="du"/>
+        /// à J-7, 90 jours au plus) qui n'a jamais été « fermé » ; null si tous le sont. J-6 → J sont toujours relus par le
+        /// direct (fenêtre du relevé programmé : les essais sont attribués jusqu'à 7 jours après le clic). Un jour j n'est
+        /// donc « fermé » que s'il a été relu à partir de j+6 (minuit, Paris), comme le dernier passage du collecteur qui
+        /// le couvrait — plus dès le lendemain (Omar, 10/12). Un jour sans aucune dépense n'a pas de ligne : il est relu
+        /// (une seule requête Meta pour toute la période, sans coût notable).
+        /// </summary>
+        private async Task<DateOnly?> PremierJourMetaOuvertAsync(DateOnly du, DateTime maintenantUtc, CancellationToken ct)
+        {
+            var jour = ReseauxLive.JourParis(maintenantUtc);
+            var debut = du < jour.AddDays(-ReseauxLive.JoursMetaMax) ? jour.AddDays(-ReseauxLive.JoursMetaMax) : du;
+            var fin = jour.AddDays(-ReseauxLive.JoursMetaToujours);
+            if (debut > fin) return null;
+            var fermes = await _db.ReseauRelevesJour.AsNoTracking()
+                .Where(r => r.Element!.Reseau == "meta_ads" && r.Jour >= debut && r.Jour <= fin)
+                .GroupBy(r => r.Jour).Select(g => new { Jour = g.Key, Dernier = g.Max(r => r.ReleveLe) })
+                .ToDictionaryAsync(x => x.Jour, x => x.Dernier, ct);
+            for (var j = debut; j <= fin; j = j.AddDays(1))
+                if (!fermes.TryGetValue(j, out var le) || le < DebutDuJourParisUtc(j.AddDays(ReseauxLive.JoursMetaToujours - 1))) return j;
+            return null;
+        }
+
+        /// <summary>Minuit (Paris) du jour donné, en UTC.</summary>
+        public static DateTime DebutDuJourParisUtc(DateOnly jour) =>
+            TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(jour.ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified), FuseauParis());
 
         // ================================================================ TIKTOK EN DIRECT (09/12/2026, Min's 5943-5954)
 
