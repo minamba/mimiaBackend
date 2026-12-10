@@ -13,11 +13,19 @@
 {
     <div class="alert">
         <ul>
-            @foreach (var error in ViewData.ModelState[string.Empty]!.Errors)
+            @foreach (var message in ViewData.ModelState[string.Empty]!.Errors.Select(e => e.ErrorMessage).Distinct())
             {
-                <li>@error.ErrorMessage</li>
+                <li>@message</li>
             }
         </ul>
+        @if (ViewData["AdresseDejaInscrite"] is true)
+        {
+            <p class="alert-liens">
+                <a asp-action="Login" asp-controller="Account" asp-route-returnUrl="@Model.ReturnUrl">Se connecter</a>
+                ·
+                <a asp-action="ForgotPassword" asp-controller="Account" asp-route-returnUrl="@Model.ReturnUrl">Mot de passe oublié ?</a>
+            </p>
+        }
     </div>
 }
 

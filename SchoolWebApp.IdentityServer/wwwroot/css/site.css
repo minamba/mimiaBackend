@@ -375,6 +375,8 @@ h1 {
 }
 
 .alert ul { margin: 0; padding-left: 18px; }
+.alert .alert-liens { margin: 8px 0 0 18px; }
+.alert .alert-liens a { color: inherit; font-weight: 600; text-decoration: underline; }
 
 .field-error {
     display: block;

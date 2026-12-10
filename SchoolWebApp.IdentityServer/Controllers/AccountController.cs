@@ -290,10 +290,14 @@ namespace SchoolWebApp.IdentityServer.Controllers
                     }
                 }
 
-                foreach (var error in result.Errors)
+                // SIGNALEMENT #140 (10/12/2026) : l'identifiant EST l'adresse, donc Identity renvoie à la fois
+                // DuplicateUserName et DuplicateEmail, traduits par la même phrase → affichée deux fois.
+                // On n'ajoute chaque message qu'une fois, et la vue propose « Se connecter » / « Mot de passe oublié ? ».
+                if (result.Errors.Any(e => e.Code is "DuplicateEmail" or "DuplicateUserName"))
                 {
-                    ModelState.AddModelError(string.Empty, TraduireErreurIdentity(error));
+                    ViewData["AdresseDejaInscrite"] = true;
                 }
+                AjouterErreursIdentity(result.Errors);
                 return View(model);
             }
 
@@ -727,10 +731,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             if (!resultat.Succeeded)
             {
-                foreach (var erreur in resultat.Errors)
-                {
-                    ModelState.AddModelError(string.Empty, TraduireErreurIdentity(erreur));
-                }
+                AjouterErreursIdentity(resultat.Errors);
                 return View(model);
             }
 
@@ -1012,7 +1013,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
             var createResult = await _userManager.CreateAsync(user);
             if (!createResult.Succeeded)
             {
-                TempData["ErreurExterne"] = string.Join(" ", createResult.Errors.Select(TraduireErreurIdentity));
+                TempData["ErreurExterne"] = string.Join(" ", createResult.Errors.Select(TraduireErreurIdentity).Distinct());
                 return RedirectToAction(nameof(Login), new { returnUrl });
             }
 
@@ -1156,6 +1157,15 @@ namespace SchoolWebApp.IdentityServer.Controllers
             return string.IsNullOrWhiteSpace(urlApplication)
                 ? RedirectToAction(nameof(Login))
                 : Redirect(urlApplication.TrimEnd('/') + "/connexion");
+        }
+
+        // Une phrase traduite n'est ajoutée qu'une fois (DuplicateUserName + DuplicateEmail = même phrase).
+        private void AjouterErreursIdentity(IEnumerable<IdentityError> erreurs)
+        {
+            foreach (var message in erreurs.Select(TraduireErreurIdentity).Distinct())
+            {
+                ModelState.AddModelError(string.Empty, message);
+            }
         }
 
         private static string TraduireErreurIdentity(IdentityError error) => error.Code switch
