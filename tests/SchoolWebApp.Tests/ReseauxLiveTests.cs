@@ -285,7 +285,9 @@ namespace SchoolWebApp.Tests
             }
             // la clé d'API part en en-tête, jamais dans l'URL
             Assert.All(h.Appels, u => Assert.DoesNotContain("cle-factice", u));
-            Assert.All(h.Entetes, e => Assert.Contains("X-Goog-Api-Key: cle-factice", e));
+            // … vers l'API seulement : jamais vers youtube.com/shorts/ (tranchage Short/vidéo, page publique)
+            Assert.All(h.Entetes, e => Assert.True(e.Contains("SOCS=CAI") ^ e.Contains("X-Goog-Api-Key: cle-factice"), e));
+            Assert.Equal(h.Appels.Count(u => u.Contains("youtube.com/shorts/")), h.Entetes.Count(e => e.Contains("SOCS=CAI")));
         }
 
         /// <summary>Journal qui capture TOUT (niveau Trace), comme le ferait la prod sans filtre.</summary>
@@ -817,6 +819,82 @@ namespace SchoolWebApp.Tests
                 Elements = [new ElementEntrant { Type = "video", IdExterne = "V1", Nom = "Vidéo", Statut = "PUBLIE", Cumule = true }],
             }, Midi.AddHours(-3), CancellationToken.None);
             return fab;
+        }
+
+        /// <summary>
+        /// ROTATION (Omar, 10/12) : un média coupé par le budget de 12 s passe EN TÊTE au clic suivant (sinon un gros compte
+        /// relirait toujours les mêmes premiers médias). Une lecture complète vide la liste des coupés.
+        /// </summary>
+        [Fact]
+        public async Task Instagram_les_medias_coupes_par_le_budget_passent_en_tete_au_clic_suivant()
+        {
+            var fab = ContexteEnMemoire.Fabrique();
+            await using (var db = fab()) await ReleveDuMatin(db);
+            var lent = true;
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/insights?") ? (HttpStatusCode.OK, "{\"data\":[{\"name\":\"reach\",\"values\":[{\"value\":5}]}]}")
+                    : u.Contains("/IG1/stories?") ? (HttpStatusCode.OK, "{\"data\":[]}") : Instagram(u),
+                AttenteUrl = u => lent && u.Contains("/M1/insights?") ? TimeSpan.FromSeconds(20) : null,
+            };
+            var t = Midi;
+            var conf = new Dictionary<string, string?>
+            {
+                ["Reseaux:Live:Instagram:IdCompte"] = "IG1", ["Reseaux:Live:Meta:Jeton"] = "jeton-factice",
+                ["Reseaux:Live:DelaiSecondes"] = "1", ["Reseaux:Live:DelaiCompletSecondes"] = "2",
+            };
+            var live = Live(h, () => t, conf);
+            Assert.Equal(["M2", "M1"], live.CoupesDAbord("instagram", new[] { "M2", "M1" }, x => x));
+
+            await using (var db = fab()) await Controleur(db).Live("instagram", live, false, CancellationToken.None);
+            Assert.Equal(["M1", "M2"], live.CoupesDAbord("instagram", new[] { "M2", "M1" }, x => x)); // M1 coupé → en tête
+
+            lent = false;
+            t = Midi.AddMinutes(5);
+            var avant = h.Appels.Count;
+            await using (var db = fab()) await Controleur(db).Live("instagram", live, false, CancellationToken.None);
+            Assert.Contains("/M1/insights?", h.Appels.Skip(avant).First(u => u.Contains("/insights?")));    // relu en premier
+            Assert.Equal(["M2", "M1"], live.CoupesDAbord("instagram", new[] { "M2", "M1" }, x => x)); // lecture complète : plus de coupé
+        }
+
+        /// <summary>
+        /// SHORTS SANS LE JOURNAL DU VPS (Omar, 10/12) : youtube.com/shorts/ID répond 200 → Short (lien /shorts/), 303 → vidéo ;
+        /// pas de réponse claire (404) → règle de repli (≤ 3 min ET « #Shorts »). Une vidéo tranchée n'est plus redemandée.
+        /// </summary>
+        [Fact]
+        public async Task Youtube_short_tranche_par_youtube_com_shorts_sans_journal()
+        {
+            var fab = await YoutubeConnu();
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/playlistItems?") ? (HttpStatusCode.OK, "{\"items\":[{\"contentDetails\":{\"videoId\":\"V1\"}},{\"contentDetails\":{\"videoId\":\"V2\"}},{\"contentDetails\":{\"videoId\":\"V3\"}}]}")
+                    : u.Contains("/videos?") ? (HttpStatusCode.OK, "{\"items\":[" +
+                        "{\"id\":\"V1\",\"snippet\":{\"title\":\"Vidéo\",\"publishedAt\":\"2026-12-06T09:00:00Z\"},\"contentDetails\":{\"duration\":\"PT2M\"},\"statistics\":{\"viewCount\":\"50\"}}," +
+                        "{\"id\":\"V2\",\"snippet\":{\"title\":\"Astuce sans hashtag\",\"publishedAt\":\"2026-12-07T09:00:00Z\"},\"contentDetails\":{\"duration\":\"PT40S\"},\"statistics\":{\"viewCount\":\"9\"}}," +
+                        "{\"id\":\"V3\",\"snippet\":{\"title\":\"Cours #shorts\",\"publishedAt\":\"2026-12-07T10:00:00Z\"},\"contentDetails\":{\"duration\":\"PT50S\"},\"statistics\":{\"viewCount\":\"7\"}}]}")
+                    : u.Contains("youtube.com/shorts/V1") ? (HttpStatusCode.SeeOther, "")
+                    : u.Contains("youtube.com/shorts/V2") ? (HttpStatusCode.OK, "")
+                    : YoutubeBase(u),   // V3 : 404 → repli
+            };
+            var t = Midi;
+            var live = Live(h, () => t);
+            await using (var db = fab())
+                Assert.Equal("direct", Json(await Controleur(db).Live("youtube", live, false, CancellationToken.None)).GetProperty("etat").GetString());
+            await using (var db = fab())
+            {
+                var el = await db.ReseauElements.Where(e => e.Reseau == "youtube").ToDictionaryAsync(e => e.IdExterne);
+                Assert.Equal("video", el["V1"].Type);
+                Assert.Equal("short", el["V2"].Type);                                  // la règle de repli aurait dit « video »
+                Assert.Equal("https://www.youtube.com/shorts/V2", el["V2"].Lien);
+                Assert.Equal("short", el["V3"].Type);                                  // repli : ≤ 3 min ET #shorts
+            }
+            Assert.Contains(h.Entetes, e => e.Contains("SOCS=CAI"));
+            var heads = h.Appels.Count(u => u.Contains("youtube.com/shorts/"));
+            Assert.Equal(3, heads);
+
+            t = Midi.AddMinutes(5);
+            await using (var db = fab()) await Controleur(db).Live("youtube", live, false, CancellationToken.None);
+            Assert.Equal(heads + 1, h.Appels.Count(u => u.Contains("youtube.com/shorts/"))); // V1/V2 tranchées : seule V3 est redemandée
         }
 
         /// <summary>YouTube niveau 2 en direct : Analytics (même jeton OAuth) → tables analytiques vidéo et chaîne, sources nommées.</summary>

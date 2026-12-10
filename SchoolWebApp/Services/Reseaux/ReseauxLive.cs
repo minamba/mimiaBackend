@@ -53,6 +53,23 @@ namespace SchoolWebApp.Api.Services.Reseaux
         /// <summary>Pages de 500 pubs suivies au plus (paging.next) : borne contre une boucle sans fin.</summary>
         public const int PagesPubsMax = 10;
         private (string Jeton, DateTime Expire)? _jetonGoogle;
+        /// <summary>
+        /// ROTATION (Omar, 10/12) : par réseau, les éléments dont le complément (insights, Analytics) a été COUPÉ par le budget
+        /// au dernier clic. Ils passent EN TÊTE au clic suivant : un gros compte finit par tout relire, au lieu de toujours
+        /// relire les mêmes premiers éléments.
+        /// </summary>
+        private readonly ConcurrentDictionary<string, HashSet<string>> _coupes = new();
+        /// <summary>Short ou vidéo, déjà tranché par youtube.com/shorts/ID (ne change pas) : un seul appel par vidéo et par démarrage.</summary>
+        private readonly ConcurrentDictionary<string, bool> _shorts = new();
+
+        /// <summary>Les éléments coupés au dernier clic d'abord, l'ordre d'origine ensuite (tri stable).</summary>
+        public List<T> CoupesDAbord<T>(string reseau, IEnumerable<T> elements, Func<T, string?> id)
+        {
+            var coupes = _coupes.TryGetValue(reseau, out var c) ? c : [];
+            return elements.OrderBy(e => id(e) is { } i && coupes.Contains(i) ? 0 : 1).ToList();
+        }
+
+        private void RetenirCoupes(string reseau, IEnumerable<string> ids) => _coupes[reseau] = ids.ToHashSet();
 
         public ReseauxLive(IHttpClientFactory http, IConfiguration config, ILogger<ReseauxLive> logger, Func<DateTime>? maintenant = null)
         {
@@ -341,7 +358,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             var echecs = 0;
             using (var file = new SemaphoreSlim(AppelsParallelesMax))
             {
-                var taches = liste.Where(x => Texte(x.M, "id") is not null).Select(async x =>
+                var taches = CoupesDAbord("instagram", liste, x => Texte(x.M, "id")).Where(x => Texte(x.M, "id") is not null).Select(async x =>
                 {
                     var idm = Texte(x.M, "id")!;
                     await file.WaitAsync(ctComplet);
@@ -359,6 +376,10 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 catch (OperationCanceledException) when (ctComplet.IsCancellationRequested) { } // budget écoulé : on garde ce qui est arrivé
             }
             var manquants = liste.Count(x => Texte(x.M, "id") is { } i && !insights.ContainsKey(i)) - echecs;
+            // les échecs (refus) ne sont pas « coupés » : seuls les médias jamais atteints passent en tête au prochain clic
+            if (ctComplet.IsCancellationRequested)
+                RetenirCoupes("instagram", liste.Select(x => Texte(x.M, "id")).OfType<string>().Where(i => !insights.ContainsKey(i)));
+            else RetenirCoupes("instagram", []);
             if (droitManquant) avertissements.Add("insights Instagram : droit instagram_manage_insights manquant (j’aime et commentaires seulement)");
             else if (manquants > 0) avertissements.Add($"insights Instagram partiels (délai de {DelaiCompletSecondes} s) : {manquants} média(s) gardent le dernier relevé");
             if (echecs > 0) avertissements.Add($"insights Instagram refusés pour {echecs} média(s)");
@@ -447,8 +468,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
 
         /// <summary>
         /// YouTube Data v3 : la chaîne (abonnés, vidéos, vues totales) et les vidéos des 90 derniers jours (vues, j'aime,
-        /// commentaires). Le type short/video d'une vidéo DÉJÀ connue ne change pas (fusion) ; une vidéo nouvelle prend la
-        /// règle de repli du collecteur (≤ 180 s ET « #Shorts » dans le titre).
+        /// commentaires). Le type short/video d'une vidéo DÉJÀ connue ne change pas (fusion) ; une vidéo nouvelle est tranchée
+        /// par youtube.com/shorts/ID (<see cref="TrancherShortsAsync"/>), sinon par la règle de repli du collecteur
+        /// (≤ 180 s ET « #Shorts » dans le titre).
         /// </summary>
         private async Task<CorpsReleves> LireYoutubeAsync(CancellationToken ct, CancellationToken ctComplet)
         {
@@ -471,9 +493,14 @@ namespace SchoolWebApp.Api.Services.Reseaux
 
             var elements = new List<ElementEntrant>();
             var releves = new List<ReleveEntrant>();
+            Task verifShorts = Task.CompletedTask;
             if (ids.Count > 0)
             {
                 using var videos = await GetAsync($"{api}/videos?part=snippet,statistics,contentDetails&id={string.Join(',', ids)}", ct, bearer, cle);
+                // Short ou vidéo : youtube.com/shorts/ID (le journal youtube.jsonl n'existe que sur le VPS), dans le budget
+                // des compléments ; pas de réponse claire → règle de repli. Lancé ici, attendu après YouTube Analytics.
+                var aTrancher = videos.RootElement.GetProperty("items").EnumerateArray().Select(v => Texte(v, "id")).OfType<string>().ToList();
+                verifShorts = TrancherShortsAsync(aTrancher, ctComplet);
                 foreach (var v in videos.RootElement.GetProperty("items").EnumerateArray())
                 {
                     var idv = Texte(v, "id")!;
@@ -499,6 +526,13 @@ namespace SchoolWebApp.Api.Services.Reseaux
             }
 
             var (niveau2, videosJour, chaineJour) = await LireYoutubeAnalyticsAsync(bearer, jour, elements, ctComplet);
+            await verifShorts; // ne lève jamais (budget écoulé = règle de repli)
+            foreach (var e in elements)
+                if (_shorts.TryGetValue(e.IdExterne!, out var estShort))
+                {
+                    e.Type = estShort ? "short" : "video";
+                    e.Lien = estShort ? $"https://www.youtube.com/shorts/{e.IdExterne}" : $"https://www.youtube.com/watch?v={e.IdExterne}";
+                }
             return new CorpsReleves
             {
                 Version = 1, Reseau = "youtube", Source = "site-live", Niveau2 = niveau2,
@@ -514,6 +548,38 @@ namespace SchoolWebApp.Api.Services.Reseaux
                     },
                 ],
             };
+        }
+
+        /// <summary>
+        /// SHORT OU VIDÉO sans le journal du VPS (Omar, 10/12) : même règle que le collecteur — youtube.com/shorts/ID répond
+        /// 200 pour un Short et redirige (303) vers /watch sinon (cookie SOCS, sinon page de consentement). Redirection suivie
+        /// par le client : la page finale dit le type. Pas de réponse claire, refus ou budget écoulé : rien n'est retenu
+        /// (règle de repli ≤ 3 min ET « #Shorts »). Une vidéo tranchée ne l'est qu'une fois (mémoire du service).
+        /// </summary>
+        private async Task TrancherShortsAsync(List<string> ids, CancellationToken ctComplet)
+        {
+            var hote = Conf("Youtube:HoteShorts") ?? "https://www.youtube.com";
+            using var file = new SemaphoreSlim(AppelsParallelesMax);
+            var taches = ids.Where(i => !_shorts.ContainsKey(i)).Select(async id =>
+            {
+                try
+                {
+                    await file.WaitAsync(ctComplet);
+                    try
+                    {
+                        using var req = new HttpRequestMessage(HttpMethod.Head, $"{hote}/shorts/{Uri.EscapeDataString(id)}");
+                        req.Headers.TryAddWithoutValidation("Cookie", "SOCS=CAI");
+                        using var rep = await _http.CreateClient(NomClient).SendAsync(req, ctComplet);
+                        var chemin = (rep.RequestMessage ?? req).RequestUri?.AbsolutePath ?? "";
+                        var code = (int)rep.StatusCode;
+                        if (code is >= 300 and < 400 || (rep.IsSuccessStatusCode && chemin.StartsWith("/watch", StringComparison.Ordinal))) _shorts[id] = false;
+                        else if (rep.IsSuccessStatusCode && chemin.StartsWith("/shorts/", StringComparison.Ordinal)) _shorts[id] = true;
+                    }
+                    finally { file.Release(); }
+                }
+                catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { } // repli
+            }).ToList();
+            await Task.WhenAll(taches);
         }
 
         /// <summary>Sources de vues YouTube Analytics → noms du collecteur (mêmes clés en base).</summary>
@@ -593,7 +659,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 var echecs = 0;
                 using (var file = new SemaphoreSlim(AppelsParallelesMax))
                 {
-                    var taches = elements.Select(async e =>
+                    var taches = CoupesDAbord("youtube", elements, e => e.IdExterne).Select(async e =>
                     {
                         var debut = e.PublieLe is { } p && JourParis(p) > debutMin ? JourParis(p) : debutMin;
                         if (debut > jour) return;
@@ -634,6 +700,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
                     catch (OperationCanceledException) when (ctComplet.IsCancellationRequested) { }
                 }
                 var manquantes = elements.Count - parVideo.Count - echecs;
+                RetenirCoupes("youtube", ctComplet.IsCancellationRequested ? elements.Select(e => e.IdExterne!).Where(i => !parVideo.ContainsKey(i)) : []);
                 if (manquantes > 0 || echecs > 0)
                     _avertissementLecture["youtube"] = $"statistiques détaillées partielles : {manquantes + echecs} vidéo(s) gardent le dernier relevé"
                         + (manquantes > 0 ? $" (délai de {DelaiCompletSecondes} s)" : "");
