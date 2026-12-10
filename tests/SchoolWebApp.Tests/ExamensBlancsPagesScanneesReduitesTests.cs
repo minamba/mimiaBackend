@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Anthropic;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -198,6 +199,53 @@ namespace SchoolWebApp.Tests
             using var pdf = PdfDocument.Open(builder.Build());
 
             Assert.Null(LecteurExamensBlancs.ImageReduiteDeLaPage(pdf, 1));
+        }
+
+        /// <summary>Journal de test : garde chaque message écrit, avec son exception.</summary>
+        private sealed class JournalCapture : ILogger
+        {
+            public readonly List<(LogLevel Niveau, string Message, Exception? Exception)> Lignes = [];
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                => Lignes.Add((logLevel, formatter(state, exception), exception));
+        }
+
+        /// <summary>
+        /// CONTRÔLE OMAR (10/12/2026) : un échec de la réduction n'est plus avalé en silence. Échec forcé (page
+        /// inexistante → exception) : null comme avant (repli PDF), ET un avertissement avec examen, document, page,
+        /// type et message de l'exception.
+        /// </summary>
+        [Fact]
+        public void Echec_de_reduction_journalise_puis_repli()
+        {
+            var builder = new PdfDocumentBuilder();
+            builder.AddPage(595, 842).AddJpeg(JpegLourd(200, 200), new PdfRectangle(0, 0, 595, 842));
+            using var pdf = PdfDocument.Open(builder.Build());
+            var journal = new JournalCapture();
+
+            Assert.Null(LecteurExamensBlancs.ImageReduiteDeLaPage(pdf, 2, journal, examenBlancId: 11, documentId: 87));
+
+            var ligne = Assert.Single(journal.Lignes);
+            Assert.Equal(LogLevel.Warning, ligne.Niveau);
+            Assert.NotNull(ligne.Exception);
+            Assert.Contains("Examen blanc 11, document 87, page 2", ligne.Message);
+            Assert.Contains("ECHOUEE", ligne.Message);
+            Assert.Contains(ligne.Exception!.GetType().Name, ligne.Message);
+            Assert.Contains(ligne.Exception.Message, ligne.Message);
+        }
+
+        /// <summary>Réduction réussie : aucun avertissement.</summary>
+        [Fact]
+        public void Reduction_reussie_sans_avertissement()
+        {
+            var builder = new PdfDocumentBuilder();
+            builder.AddPage(595, 842).AddJpeg(JpegLourd(2400, 3000), new PdfRectangle(0, 0, 595, 842));
+            using var pdf = PdfDocument.Open(builder.Build());
+            var journal = new JournalCapture();
+
+            Assert.NotNull(LecteurExamensBlancs.ImageReduiteDeLaPage(pdf, 1, journal, 11, 87));
+            Assert.Empty(journal.Lignes);
         }
 
         /// <summary>

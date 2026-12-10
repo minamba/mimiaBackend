@@ -9,6 +9,7 @@ using SchoolWebApp.Domain.Repositories;
 using SchoolWebApp.Domain.Services;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Graphics.Colors;
+using UglyToad.PdfPig.Tokens;
 using UglyToad.PdfPig.Writer;
 
 namespace SchoolWebApp.Api.Services
@@ -116,7 +117,7 @@ namespace SchoolWebApp.Api.Services
                     }
 
                     var texte = typeMime == ValidationPieceJointe.TypePdf
-                        ? await LirePdfAsync(fluxPdf ?? new MemoryStream(octets!, writable: false), document.NomFichier, ct)
+                        ? await LirePdfAsync(fluxPdf ?? new MemoryStream(octets!, writable: false), document, ct)
                         : await _transcripteur.TranscrireAsync(octets!, typeMime, document.NomFichier, "transcription-examen-blanc", ct);
 
                     if (string.IsNullOrWhiteSpace(texte)) texte = DocumentControle.MentionVide;
@@ -162,8 +163,9 @@ namespace SchoolWebApp.Api.Services
         /// Le texte d'un PDF : page par page, extrait sans modèle quand la page en porte ; les pages scannées sont lues
         /// par le modèle, par paquets de pages consécutives, puis remises à leur place.
         /// </summary>
-        private async Task<string> LirePdfAsync(Stream source, string nom, CancellationToken ct)
+        private async Task<string> LirePdfAsync(Stream source, DocumentALire document, CancellationToken ct)
         {
+            var nom = document.NomFichier;
             using var pdf = PdfDocument.Open(source);
             var pages = new string?[pdf.NumberOfPages + 1];
             var scannees = new List<int>();
@@ -209,7 +211,7 @@ namespace SchoolWebApp.Api.Services
                 var typeMime = ValidationPieceJointe.TypePdf;
 
                 if (paquet.Count == 1 && aReduire.Contains(paquet[0])
-                    && ImageReduiteDeLaPage(pdf, paquet[0]) is { } reduite
+                    && ImageReduiteDeLaPage(pdf, paquet[0], _logger, document.ExamenBlancId, document.Id) is { } reduite
                     && reduite.Length <= TranscripteurDocuments.OctetsMaxParEnvoi)
                 {
                     _logger.LogInformation("Page {Page} scannee lue en image reduite ({Octets} octets).", paquet[0], reduite.Length);
@@ -275,14 +277,22 @@ namespace SchoolWebApp.Api.Services
         /// PLUSIEURS images utiles (contrôle Omar, 10/12/2026 : n'envoyer que la plus grande perdait les autres sans
         /// le dire → la page repart en PDF entier, chemin de 95c5b72).
         /// </summary>
-        internal static byte[]? ImageReduiteDeLaPage(PdfDocument pdf, int numero)
+        /// <remarks>
+        /// ÉCHEC JOURNALISÉ (contrôle Omar, 10/12/2026) : une exception (mémoire, image indécodable…) n'est plus
+        /// avalée en silence — sans trace, la page repartait en PDF puis finissait « trop lourde », message trompeur.
+        /// Elle est écrite au journal (examen, document, page, filtre, espace couleur, type et message), puis repli
+        /// comme avant (null → PDF de la page).
+        /// </remarks>
+        internal static byte[]? ImageReduiteDeLaPage(
+            PdfDocument pdf, int numero, ILogger? journal = null, int examenBlancId = 0, int documentId = 0)
         {
+            UglyToad.PdfPig.Content.IPdfImage? image = null;
             try
             {
                 var page = pdf.GetPage(numero);
                 var aire = page.Width * page.Height;
                 var images = page.GetImages().ToList();
-                var image = images.MaxBy(i => i.Bounds.Width * i.Bounds.Height);
+                image = images.MaxBy(i => i.Bounds.Width * i.Bounds.Height);
                 if (image is null || aire <= 0 || image.Bounds.Width * image.Bounds.Height < aire / 2) return null;
 
                 // UNE SEULE IMAGE UTILE : la plus grande porte au moins 90 % du poids des images de la page, et les
@@ -300,9 +310,28 @@ namespace SchoolWebApp.Api.Services
                 if (reduite is null && image.TryGetPng(out var png)) reduite = ReducteurImages.Reduire(png);
                 return reduite;
             }
+            catch (Exception ex)
+            {
+                journal?.LogWarning(ex,
+                    "Examen blanc {ExamenBlancId}, document {Id}, page {Page} : reduction de l'image ECHOUEE "
+                    + "(filtre {Filtre}, espace couleur {EspaceCouleur}, {Largeur}x{Hauteur}) : {TypeException} {Message}. Repli : PDF de la page.",
+                    examenBlancId, documentId, numero, Filtre(image), image?.ColorSpaceDetails?.Type.ToString() ?? "?",
+                    image?.WidthInSamples, image?.HeightInSamples, ex.GetType().Name, ex.Message);
+                return null;
+            }
+        }
+
+        private static string Filtre(UglyToad.PdfPig.Content.IPdfImage? image)
+        {
+            try
+            {
+                return image?.ImageDictionary is { } dico && dico.TryGet(NameToken.Filter, out var filtre)
+                    ? filtre.ToString() ?? "?"
+                    : "aucun";
+            }
             catch (Exception)
             {
-                return null;
+                return "?";
             }
         }
 

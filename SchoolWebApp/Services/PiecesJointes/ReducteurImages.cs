@@ -37,52 +37,47 @@ namespace SchoolWebApp.Api.Services.PiecesJointes
             if (largeur <= 0 || hauteur <= 0 || composantes is not (1 or 3)) return null;
             if (pixels.Length < (long)largeur * hauteur * composantes) return null;
 
-            try
+            // Pas de catch ici (contrôle Omar, 10/12/2026) : une exception remonte à l'appelant, qui la JOURNALISE
+            // (LecteurExamensBlancs.ImageReduiteDeLaPage) puis se replie ; l'avaler masquait la vraie cause.
+            var k = Math.Max(1, (int)Math.Ceiling((double)Math.Max(largeur, hauteur) / CoteMax));
+            var l = (largeur + k - 1) / k;
+            var h = (hauteur + k - 1) / k;
+            var sortieComp = composantes == 1 ? 1 : 4;
+            var sortie = new byte[l * h * sortieComp];
+            var sommes = new int[l * composantes];
+            var ligne = largeur * composantes;
+
+            for (var yo = 0; yo < h; yo++)
             {
-                var k = Math.Max(1, (int)Math.Ceiling((double)Math.Max(largeur, hauteur) / CoteMax));
-                var l = (largeur + k - 1) / k;
-                var h = (hauteur + k - 1) / k;
-                var sortieComp = composantes == 1 ? 1 : 4;
-                var sortie = new byte[l * h * sortieComp];
-                var sommes = new int[l * composantes];
-                var ligne = largeur * composantes;
-
-                for (var yo = 0; yo < h; yo++)
+                Array.Clear(sommes);
+                var y0 = yo * k;
+                var y1 = Math.Min(hauteur, y0 + k);
+                for (var y = y0; y < y1; y++)
                 {
-                    Array.Clear(sommes);
-                    var y0 = yo * k;
-                    var y1 = Math.Min(hauteur, y0 + k);
-                    for (var y = y0; y < y1; y++)
+                    var src = pixels.Slice(y * ligne, ligne);
+                    for (var x = 0; x < largeur; x++)
                     {
-                        var src = pixels.Slice(y * ligne, ligne);
-                        for (var x = 0; x < largeur; x++)
-                        {
-                            var b = (x / k) * composantes;
-                            var s = x * composantes;
-                            for (var c = 0; c < composantes; c++) sommes[b + c] += src[s + c];
-                        }
-                    }
-
-                    for (var xo = 0; xo < l; xo++)
-                    {
-                        var n = (y1 - y0) * (Math.Min(largeur, (xo + 1) * k) - xo * k);
-                        var d = (yo * l + xo) * sortieComp;
-                        for (var c = 0; c < composantes; c++) sortie[d + c] = (byte)(sommes[xo * composantes + c] / n);
-                        if (sortieComp == 4) sortie[d + 3] = 255;
+                        var b = (x / k) * composantes;
+                        var s = x * composantes;
+                        for (var c = 0; c < composantes; c++) sommes[b + c] += src[s + c];
                     }
                 }
 
-                var info = new SKImageInfo(l, h, composantes == 1 ? SKColorType.Gray8 : SKColorType.Rgba8888, SKAlphaType.Opaque);
-                using var bitmap = new SKBitmap(info);
-                System.Runtime.InteropServices.Marshal.Copy(sortie, 0, bitmap.GetPixels(), sortie.Length);
-                using var image = SKImage.FromBitmap(bitmap);
-                using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, QualiteJpeg);
-                return jpeg?.ToArray();
+                for (var xo = 0; xo < l; xo++)
+                {
+                    var n = (y1 - y0) * (Math.Min(largeur, (xo + 1) * k) - xo * k);
+                    var d = (yo * l + xo) * sortieComp;
+                    for (var c = 0; c < composantes; c++) sortie[d + c] = (byte)(sommes[xo * composantes + c] / n);
+                    if (sortieComp == 4) sortie[d + 3] = 255;
+                }
             }
-            catch (Exception)
-            {
-                return null;
-            }
+
+            var info = new SKImageInfo(l, h, composantes == 1 ? SKColorType.Gray8 : SKColorType.Rgba8888, SKAlphaType.Opaque);
+            using var bitmap = new SKBitmap(info);
+            System.Runtime.InteropServices.Marshal.Copy(sortie, 0, bitmap.GetPixels(), sortie.Length);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, QualiteJpeg);
+            return jpeg?.ToArray();
         }
 
         /// <summary>Le JPEG réduit, ou null si l'image ne se décode pas (format inconnu de Skia, JPEG 2000, JBIG2…).</summary>
