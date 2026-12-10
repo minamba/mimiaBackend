@@ -65,7 +65,7 @@ namespace SchoolWebApp.Tests
         /// Un Word comme celui de la maman : une grande photo (à réduire), une petite icône (à écarter), la même photo
         /// en version de secours VML (doublon), un lien externe (ignoré), une seconde photo, du texte en option.
         /// </summary>
-        private static byte[] Word(string texte = "")
+        internal static byte[] Word(string texte = "")
         {
             var corps = Blip("rId1")
                 + "<w:p><w:r><w:pict><v:shape><v:imagedata r:id=\"rId1\"/></v:shape></w:pict></w:r></w:p>"
@@ -89,7 +89,7 @@ namespace SchoolWebApp.Tests
         [Fact]
         public void Un_word_fait_d_images_rend_ses_images_dans_l_ordre_sans_icone_ni_doublon()
         {
-            var images = ExtracteurTexteOffice.Images(Word(), ExtracteurTexteOffice.TypeWord);
+            var images = ExtracteurTexteOffice.Images(Word(), ExtracteurTexteOffice.TypeWord, actif: true);
 
             Assert.Equal(2, images.Count);
 
@@ -110,7 +110,7 @@ namespace SchoolWebApp.Tests
         [Fact]
         public void Le_plafond_d_images_est_tenu()
         {
-            var images = ExtracteurTexteOffice.Images(Word(), ExtracteurTexteOffice.TypeWord, max: 1);
+            var images = ExtracteurTexteOffice.Images(Word(), ExtracteurTexteOffice.TypeWord, max: 1, actif: true);
             Assert.Single(images);
         }
 
@@ -144,7 +144,7 @@ namespace SchoolWebApp.Tests
             });
 
             Assert.False(ExtracteurTexteOffice.ALireEnImages(docx, ExtracteurTexteOffice.TypeWord, string.Empty));
-            Assert.Empty(ExtracteurTexteOffice.Images(docx, ExtracteurTexteOffice.TypeWord));
+            Assert.Empty(ExtracteurTexteOffice.Images(docx, ExtracteurTexteOffice.TypeWord, actif: true));
         }
 
         [Fact]
@@ -164,7 +164,7 @@ namespace SchoolWebApp.Tests
                 ["ppt/media/deux.png"] = Png(200, 100, SKColors.Black),
             });
 
-            var images = ExtracteurTexteOffice.Images(pptx, ExtracteurTexteOffice.TypePowerPoint);
+            var images = ExtracteurTexteOffice.Images(pptx, ExtracteurTexteOffice.TypePowerPoint, actif: true);
 
             Assert.Equal(2, images.Count);
             using var premiere = SKBitmap.Decode(images[0].Octets);
@@ -181,7 +181,7 @@ namespace SchoolWebApp.Tests
                 ["word/media/x.png"] = Png(3000, 200, SKColors.Transparent),
             });
 
-            var image = Assert.Single(ExtracteurTexteOffice.Images(docx, ExtracteurTexteOffice.TypeWord));
+            var image = Assert.Single(ExtracteurTexteOffice.Images(docx, ExtracteurTexteOffice.TypeWord, actif: true));
             using var bitmap = SKBitmap.Decode(image.Octets);
             var pixel = bitmap.GetPixel(10, 10);
             Assert.True(pixel.Red > 240 && pixel.Green > 240 && pixel.Blue > 240, $"pixel {pixel}");

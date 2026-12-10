@@ -22,6 +22,9 @@ using SchoolWebApp.Domain.Services.impl;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Usages de Skia des séances : éteints sauf réglage explicite (10/12/2026, voir ReglagesSkia).
+ReglagesSkia.Charger(builder.Configuration);
+
 // ---------------------------------------------------------------------------
 // RÉGLAGES PROPRES AU SERVEUR (09/12/2026)
 //

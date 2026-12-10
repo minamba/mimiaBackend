@@ -90,9 +90,15 @@ namespace SchoolWebApp.Api.Services.PiecesJointes
         /// les formats que le modèle ne lit pas (EMF, WMF, TIFF…) écartés s'ils ne se décodent pas. Au plus
         /// <paramref name="max"/>. Excel n'en rend aucune.
         /// </summary>
-        public static List<ImageOffice> Images(byte[] octets, string typeMime, int max = ImagesMax)
+        /// <remarks>
+        /// <paramref name="actif"/> absent = <see cref="ReglagesSkia.ImagesOffice"/>. Éteint : aucune image, sans
+        /// appeler Skia (la prod d'avant le 10/12, où chaque décodage échouait). Les examens blancs passent true.
+        /// </remarks>
+        public static List<ImageOffice> Images(byte[] octets, string typeMime, int max = ImagesMax, bool? actif = null)
         {
             var sortie = new List<ImageOffice>();
+            if (!(actif ?? ReglagesSkia.ImagesOffice)) return sortie;
+
             using var archive = new ZipArchive(new MemoryStream(octets, writable: false), ZipArchiveMode.Read);
 
             foreach (var nom in EntreesImages(archive, typeMime))

@@ -67,13 +67,18 @@ namespace SchoolWebApp.Api.Services.PiecesJointes
         /// UN WORD OU UN POWERPOINT (28/11/2026) : son texte, sans modèle ;
         /// s'il n'en a presque pas, ses images, lues une à une. Jamais vide :
         /// sans rien de lisible, <see cref="DocumentControle.MentionSansContenu"/>.
+        ///
+        /// <paramref name="imagesOffice"/> : lire les images d'un Word/PowerPoint
+        /// (Skia). Absent = <see cref="ReglagesSkia.ImagesOffice"/> (éteint par
+        /// défaut, 10/12/2026) ; les examens blancs passent true.
         /// </summary>
         public async Task<string?> TranscrireAsync(
-            byte[] donnees, string typeMime, string nomFichier, string origine, CancellationToken ct)
+            byte[] donnees, string typeMime, string nomFichier, string origine, CancellationToken ct,
+            bool? imagesOffice = null)
         {
             if (ExtracteurTexteOffice.EstOffice(typeMime))
             {
-                return await TranscrireOfficeAsync(donnees, typeMime, nomFichier, origine, ct);
+                return await TranscrireOfficeAsync(donnees, typeMime, nomFichier, origine, imagesOffice, ct);
             }
 
             return await LireAsync(donnees, typeMime, origine, nomFichier, ct);
@@ -86,12 +91,12 @@ namespace SchoolWebApp.Api.Services.PiecesJointes
         /// crèveraient.
         /// </summary>
         private async Task<string> TranscrireOfficeAsync(
-            byte[] donnees, string typeMime, string nomFichier, string origine, CancellationToken ct)
+            byte[] donnees, string typeMime, string nomFichier, string origine, bool? imagesOffice, CancellationToken ct)
         {
             var texte = ExtracteurTexteOffice.Extraire(donnees, typeMime).Trim();
             if (ExtracteurTexteOffice.TexteSuffisant(texte)) return texte;
 
-            var images = ExtracteurTexteOffice.Images(donnees, typeMime);
+            var images = ExtracteurTexteOffice.Images(donnees, typeMime, actif: imagesOffice);
             if (images.Count == 0) return texte.Length > 0 ? texte : DocumentControle.MentionSansContenu;
 
             var sortie = new StringBuilder();

@@ -46,9 +46,12 @@ namespace SchoolWebApp.Api.Services
         /// Un échec n'est jamais fatal : l'appelant retombe sur le comportement
         /// d'avant — pas d'image pour ce tour — et le cours continue.
         /// </summary>
-        public static byte[]? EnPng(byte[]? svg)
+        public static byte[]? EnPng(byte[]? svg, bool? actif = null)
         {
             if (svg is not { Length: > 0 }) return null;
+
+            // Éteint (ReglagesSkia.PlanchesSeances) : null sans appeler Skia, la prod d'avant le 10/12.
+            if (!(actif ?? ReglagesSkia.PlanchesSeances)) return null;
 
             try
             {
@@ -159,7 +162,7 @@ namespace SchoolWebApp.Api.Services
         /// chacun avec sa règle, et l'un des deux oubliait les SVG vectoriels.
         /// </summary>
         public static (byte[] Donnees, string TypeMime)? PourLaVision(
-            byte[]? donnees, string? typeMime)
+            byte[]? donnees, string? typeMime, bool? actif = null)
         {
             if (donnees is not { Length: > 0 }) return null;
 
@@ -173,7 +176,7 @@ namespace SchoolWebApp.Api.Services
             var embarquee = ImageEmbarqueeSvg.Extraire(donnees);
             if (embarquee is { } image) return image;
 
-            var png = EnPng(donnees);
+            var png = EnPng(donnees, actif);
             return png is null ? null : (png, "image/png");
         }
     }

@@ -66,10 +66,15 @@ namespace SchoolWebApp.Api.Services
         /// Les octets de la planche avec une cible à l'endroit montré, ou les
         /// octets d'origine si le dessin échoue — un format inattendu ne doit
         /// pas priver le professeur de l'image.
+        ///
+        /// <paramref name="actif"/> absent = <see cref="ReglagesSkia.PlanchesSeances"/>.
+        /// Éteint : les octets d'origine, sans appeler Skia (la prod d'avant le 10/12).
         /// </summary>
         public static (byte[] Donnees, string TypeMime) Marquer(
-            byte[] donnees, double x, double y)
+            byte[] donnees, double x, double y, bool? actif = null)
         {
+            if (!(actif ?? ReglagesSkia.PlanchesSeances)) return (donnees, "image/png");
+
             try
             {
                 using var origine = SKBitmap.Decode(donnees);

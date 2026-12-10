@@ -118,7 +118,7 @@ namespace SchoolWebApp.Api.Services
 
                     var texte = typeMime == ValidationPieceJointe.TypePdf
                         ? await LirePdfAsync(fluxPdf ?? new MemoryStream(octets!, writable: false), document, ct)
-                        : await _transcripteur.TranscrireAsync(octets!, typeMime, document.NomFichier, "transcription-examen-blanc", ct);
+                        : await _transcripteur.TranscrireAsync(octets!, typeMime, document.NomFichier, "transcription-examen-blanc", ct, imagesOffice: true);
 
                     if (string.IsNullOrWhiteSpace(texte)) texte = DocumentControle.MentionVide;
                     if (texte.Length > CaracteresMax) texte = texte[..CaracteresMax];
