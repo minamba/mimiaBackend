@@ -71,7 +71,8 @@ namespace SchoolWebApp.Tests
             return builder.Build();
         }
 
-        private static (LecteurExamensBlancs, FauxModele, Mock<IExamenBlancRepository>) Lecteur(DocumentALire document, byte[] octets)
+        private static (LecteurExamensBlancs, FauxModele, Mock<IExamenBlancRepository>) Lecteur(
+            DocumentALire document, byte[] octets, IStockageExamensBlancs? stockageImpose = null)
         {
             var modele = new FauxModele();
             var client = new AnthropicClient { ApiKey = "test-sans-cle", HttpClient = new HttpClient(modele), MaxRetries = 0 };
@@ -86,7 +87,7 @@ namespace SchoolWebApp.Tests
             stockage.Setup(s => s.LireAsync(document.Chemin, It.IsAny<CancellationToken>())).ReturnsAsync(octets);
 
             var lecteur = new LecteurExamensBlancs(
-                client, options, journal, transcripteur, stockage.Object, examens.Object,
+                client, options, journal, transcripteur, stockageImpose ?? stockage.Object, examens.Object,
                 new Mock<IMaitriseRepository>().Object, NullLogger<LecteurExamensBlancs>.Instance);
 
             return (lecteur, modele, examens);
@@ -253,6 +254,113 @@ namespace SchoolWebApp.Tests
             var envoi = Assert.Single(modele.Envois);
             Assert.True(envoi.Image);
             Assert.False(envoi.Pdf);
+        }
+
+        // ------------------------------------------------------------------ scans en PIXELS BRUTS (Aperçu macOS)
+
+        /// <summary>
+        /// Un PDF comme les documents 87/88 (153 et 164 Mo, Aperçu macOS) : chaque page = UNE image FlateDecode
+        /// (pixels bruts compressés, PAS un JPEG), 8 bits, espace ICCBased à 3 composantes. Bruit = incompressible.
+        /// </summary>
+        private static byte[] PdfDeScansFlate(int largeur, int hauteur, int pages, int amplitude = 256)
+        {
+            using var o = new MemoryStream();
+            var offsets = new List<long>();
+            void Ecrire(string s) => o.Write(Encoding.ASCII.GetBytes(s));
+            void Objet(int n, Action corps)
+            {
+                while (offsets.Count < n) offsets.Add(0);
+                offsets[n - 1] = o.Position;
+                Ecrire($"{n} 0 obj\n");
+                corps();
+                Ecrire("\nendobj\n");
+            }
+
+            var icc = 3 + pages * 3;
+            Ecrire("%PDF-1.4\n");
+            Objet(1, () => Ecrire("<< /Type /Catalog /Pages 2 0 R >>"));
+            Objet(2, () => Ecrire($"<< /Type /Pages /Count {pages} /Kids [{string.Join(" ", Enumerable.Range(0, pages).Select(i => $"{3 + i * 3} 0 R"))}] >>"));
+            var aleatoire = new Random(3);
+            var ligne = new byte[largeur * 3];
+            for (var p = 0; p < pages; p++)
+            {
+                int np = 3 + p * 3, nc = np + 1, ni = np + 2;
+                Objet(np, () => Ecrire($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 {ni} 0 R >> >> /Contents {nc} 0 R >>"));
+                const string contenu = "q 595 0 0 842 0 0 cm /Im0 Do Q";
+                Objet(nc, () => Ecrire($"<< /Length {contenu.Length} >>\nstream\n{contenu}\nendstream"));
+                var image = new MemoryStream();
+                using (var z = new System.IO.Compression.ZLibStream(image, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+                    for (var y = 0; y < hauteur; y++)
+                    {
+                        for (var x = 0; x < ligne.Length; x++) ligne[x] = (byte)(256 - amplitude + aleatoire.Next(amplitude));
+                        z.Write(ligne);
+                    }
+                Objet(ni, () =>
+                {
+                    Ecrire($"<< /Type /XObject /Subtype /Image /Width {largeur} /Height {hauteur} /ColorSpace {icc + 1} 0 R /Interpolate true /BitsPerComponent 8 /Filter /FlateDecode /Length {image.Length} >>\nstream\n");
+                    image.Position = 0;
+                    image.CopyTo(o);
+                    Ecrire("\nendstream");
+                });
+            }
+            Objet(icc, () => Ecrire("<< /N 3 /Alternate /DeviceRGB /Length 4 >>\nstream\nABCD\nendstream"));
+            Objet(icc + 1, () => Ecrire($"[ /ICCBased {icc} 0 R ]"));
+            var xref = o.Position;
+            Ecrire($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n");
+            foreach (var x in offsets) Ecrire($"{x:D10} 00000 n \n");
+            Ecrire($"trailer\n<< /Size {offsets.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+            return o.ToArray();
+        }
+
+        [Fact]
+        public void ReduirePixels_rvb_et_gris_vers_2000_px_au_plus()
+        {
+            var rvb = new byte[4500 * 3000 * 3];
+            new Random(1).NextBytes(rvb);
+            var reduite = ReducteurImages.ReduirePixels(rvb, 4500, 3000, 3);
+            using (var codec = SKCodec.Create(new MemoryStream(reduite!)))
+            {
+                Assert.Equal(SKEncodedImageFormat.Jpeg, codec.EncodedFormat);
+                Assert.Equal(1500, codec.Info.Width); // 4500 / 3 : moyenne de blocs 3×3
+                Assert.Equal(1000, codec.Info.Height);
+            }
+
+            var gris = ReducteurImages.ReduirePixels(new byte[2500 * 1000], 2500, 1000, 1);
+            using (var codec = SKCodec.Create(new MemoryStream(gris!)))
+            {
+                Assert.True(Math.Max(codec.Info.Width, codec.Info.Height) <= ReducteurImages.CoteMax);
+            }
+
+            Assert.Null(ReducteurImages.ReduirePixels(new byte[10], 100, 100, 3)); // trop court
+            Assert.Null(ReducteurImages.ReduirePixels(new byte[100 * 100 * 4], 100, 100, 4)); // CMJN : non
+        }
+
+        /// <summary>
+        /// BUG APRÈS MEP 10g (documents 87/88) : des pages scannées FlateDecode de plus de 20 Mo, lues EN FLUX depuis le
+        /// disque (jamais chargées en entier), partent toutes en image réduite : 0 « trop lourde », 0 abandon.
+        /// </summary>
+        [Fact]
+        public async Task Gros_pdf_de_scans_flate_lu_en_flux_toutes_pages_en_image_reduite()
+        {
+            var pdf = PdfDeScansFlate(3200, 2400, pages: 2); // ~22 Mo de pixels incompressibles par page
+            var document = new DocumentALire(88, 1, 11, "11/88.pdf", ValidationPieceJointe.TypePdf, "scan.pdf");
+            using (var pdfDoc = PdfDocument.Open(pdf))
+                Assert.All(pdfDoc.GetPages(), p => Assert.True(p.GetImages().Single().RawMemory.Length > TranscripteurDocuments.OctetsMaxParEnvoi));
+
+            // Le stockage sait ouvrir le fichier en flux : LireAsync (tout en mémoire) ne doit PAS servir.
+            var stockage = new Mock<IStockageExamensBlancs>();
+            stockage.Setup(s => s.OuvrirLecture(document.Chemin)).Returns(() => new MemoryStream(pdf, writable: false));
+            var (lecteur, modele, examens) = Lecteur(document, [], stockage.Object);
+
+            var marques = await lecteur.LireAsync(5, CancellationToken.None);
+
+            Assert.Equal(1, marques);
+            Assert.Equal(2, modele.Envois.Count);
+            Assert.All(modele.Envois, e => { Assert.True(e.Image); Assert.False(e.Pdf); });
+            stockage.Verify(s => s.LireAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            examens.Verify(e => e.EnregistrerLectureAsync(88,
+                It.Is<string>(t => t.Contains("— Page 2 —") && !t.Contains("trop lourd") && !t.Contains("illisible")),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
     }
 }
