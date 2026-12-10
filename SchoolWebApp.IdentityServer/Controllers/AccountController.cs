@@ -701,14 +701,32 @@ namespace SchoolWebApp.IdentityServer.Controllers
         }
 
         [HttpGet]
-        public IActionResult ResetPassword(string? jeton = null, string? email = null, string? returnUrl = null)
+        public async Task<IActionResult> ResetPassword(string? jeton = null, string? email = null, string? returnUrl = null)
         {
             if (string.IsNullOrWhiteSpace(jeton) || string.IsNullOrWhiteSpace(email))
             {
-                return View("ResetPasswordInvalide");
+                return LienReinitialisationInvalide(returnUrl);
+            }
+
+            // Signalement #139 : un lien déjà utilisé (le changement de mot de passe renouvelle le security stamp)
+            // ou expiré (2 h) affichait quand même le formulaire, puis « Invalid token. » en anglais après la saisie.
+            // Le jeton est donc VÉRIFIÉ dès l'ouverture, sans être consommé. Adresse inconnue = même écran « lien plus
+            // valable » qu'un jeton périmé : aucun moyen d'en déduire si une adresse est inscrite.
+            var user = await _userManager.FindByEmailAsync(email);
+            if (user is null || !await _userManager.VerifyUserTokenAsync(user,
+                    _userManager.Options.Tokens.PasswordResetTokenProvider,
+                    UserManager<ApplicationUser>.ResetPasswordTokenPurpose, jeton))
+            {
+                return LienReinitialisationInvalide(returnUrl);
             }
 
             return View(new ResetPasswordViewModel { Jeton = jeton, Email = email, ReturnUrl = returnUrl });
+        }
+
+        private ViewResult LienReinitialisationInvalide(string? returnUrl)
+        {
+            ViewData["ReturnUrl"] = returnUrl;
+            return View("ResetPasswordInvalide");
         }
 
         [HttpPost]
@@ -731,6 +749,13 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             if (!resultat.Succeeded)
             {
+                // Lien devenu invalide entre l'ouverture et l'envoi (double clic sur « Enregistrer », 2 h dépassées
+                // pendant la saisie, autre onglet déjà utilisé) : même écran clair qu'à l'ouverture (#139).
+                if (resultat.Errors.Any(e => e.Code == "InvalidToken"))
+                {
+                    return LienReinitialisationInvalide(model.ReturnUrl);
+                }
+
                 AjouterErreursIdentity(resultat.Errors);
                 return View(model);
             }
@@ -1175,6 +1200,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
             "PasswordRequiresDigit" => "Le mot de passe doit contenir au moins un chiffre.",
             "PasswordRequiresUpper" => "Le mot de passe doit contenir au moins une majuscule.",
             "InvalidEmail" => "Adresse e-mail invalide.",
+            "InvalidToken" => "Ce lien a déjà servi ou a expiré. Demandez-en un nouveau.",
             _ => error.Description
         };
     }
