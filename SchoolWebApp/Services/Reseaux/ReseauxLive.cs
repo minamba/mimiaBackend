@@ -332,7 +332,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             var maintenant = _maintenant();
             var jour = JourParis(maintenant);
 
-            var lectureCompte = GetAsync($"{Graph}/{id}?fields=username,followers_count,media_count", ct, jeton);
+            var lectureCompte = GetAsync($"{Graph}/{id}?fields=username,followers_count,follows_count,media_count", ct, jeton);
             var lectureMedias = GetAsync($"{Graph}/{id}/media?fields={ChampsMediaIg}&limit=100", ct, jeton);
             var lectureStories = EssayerGetAsync($"{Graph}/{id}/stories?fields={ChampsMediaIg}&limit=50", ct, jeton);
             using var compte = await lectureCompte;
@@ -396,7 +396,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 var legende = Texte(m, "caption");
                 elements.Add(new ElementEntrant
                 {
-                    Type = type, IdExterne = idm, Nom = legende is null ? null : legende.Length > 120 ? legende[..120] : legende,
+                    Type = type, IdExterne = idm, Nom = NomIg(legende, type, Texte(m, "timestamp")),
                     Statut = type == "story" ? "EN_COURS" : "PUBLIE", Lien = Texte(m, "permalink"),
                     VignetteUrl = Texte(m, "thumbnail_url") ?? (typeMedia == "VIDEO" ? null : Texte(m, "media_url")),
                     PublieLe = DateHeureSouple.Lire(Texte(m, "timestamp")), Cumule = true,
@@ -430,8 +430,32 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 Version = 1, Reseau = "instagram", Source = "site-live",
                 Compte = new CompteEntrant { IdExterne = id, Nom = Texte(c, "username") is { } u ? $"@{u}" : null },
                 Elements = elements, Releves = releves,
-                ComptesJour = [new CompteJourEntrant { Jour = jour, Abonnes = Entier(c, "followers_count"), Publications = (int?)Entier(c, "media_count") }],
+                ComptesJour =
+            [
+                new CompteJourEntrant
+                {
+                    Jour = jour, Abonnes = Entier(c, "followers_count"), Publications = (int?)Entier(c, "media_count"),
+                    Autres = Entier(c, "follows_count") is { } ab ? Objet(new { abonnements = ab }) : null,
+                },
+            ],
             };
+        }
+
+        /// <summary>Nom d'un média Instagram comme le collecteur : légende sur une ligne (120 caractères), sinon « reel du 2026-12-08 ».</summary>
+        public static string NomIg(string? legende, string type, string? timestamp)
+        {
+            var l = System.Text.RegularExpressions.Regex.Replace(legende ?? "", @"\s+", " ").Trim();
+            if (l.Length > 120) l = l[..120];
+            return l.Length > 0 ? l : $"{type} du {(timestamp is { Length: >= 10 } t ? t[..10] : "?")}";
+        }
+
+        /// <summary>Statut d'une vidéo YouTube comme le collecteur (part=status) : programmée, publique, non répertoriée, privée.</summary>
+        public static string StatutYt(JsonElement v)
+        {
+            if (!v.TryGetProperty("status", out var st)) return "PUBLIE"; // statut non lu : vidéo de la liste publique des envois
+            var confid = Texte(st, "privacyStatus");
+            if (Texte(st, "publishAt") is not null && confid == "private") return "PROGRAMME";
+            return confid switch { "public" => "PUBLIE", "unlisted" => "NON_REPERTORIE", "private" => "PRIVE", _ => "INCONNU" };
         }
 
         /* ------------------------------------------------------------------ YOUTUBE */
@@ -496,7 +520,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             Task verifShorts = Task.CompletedTask;
             if (ids.Count > 0)
             {
-                using var videos = await GetAsync($"{api}/videos?part=snippet,statistics,contentDetails&id={string.Join(',', ids)}", ct, bearer, cle);
+                using var videos = await GetAsync($"{api}/videos?part=snippet,statistics,contentDetails,status&id={string.Join(',', ids)}", ct, bearer, cle);
                 // Short ou vidéo : youtube.com/shorts/ID (le journal youtube.jsonl n'existe que sur le VPS), dans le budget
                 // des compléments ; pas de réponse claire → règle de repli. Lancé ici, attendu après YouTube Analytics.
                 var aTrancher = videos.RootElement.GetProperty("items").EnumerateArray().Select(v => Texte(v, "id")).OfType<string>().ToList();
@@ -505,22 +529,27 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 {
                     var idv = Texte(v, "id")!;
                     var snip = v.GetProperty("snippet");
-                    var publie = DateHeureSouple.Lire(Texte(snip, "publishedAt"));
+                    // vidéo programmée : la date de mise en ligne prévue (comme le collecteur)
+                    var programme = StatutYt(v) == "PROGRAMME" ? Texte(v.GetProperty("status"), "publishAt") : null;
+                    var publie = DateHeureSouple.Lire(programme ?? Texte(snip, "publishedAt"));
                     if (publie is { } p && (maintenant - p).TotalDays > Controllers.ReseauxController.JoursYoutube) continue;
                     var titre = Texte(snip, "title");
                     var duree = DureeIso(Texte(v.GetProperty("contentDetails"), "duration"));
                     var st = v.GetProperty("statistics");
-                    var miniatures = snip.TryGetProperty("thumbnails", out var th) && th.TryGetProperty("medium", out var md) ? Texte(md, "url") : null;
+                    var miniatures = snip.TryGetProperty("thumbnails", out var th)
+                        ? new[] { "medium", "high", "default", "standard", "maxres" }.Select(k => th.TryGetProperty(k, out var t) ? Texte(t, "url") : null).FirstOrDefault(u => u is not null)
+                        : null;
                     elements.Add(new ElementEntrant
                     {
                         Type = duree is <= 180 && (titre ?? "").Contains("#shorts", StringComparison.OrdinalIgnoreCase) ? "short" : "video",
-                        IdExterne = idv, Nom = titre, Statut = "PUBLIE", Lien = $"https://www.youtube.com/watch?v={idv}",
+                        IdExterne = idv, Nom = titre, Statut = StatutYt(v), Lien = $"https://www.youtube.com/watch?v={idv}",
                         VignetteUrl = miniatures, PublieLe = publie, Cumule = true,
                     });
                     releves.Add(new ReleveEntrant
                     {
                         IdExterne = idv, Jour = jour, Vues = Entier(st, "viewCount"), Jaime = Entier(st, "likeCount"), Commentaires = Entier(st, "commentCount"),
-                        Autres = duree is { } ds ? Objet(new { duree_s = ds, live = true }) : Objet(new { live = true }),
+                        Autres = Objet(new Dictionary<string, object?> { ["duree_s"] = duree, ["favoris"] = Entier(st, "favoriteCount"), ["live"] = true }
+                            .Where(kv => kv.Value is not null).ToDictionary(kv => kv.Key, kv => kv.Value)),
                     });
                 }
             }
@@ -818,7 +847,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             // Les deux lectures en parallèle : le délai maximal (8 s) couvre l'ensemble.
             var lectureChiffres = LireChiffresMetaAsync(compte, plage, jeton, ct);
             var lecturePubs = LirePubsMetaAsync($"{Graph}/{compte}/ads?limit=500"
-                + "&fields=id,name,effective_status,adset{id,name,effective_status,campaign{id,name,effective_status}}", ct, jeton);
+                + "&fields=id,name,effective_status,created_time,creative{thumbnail_url},adset{id,name,effective_status,campaign{id,name,effective_status,start_time}}", ct, jeton);
             var chiffres = await lectureChiffres;
             var (pages, avertissement) = await lecturePubs;
             if (avertissement is not null)
@@ -841,11 +870,16 @@ namespace SchoolWebApp.Api.Services.Reseaux
                     if (es.TryGetProperty("campaign", out var ca) && Texte(ca, "id") is { } idc)
                     {
                         idCampagne = idc;
-                        campagnes.TryAdd(idc, new ElementEntrant { Type = "campagne", IdExterne = idc, Nom = Texte(ca, "name"), Statut = Texte(ca, "effective_status") });
+                        campagnes.TryAdd(idc, new ElementEntrant { Type = "campagne", IdExterne = idc, Nom = Texte(ca, "name"), Statut = Texte(ca, "effective_status"), PublieLe = DateHeureSouple.Lire(Texte(ca, "start_time")) });
                     }
                     ensembles.TryAdd(ide, new ElementEntrant { Type = "ensemble", IdExterne = ide, ParentIdExterne = idCampagne, Nom = Texte(es, "name"), Statut = Texte(es, "effective_status") });
                 }
-                pubsListees[id] = new ElementEntrant { Type = "pub", IdExterne = id, ParentIdExterne = idEnsemble, Nom = Texte(a, "name"), Statut = Texte(a, "effective_status") };
+                // comme le collecteur : vignette de la créa et date de création de la pub
+                pubsListees[id] = new ElementEntrant
+                {
+                    Type = "pub", IdExterne = id, ParentIdExterne = idEnsemble, Nom = Texte(a, "name"), Statut = Texte(a, "effective_status"),
+                    VignetteUrl = a.TryGetProperty("creative", out var cr) ? Texte(cr, "thumbnail_url") : null, PublieLe = DateHeureSouple.Lire(Texte(a, "created_time")),
+                };
             }
 
             foreach (var pg in pages) pg.Dispose();

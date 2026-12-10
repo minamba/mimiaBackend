@@ -858,6 +858,42 @@ namespace SchoolWebApp.Tests
             }
         }
 
+        /// <summary>Correspondance avec le collecteur (Omar, 10/12) : vignette de la créa, date de création des pubs, début de campagne.</summary>
+        [Fact]
+        public async Task Meta_direct_vignette_et_dates_comme_le_collecteur()
+        {
+            var fab = await MetaDuMatin();
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, "{\"data\":[]}")
+                    : u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, "{\"data\":[{\"id\":\"P1\",\"name\":\"Pub 1\",\"effective_status\":\"ACTIVE\",\"created_time\":\"2026-12-01T10:00:00+0100\"," +
+                        "\"creative\":{\"thumbnail_url\":\"https://exemple.invalid/p1.jpg\",\"id\":\"CR1\"},\"adset\":{\"id\":\"E1\",\"name\":\"Ensemble\",\"effective_status\":\"ACTIVE\"," +
+                        "\"campaign\":{\"id\":\"C1\",\"name\":\"Campagne\",\"effective_status\":\"ACTIVE\",\"start_time\":\"2026-11-30T08:00:00+0100\"}}}]}")
+                    : (HttpStatusCode.NotFound, "{}"),
+            };
+            await using (var db = fab()) await Controleur(db).Live("meta_ads", Live(h), false, CancellationToken.None);
+            Assert.Contains("created_time", h.Appels.Single(u => u.Contains("/ads?")));
+            await using (var db = fab())
+            {
+                var p1 = await db.ReseauElements.SingleAsync(e => e.IdExterne == "P1");
+                Assert.Equal("https://exemple.invalid/p1.jpg", p1.VignetteUrl);
+                Assert.Equal(new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc), p1.PublieLe);
+                Assert.Equal(new DateTime(2026, 11, 30, 7, 0, 0, DateTimeKind.Utc), (await db.ReseauElements.SingleAsync(e => e.IdExterne == "C1")).PublieLe);
+            }
+        }
+
+        [Fact]
+        public void Youtube_statut_et_nom_instagram_comme_le_collecteur()
+        {
+            JsonElement V(string status) => JsonDocument.Parse($"{{\"status\":{status}}}").RootElement;
+            Assert.Equal("PROGRAMME", ReseauxLive.StatutYt(V("{\"privacyStatus\":\"private\",\"publishAt\":\"2026-12-12T17:00:00Z\"}")));
+            Assert.Equal("PRIVE", ReseauxLive.StatutYt(V("{\"privacyStatus\":\"private\"}")));
+            Assert.Equal("NON_REPERTORIE", ReseauxLive.StatutYt(V("{\"privacyStatus\":\"unlisted\"}")));
+            Assert.Equal("PUBLIE", ReseauxLive.StatutYt(V("{\"privacyStatus\":\"public\"}")));
+            Assert.Equal("reel du 2026-12-08", ReseauxLive.NomIg(null, "reel", "2026-12-08T05:00:00+0000"));
+            Assert.Equal("Bonjour à tous", ReseauxLive.NomIg("Bonjour\n  à tous ", "post", null));
+        }
+
         [Fact]
         public void DebutMeta_borne_a_90_jours()
         {
