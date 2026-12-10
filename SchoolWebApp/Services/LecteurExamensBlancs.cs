@@ -112,6 +112,15 @@ namespace SchoolWebApp.Api.Services
                 {
                     throw;
                 }
+                catch (DocumentTropLourdException ex)
+                {
+                    // Pas de 2e ni de 3e essai : le fichier ne maigrira pas (incident OOM du 10/12/2026).
+                    _logger.LogWarning(
+                        "Examen blanc {ExamenBlancId}, document {Id} : ABANDONNE, trop lourd pour le modele ({Octets} octets).",
+                        document.ExamenBlancId, document.Id, ex.Octets);
+                    await _examens.EnregistrerLectureAsync(document.Id, DocumentControle.MentionTropLourd, ct);
+                    marques++;
+                }
                 catch (Exception ex)
                 {
                     marques += await EchecAsync(document, ex, ct) ? 1 : 0;
@@ -158,13 +167,31 @@ namespace SchoolWebApp.Api.Services
                 else scannees.Add(n);
             }
 
-            foreach (var paquet in Paquets(scannees))
+            var aLire = new Queue<List<int>>(Paquets(scannees));
+            var tropLourdes = 0;
+            while (aLire.Count > 0)
             {
                 ct.ThrowIfCancellationRequested();
+                var paquet = aLire.Dequeue();
 
                 var builder = new PdfDocumentBuilder();
                 foreach (var n in paquet) builder.AddPage(pdf, n);
                 var extrait = builder.Build();
+
+                // TROP LOURD POUR UN ENVOI (incident OOM du 10/12/2026) : le paquet repart page par page ;
+                // une page seule encore trop lourde n'est pas envoyée, elle est signalée à sa place.
+                if (extrait.Length > TranscripteurDocuments.OctetsMaxParEnvoi)
+                {
+                    if (paquet.Count > 1)
+                    {
+                        foreach (var n in paquet) aLire.Enqueue([n]);
+                        continue;
+                    }
+
+                    pages[paquet[0]] = $"(page {paquet[0]} trop lourde pour être lue)";
+                    tropLourdes++;
+                    continue;
+                }
 
                 var lu = await _transcripteur.TranscrireAsync(
                     extrait, ValidationPieceJointe.TypePdf, $"{nom} (pages {paquet[0]}–{paquet[^1]})",
@@ -174,6 +201,10 @@ namespace SchoolWebApp.Api.Services
                 pages[paquet[0]] = lu?.Trim();
                 foreach (var n in paquet.Skip(1)) pages[n] ??= string.Empty;
             }
+
+            // Rien de lisible : toutes les pages étaient scannées ET trop lourdes → abandon immédiat.
+            if (tropLourdes > 0 && tropLourdes == pdf.NumberOfPages)
+                throw new DocumentTropLourdException(nom, octets.Length);
 
             _logger.LogInformation(
                 "PDF d'examen blanc lu : {Pages} page(s), dont {Scannees} scannee(s) lue(s) par le modele.",

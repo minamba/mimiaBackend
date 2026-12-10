@@ -40,6 +40,15 @@ namespace SchoolWebApp.Api.Services.PiecesJointes
         /// </summary>
         private const int MaxTokens = 4000;
 
+        /// <summary>
+        /// PLAFOND D'UN ENVOI AU MODÈLE (incident OOM du 10/12/2026) : deux PDF scannés de 153 et 164 Mo
+        /// (5 pages, ~30 Mo par page) ont été recodés en base64 puis en JSON (plusieurs copies de 200 Mo et plus)
+        /// à chaque essai : l'API est montée à 4,3 Go et a étouffé le serveur, en boucle à chaque redémarrage.
+        /// L'API Anthropic refuse de toute façon une requête de plus de 32 Mo (413) : au-delà de 20 Mo bruts
+        /// (≈ 27 Mo en base64), on ne recode RIEN et on n'appelle pas le modèle.
+        /// </summary>
+        public const int OctetsMaxParEnvoi = 20 * 1024 * 1024;
+
         public TranscripteurDocuments(
             AnthropicClient client,
             IOptions<OptionsClaude> options,
@@ -111,6 +120,8 @@ namespace SchoolWebApp.Api.Services.PiecesJointes
         private async Task<string> LireAsync(
             byte[] donnees, string typeMime, string origine, string nomFichier, CancellationToken ct)
         {
+            if (donnees.Length > OctetsMaxParEnvoi) throw new DocumentTropLourdException(nomFichier, donnees.Length);
+
             var base64 = Convert.ToBase64String(donnees);
 
             var blocs = new List<ContentBlockParam>();
@@ -189,5 +200,20 @@ namespace SchoolWebApp.Api.Services.PiecesJointes
               deviner.
             - Aucune introduction, aucune conclusion : uniquement le contenu.
             """;
+    }
+
+    /// <summary>
+    /// Le document dépasse <see cref="TranscripteurDocuments.OctetsMaxParEnvoi"/> : il n'a PAS été envoyé.
+    /// Réessayer ne servirait à rien (le fichier ne maigrira pas) : l'appelant l'abandonne tout de suite.
+    /// </summary>
+    public sealed class DocumentTropLourdException : Exception
+    {
+        public DocumentTropLourdException(string nomFichier, long octets)
+            : base($"Document trop lourd pour le modele ({octets} octets > {TranscripteurDocuments.OctetsMaxParEnvoi}) : {nomFichier}")
+        {
+            Octets = octets;
+        }
+
+        public long Octets { get; }
     }
 }

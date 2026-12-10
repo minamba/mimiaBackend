@@ -28,6 +28,14 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public const string PrefixeIllisible = "(document illisible";
 
+        /// <summary>
+        /// FICHIER TROP LOURD POUR ÊTRE LU (incident OOM du 10/12/2026) : abandonné dès le 1er essai, sans
+        /// appel au modèle — réessayer ne le ferait pas maigrir.
+        /// </summary>
+        public const string MentionTropLourd =
+            PrefixeIllisible + " : fichier trop lourd pour être lu — demande à l'élève une photo nette "
+            + "ou un PDF plus léger)";
+
         /// <summary>La mention écrite quand la lecture ne rend aucun texte.</summary>
         public const string MentionVide = PrefixeIllisible + " : transcription automatique vide)";
 
