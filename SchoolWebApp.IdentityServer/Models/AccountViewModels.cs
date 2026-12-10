@@ -126,6 +126,37 @@ namespace SchoolWebApp.IdentityServer.Models
     }
 
     /// <summary>
+    /// « Choisissez votre mot de passe » : l'écran du lien de confirmation d'un compte pas encore confirmé (10/12/2026).
+    /// Le mot de passe tapé à l'inscription n'est pas gardé : n'importe qui a pu inscrire l'adresse d'un parent avec SON
+    /// mot de passe. Seul celui qui tient la boîte choisit celui qui restera.
+    /// </summary>
+    public class ChoisirMotDePasseViewModel
+    {
+        [Required]
+        public string? UserId { get; set; }
+
+        [Required]
+        public string? Code { get; set; }
+
+        public string? ReturnUrl { get; set; }
+
+        /// <summary>Affichée seulement (relue sur le compte, jamais reprise du formulaire).</summary>
+        public string? Mail { get; set; }
+
+        [Required(ErrorMessage = "Le mot de passe est obligatoire.")]
+        [StringLength(100, MinimumLength = 10,
+            ErrorMessage = "Le mot de passe doit contenir au moins 10 caractères.")]
+        [DataType(DataType.Password)]
+        [Display(Name = "Mot de passe")]
+        public string? Password { get; set; }
+
+        [DataType(DataType.Password)]
+        [Display(Name = "Confirmer le mot de passe")]
+        [Compare(nameof(Password), ErrorMessage = "Les deux mots de passe ne correspondent pas.")]
+        public string? ConfirmPassword { get; set; }
+    }
+
+    /// <summary>
     /// L'écran « vérifiez votre boîte », après une inscription ou une tentative
     /// de connexion sur un compte pas encore confirmé.
     /// </summary>

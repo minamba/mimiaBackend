@@ -138,7 +138,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             if (result.Succeeded)
             {
-                _logger.LogInformation("Connexion réussie pour {Email}.", model.Email);
+                _logger.LogInformation("Connexion réussie pour {Email}.", MasquerAdresse(model.Email));
                 return RedirectToLocalOrHome(model.ReturnUrl);
             }
 
@@ -161,7 +161,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
             if (result.IsNotAllowed)
             {
                 _logger.LogInformation(
-                    "Connexion refusee : adresse non confirmee pour {Email}.", model.Email);
+                    "Connexion refusee : adresse non confirmee pour {Email}.", MasquerAdresse(model.Email));
 
                 return RedirectToAction(nameof(ConfirmezVotreAdresse), new
                 {
@@ -297,7 +297,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 return View(model);
             }
 
-            _logger.LogInformation("Nouveau compte parent créé : {Email}.", model.Email);
+            _logger.LogInformation("Nouveau compte parent créé : {Email}.", MasquerAdresse(model.Email));
 
             // LES CONDITIONS COCHÉES : la date du clic, gardée avec le compte. L'API l'apprend par le jeton, à la première
             // connexion (AuthorizationController). Si cette écriture échoue, il reverra simplement la fenêtre sur le site :
@@ -346,6 +346,8 @@ namespace SchoolWebApp.IdentityServer.Controllers
             // confirmée. Le connecter maintenant viderait la confirmation de
             // son sens — il utiliserait le service et ne cliquerait jamais,
             // jusqu'au jour où il aurait besoin d'un mot de passe oublié.
+            // Compte neuf : la place est libre, mais elle est prise pour que la garde des 60 s compte cet envoi.
+            ReserverEnvoi(user.Id, DateTime.UtcNow);
             await EnvoyerConfirmationAsync(user, model.Prenom);
             TempData["LienVientDePartir"] = true;
 
@@ -404,10 +406,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
                     : RedirectToLocalOrHome(null);
             }
 
-            var resultat = await _userManager.ConfirmEmailAsync(
-                utilisateur, Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(code)));
-
-            if (!resultat.Succeeded)
+            if (!await JetonDeConfirmationValideAsync(utilisateur, code))
             {
                 _logger.LogWarning(
                     "Confirmation d'adresse refusee pour {UserId} : jeton invalide ou expire.",
@@ -416,19 +415,108 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 return View("AdresseNonConfirmee");
             }
 
-            _logger.LogInformation("Adresse confirmee pour {UserId}.", userId);
+            // LE CLIC NE CONFIRME PLUS RIEN À LUI SEUL (10/12/2026) : il ouvre « Choisissez votre mot de passe ».
+            // N'importe qui peut inscrire l'adresse d'un parent avec SON mot de passe ; si le clic confirmait le compte
+            // tel quel, ce mot de passe resterait valable. Le compte n'est confirmé qu'au choix du mot de passe (POST).
+            // Effet de bord voulu : un analyseur de liens de messagerie qui ouvre le lien ne confirme plus le compte.
+            return View("ChoisirMotDePasse", new ChoisirMotDePasseViewModel
+            {
+                UserId = utilisateur.Id,
+                Code = code,
+                ReturnUrl = returnUrl,
+                Mail = utilisateur.Email,
+            });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ChoisirMotDePasse(ChoisirMotDePasseViewModel model)
+        {
+            var utilisateur = string.IsNullOrWhiteSpace(model.UserId)
+                ? null
+                : await _userManager.FindByIdAsync(model.UserId);
+            if (utilisateur is null) return View("AdresseNonConfirmee");
+
+            // Déjà confirmé entre-temps (autre onglet, Google) : comme un lien recliqué.
+            if (utilisateur.EmailConfirmed)
+            {
+                return !string.IsNullOrEmpty(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl)
+                    ? RedirectToAction(nameof(Login), new { returnUrl = model.ReturnUrl })
+                    : RedirectToLocalOrHome(null);
+            }
+
+            // Le jeton est revérifié ici : le POST est la seule étape qui écrit.
+            if (!await JetonDeConfirmationValideAsync(utilisateur, model.Code))
+            {
+                _logger.LogWarning(
+                    "Choix du mot de passe refuse pour {UserId} : jeton invalide ou expire.", utilisateur.Id);
+                return View("AdresseNonConfirmee");
+            }
+
+            model.Mail = utilisateur.Email;
+            if (!ModelState.IsValid) return View(model);
+
+            // REMPLACER le mot de passe de l'inscription. ResetPasswordAsync passe par les mêmes règles qu'à
+            // l'inscription (validateurs d'Identity) et change le security stamp : toute session ouverte avec
+            // l'ancien mot de passe tombe. En cas de refus, rien n'a été écrit : le compte reste non confirmé.
+            var changement = await _userManager.HasPasswordAsync(utilisateur)
+                ? await _userManager.ResetPasswordAsync(utilisateur,
+                    await _userManager.GeneratePasswordResetTokenAsync(utilisateur), model.Password!)
+                : await _userManager.AddPasswordAsync(utilisateur, model.Password!);
+
+            if (!changement.Succeeded)
+            {
+                foreach (var erreur in changement.Errors)
+                {
+                    ModelState.AddModelError(string.Empty, TraduireErreurIdentity(erreur));
+                }
+                return View(model);
+            }
+
+            // Confirmé seulement maintenant. Le jeton du lien ne resservira pas : le stamp vient de changer, et le
+            // compte est confirmé (un lien recliqué prend la branche « déjà confirmée »).
+            utilisateur.EmailConfirmed = true;
+            var confirmation = await _userManager.UpdateAsync(utilisateur);
+            if (!confirmation.Succeeded)
+            {
+                _logger.LogError("Confirmation non enregistree pour {UserId} apres le choix du mot de passe.", utilisateur.Id);
+                ModelState.AddModelError(string.Empty,
+                    "Un souci nous empêche d'ouvrir votre compte. Réessayez dans un instant.");
+                return View(model);
+            }
+
+            _logger.LogInformation("Adresse confirmee et mot de passe choisi pour {UserId}.", utilisateur.Id);
 
             // Le mail de bienvenue part MAINTENANT, pas à l'inscription : il
             // invite à créer le profil de l'enfant, ce qui n'a de sens qu'une
             // fois le compte réellement ouvert.
             await EnvoyerBienvenueAsync(utilisateur.Email!, utilisateur.Prenom);
 
-            // Connecté dans la foulée : il vient de prouver qu'il tient
-            // l'adresse, lui redemander son mot de passe serait une porte de
-            // plus pour rien.
+            // Connecté dans la foulée : il vient de choisir son mot de passe,
+            // le lui redemander serait une porte de plus pour rien.
             await _signInManager.SignInAsync(utilisateur, isPersistent: true);
 
-            return RedirectToLocalOrHome(returnUrl);
+            return RedirectToLocalOrHome(model.ReturnUrl);
+        }
+
+        /// <summary>Vérifie le jeton du lien SANS le consommer (rien n'est écrit en base).</summary>
+        private async Task<bool> JetonDeConfirmationValideAsync(ApplicationUser utilisateur, string? code)
+        {
+            if (string.IsNullOrWhiteSpace(code)) return false;
+
+            string jeton;
+            try
+            {
+                jeton = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(code));
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+
+            return await _userManager.VerifyUserTokenAsync(utilisateur,
+                _userManager.Options.Tokens.EmailConfirmationTokenProvider,
+                UserManager<ApplicationUser>.ConfirmEmailTokenPurpose, jeton);
         }
 
         /// <summary>
@@ -467,10 +555,11 @@ namespace SchoolWebApp.IdentityServer.Controllers
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> DerniersEnvois = new();
         private static readonly TimeSpan DelaiEntreDeuxLiens = TimeSpan.FromSeconds(60);
 
+        private static readonly object VerrouEnvois = new();
+
         private async Task EnvoyerConfirmationSiPasTropTotAsync(ApplicationUser utilisateur)
         {
-            var maintenant = DateTime.UtcNow;
-            if (DerniersEnvois.TryGetValue(utilisateur.Id, out var dernier) && maintenant - dernier < DelaiEntreDeuxLiens)
+            if (!ReserverEnvoi(utilisateur.Id, DateTime.UtcNow))
             {
                 _logger.LogInformation("Lien de confirmation non renvoye : dernier envoi il y a moins de 60 s ({UserId}).",
                     utilisateur.Id);
@@ -478,6 +567,28 @@ namespace SchoolWebApp.IdentityServer.Controllers
             }
 
             await EnvoyerConfirmationAsync(utilisateur, utilisateur.Prenom);
+        }
+
+        /// <summary>
+        /// LA PLACE EST PRISE AVANT L'ENVOI (10/12/2026, 🟡 d'Omar) : lire puis noter APRÈS l'envoi laissait deux
+        /// requêtes simultanées passer toutes les deux (2 mails). Lecture et réservation sous le même verrou, sans
+        /// attente à l'intérieur. Vrai = la place est à nous, l'appelant envoie.
+        /// </summary>
+        internal static bool ReserverEnvoi(string idCompte, DateTime maintenant)
+        {
+            lock (VerrouEnvois)
+            {
+                if (DerniersEnvois.TryGetValue(idCompte, out var dernier) && maintenant - dernier < DelaiEntreDeuxLiens)
+                    return false;
+
+                DerniersEnvois[idCompte] = maintenant;
+                if (DerniersEnvois.Count > 1000)
+                {
+                    foreach (var ancien in DerniersEnvois.Where(p => maintenant - p.Value > DelaiEntreDeuxLiens).ToList())
+                        DerniersEnvois.TryRemove(ancien.Key, out _);
+                }
+                return true;
+            }
         }
 
         /// <summary>« a***@hotmail.fr » : assez pour compter par messagerie, sans l'adresse en clair dans le journal.</summary>
@@ -517,14 +628,6 @@ namespace SchoolWebApp.IdentityServer.Controllers
                     ["apercu"] = "Un clic, et votre compte est ouvert.",
                     ["lien"] = lien,
                 });
-
-            // Noté après l'envoi (y compris celui de l'inscription) : c'est lui que la garde des 60 s compare.
-            DerniersEnvois[utilisateur.Id] = DateTime.UtcNow;
-            if (DerniersEnvois.Count > 1000)
-            {
-                foreach (var ancien in DerniersEnvois.Where(p => DateTime.UtcNow - p.Value > DelaiEntreDeuxLiens).ToList())
-                    DerniersEnvois.TryRemove(ancien.Key, out _);
-            }
         }
 
         // ------------------------------------------------------------------
@@ -567,7 +670,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
             {
                 // Compte Google : il n'a pas de mot de passe à réinitialiser.
                 _logger.LogInformation(
-                    "Reinitialisation demandee pour un compte externe : {Email}.", model.Email);
+                    "Reinitialisation demandee pour un compte externe : {Email}.", MasquerAdresse(model.Email));
             }
 
             model.Envoye = true;
@@ -612,7 +715,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 return View(model);
             }
 
-            _logger.LogInformation("Mot de passe reinitialise pour {Email}.", model.Email);
+            _logger.LogInformation("Mot de passe reinitialise pour {Email}.", MasquerAdresse(model.Email));
 
             model.Reussi = true;
             return View(model);
@@ -838,14 +941,31 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 // Google (ou Apple) vient de prouver qu'il tient cette boîte :
                 // la confirmation par mail n'apporterait rien de plus, et
                 // laisserait un compte bloqué alors qu'il est déjà vérifié.
+                //
+                // COMPTE JAMAIS CONFIRMÉ : SON MOT DE PASSE EST RETIRÉ (10/12/2026). Rien ne prouve que c'est le
+                // titulaire de la boîte qui l'a tapé : un tiers a pu inscrire cette adresse avec le sien. Le parent
+                // entre par Google ; s'il veut un mot de passe, il le crée depuis « Mot de passe oublié ». Retirer
+                // le mot de passe change aussi le security stamp (sessions ouvertes avec l'ancien : fermées).
                 if (!existingUser.EmailConfirmed)
                 {
+                    if (await _userManager.HasPasswordAsync(existingUser))
+                    {
+                        var retrait = await _userManager.RemovePasswordAsync(existingUser);
+                        if (!retrait.Succeeded)
+                        {
+                            _logger.LogError("Mot de passe non retire au rattachement {Provider} ({UserId}) : connexion refusee.",
+                                info.LoginProvider, existingUser.Id);
+                            TempData["ErreurExterne"] = "La connexion a échoué. Réessayez dans un instant.";
+                            return RedirectToAction(nameof(Login), new { returnUrl });
+                        }
+                    }
+
                     existingUser.EmailConfirmed = true;
                     await _userManager.UpdateAsync(existingUser);
                 }
 
                 await _signInManager.SignInAsync(existingUser, isPersistent: true);
-                _logger.LogInformation("Compte {Email} rattaché au fournisseur {Provider}.", email, info.LoginProvider);
+                _logger.LogInformation("Compte {Email} rattaché au fournisseur {Provider}.", MasquerAdresse(email), info.LoginProvider);
                 return RedirectToLocalOrHome(returnUrl);
             }
 
@@ -886,7 +1006,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             await _signInManager.SignInAsync(user, isPersistent: true);
 
-            _logger.LogInformation("Nouveau compte parent créé via {Provider} : {Email}.", info.LoginProvider, email);
+            _logger.LogInformation("Nouveau compte parent créé via {Provider} : {Email}.", info.LoginProvider, MasquerAdresse(email));
 
             // LA MÊME ALERTE QUE PAR LE FORMULAIRE, ET IL FALLAIT Y PENSER.
             //
