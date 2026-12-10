@@ -399,8 +399,8 @@ namespace SchoolWebApp.Tests
             };
             await using (var db = fab())
                 Assert.Equal("direct", Json(await Controleur(db).Live("meta_ads", Live(h), false, CancellationToken.None)).GetProperty("etat").GetString());
-            // 10/12 : J-1 ET J, jour par jour
-            Assert.Contains(Uri.EscapeDataString("{\"since\":\"2026-12-07\",\"until\":\"2026-12-08\"}"), h.Appels.Single(u => u.Contains("/insights?")));
+            // 10/12 (Omar) : J-6 → J à chaque clic, jour par jour, comme le relevé programmé (attribution 7 jours)
+            Assert.Contains(Uri.EscapeDataString("{\"since\":\"2026-12-02\",\"until\":\"2026-12-08\"}"), h.Appels.Single(u => u.Contains("/insights?")));
             Assert.Contains("time_increment=1", h.Appels.Single(u => u.Contains("/insights?")));
 
             await using (var db = fab())
@@ -684,7 +684,7 @@ namespace SchoolWebApp.Tests
             }
         }
 
-        /// <summary>Meta : J-1 et J lus jour par jour (date_start) ; essais lus dans « conversions » ; mêmes champs que le collecteur.</summary>
+        /// <summary>Meta : J-6 → J lus jour par jour (date_start) ; essais lus dans « conversions » ; mêmes champs que le collecteur.</summary>
         [Fact]
         public async Task Meta_direct_ferme_la_veille_et_lit_les_conversions()
         {
@@ -718,17 +718,17 @@ namespace SchoolWebApp.Tests
 
         /// <summary>
         /// Période de l'écran avec des jours jamais fermés (aucun clic ces jours-là, plus de relevé programmé) : UNE requête
-        /// depuis le 1er jour ouvert ; jours déjà fermés → J-1 seulement ; une période plus ancienne passe outre le cache.
+        /// depuis le 1er jour ouvert ; sinon J-6 → J seulement ; une période plus ancienne passe outre le cache.
         /// </summary>
         [Fact]
         public async Task Meta_periode_de_l_ecran_les_jours_jamais_fermes_sont_relus_en_une_requete()
         {
-            var fab = await MetaDuMatin();      // seule ligne : J-1 relue à J 07h (donc fermée) ; J-5…J-2 jamais relus
+            var fab = await MetaDuMatin();      // seule ligne : J-1 ; J-10…J-7 jamais relus
             var h = new FauxHttp
             {
-                // la ligne du 04/12 n'arrive que si la requête part du 04/12
-                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, Uri.UnescapeDataString(u).Contains("\"since\":\"2026-12-04\"")
-                        ? "{\"data\":[{\"ad_id\":\"P1\",\"date_start\":\"2026-12-04\",\"spend\":\"1.00\",\"impressions\":\"10\"}]}" : "{\"data\":[]}")
+                // la ligne du 28/11 n'arrive que si la requête part du 28/11
+                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, Uri.UnescapeDataString(u).Contains("\"since\":\"2026-11-28\"")
+                        ? "{\"data\":[{\"ad_id\":\"P1\",\"date_start\":\"2026-11-28\",\"spend\":\"1.00\",\"impressions\":\"10\"}]}" : "{\"data\":[]}")
                     : u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, "{\"data\":[]}")
                     : (HttpStatusCode.NotFound, "{}"),
             };
@@ -736,27 +736,59 @@ namespace SchoolWebApp.Tests
             var live = Live(h, () => t);
             string Plage(string du, string au) => Uri.EscapeDataString($"{{\"since\":\"{du}\",\"until\":\"{au}\"}}");
 
-            await using (var db = fab()) await Controleur(db).Live("meta_ads", live, false, CancellationToken.None, du: Jour.AddDays(-1));
-            Assert.Contains(Plage("2026-12-07", "2026-12-08"), h.Appels.Last(u => u.Contains("/insights?")));
+            // période de 4 jours : entièrement dans la fenêtre J-6 → J, toujours relue
+            await using (var db = fab()) await Controleur(db).Live("meta_ads", live, false, CancellationToken.None, du: Jour.AddDays(-4));
+            Assert.Contains(Plage("2026-12-02", "2026-12-08"), h.Appels.Last(u => u.Contains("/insights?")));
 
             t = Midi.AddSeconds(20); // dans le cache de 90 s, mais période plus ancienne : relue
             await using (var db = fab())
-                Assert.Equal("direct", Json(await Controleur(db).Live("meta_ads", live, false, CancellationToken.None, du: Jour.AddDays(-4))).GetProperty("etat").GetString());
-            Assert.Contains(Plage("2026-12-04", "2026-12-08"), h.Appels.Last(u => u.Contains("/insights?")));
+                Assert.Equal("direct", Json(await Controleur(db).Live("meta_ads", live, false, CancellationToken.None, du: Jour.AddDays(-10))).GetProperty("etat").GetString());
+            Assert.Contains(Plage("2026-11-28", "2026-12-08"), h.Appels.Last(u => u.Contains("/insights?")));
             Assert.Equal(2, h.Appels.Count(u => u.Contains("/insights?")));
-            await using (var db = fab()) Assert.Equal(1.00m, (await db.ReseauRelevesJour.SingleAsync(l => l.Jour == Jour.AddDays(-4))).Depense);
+            await using (var db = fab()) Assert.Equal(1.00m, (await db.ReseauRelevesJour.SingleAsync(l => l.Jour == Jour.AddDays(-10))).Depense);
 
             t = Midi.AddSeconds(40); // même période : cache
             await using (var db = fab())
-                Assert.Equal("cache", Json(await Controleur(db).Live("meta_ads", live, false, CancellationToken.None, du: Jour.AddDays(-4))).GetProperty("etat").GetString());
+                Assert.Equal("cache", Json(await Controleur(db).Live("meta_ads", live, false, CancellationToken.None, du: Jour.AddDays(-10))).GetProperty("etat").GetString());
             Assert.Equal(2, h.Appels.Count(u => u.Contains("/insights?")));
+        }
+
+        /// <summary>
+        /// Omar (10/12) : un jour n'est plus « fermé » dès le lendemain. Le jour j n'est fermé que s'il a été relu à partir
+        /// de j+6 (dernier passage du relevé programmé qui le couvrait, attribution des essais jusqu'à 7 jours).
+        /// </summary>
+        [Theory]
+        [InlineData(1, "2026-11-30")]   // J-8 relu le lendemain (J-7) : PAS fermé → relu depuis J-8
+        [InlineData(5, "2026-11-30")]   // relu à j+5 : pas encore fermé
+        [InlineData(6, "2026-12-01")]   // relu à j+6 (minuit Paris passé) : fermé → on repart du jour suivant (J-7, sans ligne)
+        public async Task Meta_un_jour_n_est_ferme_qu_apres_la_fenetre_d_attribution(int relaJoursApres, string sinceAttendu)
+        {
+            var fab = ContexteEnMemoire.Fabrique();
+            var j = Jour.AddDays(-8);
+            await using (var db = fab())
+            {
+                await new ReseauxReleves(db).EnregistrerAsync(new CorpsReleves
+                {
+                    Version = 1, Reseau = "meta_ads", Compte = new CompteEntrant { IdExterne = "act_1", Nom = "mimia" },
+                    Elements = [new ElementEntrant { Type = "pub", IdExterne = "P1", Nom = "Pub 1", Statut = "ACTIVE" }],
+                    Releves = [new ReleveEntrant { IdExterne = "P1", Jour = j, Depense = 3m }],
+                }, ReseauxController.DebutDuJourParisUtc(j.AddDays(relaJoursApres)).AddMinutes(5), CancellationToken.None);
+            }
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/act_1/insights?") || u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, "{\"data\":[]}") : (HttpStatusCode.NotFound, "{}"),
+            };
+            await using (var db = fab()) await Controleur(db).Live("meta_ads", Live(h), false, CancellationToken.None, du: j);
+            var url = Uri.UnescapeDataString(h.Appels.Single(u => u.Contains("/insights?")));
+            Assert.Contains($"\"since\":\"{sinceAttendu}\"", url);
         }
 
         [Fact]
         public void DebutMeta_borne_a_90_jours()
         {
-            Assert.Equal(Jour.AddDays(-1), ReseauxLive.DebutMeta(Jour, null));
-            Assert.Equal(Jour.AddDays(-1), ReseauxLive.DebutMeta(Jour, Jour));
+            Assert.Equal(Jour.AddDays(-6), ReseauxLive.DebutMeta(Jour, null));
+            Assert.Equal(Jour.AddDays(-6), ReseauxLive.DebutMeta(Jour, Jour));
+            Assert.Equal(Jour.AddDays(-6), ReseauxLive.DebutMeta(Jour, Jour.AddDays(-3)));
             Assert.Equal(Jour.AddDays(-10), ReseauxLive.DebutMeta(Jour, Jour.AddDays(-10)));
             Assert.Equal(Jour.AddDays(-ReseauxLive.JoursMetaMax), ReseauxLive.DebutMeta(Jour, Jour.AddDays(-400)));
         }

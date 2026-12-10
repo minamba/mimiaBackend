@@ -16,7 +16,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
     /// tout de suite les chiffres de la plateforme et les range en base comme un relevé du collecteur (même service
     /// <see cref="ReseauxReleves"/>, mode fusion : une valeur non lue garde celle du dernier relevé). Les écrans existants
     /// n'ont qu'à se recharger. DIRECT COMPLET (10/12/2026, Min's 6089, plus de relevé programmé) : insights Instagram +
-    /// stories, YouTube Analytics (niveau 2), Pubs Meta J-1 et J jour par jour + jours jamais fermés de la période.
+    /// stories, YouTube Analytics (niveau 2), Pubs Meta J-6 → J jour par jour + jours jamais fermés de la période.
     /// <list type="bullet">
     /// <item>Cache par réseau (<c>Reseaux:Live:CacheSecondes</c>, 90 s par défaut) : quotas des plateformes.</item>
     /// <item>Délai max (<c>Reseaux:Live:DelaiSecondes</c>, 8 s) puis repli : l'écran garde le dernier relevé et le dit.</item>
@@ -78,6 +78,12 @@ namespace SchoolWebApp.Api.Services.Reseaux
         public const int AppelsParallelesMax = 6;
         /// <summary>Pubs Meta : jours rattrapés au plus en arrière (période de l'écran jamais relevée).</summary>
         public const int JoursMetaMax = 90;
+        /// <summary>
+        /// Pubs Meta : jours TOUJOURS relus à chaque clic (J-6 → J), comme le relevé programmé : Meta attribue un essai
+        /// jusqu'à 7 jours après le clic sur la pub, les chiffres d'un jour bougent donc pendant 7 jours (Omar, 10/12).
+        /// Même requête (une seule time_range), même coût.
+        /// </summary>
+        public const int JoursMetaToujours = 7;
         /// <summary>Pages de 500 lignes de chiffres Meta suivies au plus.</summary>
         public const int PagesChiffresMax = 20;
         private readonly ConcurrentDictionary<string, DateOnly> _depuisLu = new();
@@ -103,7 +109,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
         /// Deux clics simultanés : le second attend le premier puis profite de son cache.
         /// </summary>
         /// <param name="depuis">Pubs Meta : 1er jour à (re)lire si la période de l'écran a des jours jamais « fermés » ;
-        /// null = J-1 et J seulement. Un <paramref name="depuis"/> plus ancien que la dernière lecture passe outre le cache.</param>
+        /// null = J-6 → J seulement. Un <paramref name="depuis"/> plus ancien que la dernière lecture passe outre le cache.</param>
         public async Task<EtatLive> ActualiserAsync(string reseau, Func<CorpsReleves, Task<int>> enregistrer, bool forcer, CancellationToken ct, DateOnly? depuis = null)
         {
             if (!Reseaux.Contains(reseau)) return new EtatLive("repli", null, "Réseau sans lecture en direct.");
@@ -657,10 +663,10 @@ namespace SchoolWebApp.Api.Services.Reseaux
             return null;
         }
 
-        /// <summary>1er jour lu par le live Meta : J-1, ou plus tôt si l'écran a des jours jamais fermés (borné à 90 jours).</summary>
+        /// <summary>1er jour lu par le live Meta : J-6, ou plus tôt si l'écran a des jours jamais fermés (borné à 90 jours).</summary>
         public static DateOnly DebutMeta(DateOnly jour, DateOnly? depuis)
         {
-            var debut = jour.AddDays(-1);
+            var debut = jour.AddDays(-(JoursMetaToujours - 1));
             if (depuis is { } d && d < debut) debut = d < jour.AddDays(-JoursMetaMax) ? jour.AddDays(-JoursMetaMax) : d;
             return debut;
         }
@@ -728,8 +734,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
         }
 
         /// <summary>
-        /// Meta Ads (10/12/2026, Min's 6089 : plus de relevé programmé) : les chiffres JOUR PAR JOUR de J-1 et J (jour de
-        /// Paris), ou depuis <paramref name="depuis"/> quand la période de l'écran a des jours jamais fermés (UNE requête pour
+        /// Meta Ads (10/12/2026, Min's 6089 : plus de relevé programmé) : les chiffres JOUR PAR JOUR de J-6 → J (jour de
+        /// Paris, fenêtre d'attribution du relevé programmé), ou depuis <paramref name="depuis"/> quand la période de l'écran a des jours jamais fermés (UNE requête pour
         /// toute la période, jamais une par jour), avec les mêmes champs que le collecteur ; ET (Camara, 08/12) la liste des
         /// pubs avec leur STATUT, leur ensemble et leur campagne.
         /// </summary>
