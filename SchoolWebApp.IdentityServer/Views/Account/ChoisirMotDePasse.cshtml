@@ -8,11 +8,7 @@
    qui restera. Le compte s'ouvre au clic sur « Ouvrir mon compte ». *@
 <h1>Choisissez votre mot de passe</h1>
 <p class="auth-subtitle">
-    Votre adresse est vérifiée. Dernière étape : le mot de passe de votre compte
-    @if (!string.IsNullOrEmpty(Model.Mail))
-    {
-        <strong>@Model.Mail</strong>
-    }.
+    Votre adresse est vérifiée. Dernière étape : le mot de passe de votre compte <strong>@Model.Mail</strong>.
 </p>
 
 @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
