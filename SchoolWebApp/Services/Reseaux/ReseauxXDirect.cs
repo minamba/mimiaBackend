@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -16,7 +17,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
     ///   absent = « non_configure », aucun appel.
     /// - HTTPS avec certificat auto-signé ÉPINGLÉ : seule l'empreinte SHA-256 configurée est acceptée (aucune vérification
     ///   désactivée). La clé part dans l'en-tête <c>X-Cle-X-Direct</c>, masquée dans les journaux, jamais renvoyée au navigateur.
-    /// - Délai 100 s (le service coupe lui-même à 90 s).
+    /// - Délai 100 s (le service coupe lui-même à 90 s) ; connexion TCP bornée à 10 s (Omar 10/12 : le pare-feu du VPS JETTE
+    ///   les paquets, sans borne on attendrait 100 s puis « délai » au lieu de « X injoignable »).
     /// </summary>
     public sealed class ReseauxXDirect
     {
@@ -26,25 +28,51 @@ namespace SchoolWebApp.Api.Services.Reseaux
         public const string CleCle = "Reseaux:Live:X:Cle";
         public const string CleEmpreinte = "Reseaux:Live:X:Empreinte";
         public static readonly TimeSpan Delai = TimeSpan.FromSeconds(100);
+        public static readonly TimeSpan DelaiConnexion = TimeSpan.FromSeconds(10);
 
         /// <summary>direct | occupe (409) | delai (504 ou 100 s) | non_connecte (502 session X) | erreur | injoignable | cle_invalide (401) | non_configure.</summary>
         public static readonly string[] Etats = ["direct", "occupe", "delai", "non_connecte", "erreur", "injoignable", "cle_invalide", "non_configure"];
 
-        /// <summary>Client nommé : certificat épinglé par empreinte (lue dans la configuration à la création du gestionnaire), délai 100 s, clé masquée.</summary>
+        /// <summary>Client nommé : certificat épinglé par empreinte (lue dans la configuration à la création du gestionnaire), délai 100 s, connexion 10 s, clé masquée.</summary>
         public static IHttpClientBuilder AjouterClient(IServiceCollection services) =>
             services.AddHttpClient(NomClient, c => c.Timeout = Delai)
                 .RedactLoggedHeaders([EnTeteCle])
-                .ConfigurePrimaryHttpMessageHandler(sp =>
+                .ConfigurePrimaryHttpMessageHandler(sp => CreerGestionnaire(sp.GetRequiredService<IConfiguration>()[CleEmpreinte], DelaiConnexion));
+
+        /// <summary>
+        /// Gestionnaire HTTP de x-direct : certificat épinglé (<see cref="EmpreinteValide"/>) et connexion TCP bornée à
+        /// <paramref name="delaiConnexion"/>. Une connexion qui ne s'établit pas à temps lève une <see cref="HttpRequestException"/>
+        /// (→ « injoignable »), PAS une annulation (qui serait lue comme le délai de 100 s de la lecture).
+        /// </summary>
+        public static SocketsHttpHandler CreerGestionnaire(string? empreinte, TimeSpan delaiConnexion) => new()
+        {
+            SslOptions = { RemoteCertificateValidationCallback = (_, cert, _, _) => EmpreinteValide(cert, empreinte) },
+            ConnectCallback = async (contexte, ct) =>
+            {
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                using var borne = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                borne.CancelAfter(delaiConnexion);
+                try
                 {
-                    var empreinte = sp.GetRequiredService<IConfiguration>()[CleEmpreinte];
-                    return new HttpClientHandler
-                    {
-                        ServerCertificateCustomValidationCallback = (_, cert, _, _) => EmpreinteValide(cert, empreinte),
-                    };
-                });
+                    await socket.ConnectAsync(contexte.DnsEndPoint, borne.Token);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    socket.Dispose();
+                    throw new HttpRequestException(HttpRequestError.ConnectionError,
+                        $"x-direct : connexion non établie en {delaiConnexion.TotalSeconds:0.#} s (pare-feu ?)");
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            },
+        };
 
         /// <summary>Le certificat présenté a-t-il EXACTEMENT l'empreinte SHA-256 attendue ? (« : » et espaces ignorés, casse indifférente ; attendue vide = refus.)</summary>
-        public static bool EmpreinteValide(X509Certificate2? cert, string? attendue)
+        public static bool EmpreinteValide(X509Certificate? cert, string? attendue)
         {
             var a = Normaliser(attendue);
             if (cert is null || a.Length != 64) return false;
@@ -114,7 +142,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             }
             catch (HttpRequestException h)
             {
-                // pare-feu fermé, service arrêté, ou certificat dont l'empreinte ne correspond pas
+                // pare-feu fermé (connexion non établie en 10 s), service arrêté, ou certificat dont l'empreinte ne correspond pas
                 _logger.LogWarning("x-direct injoignable ({Erreur}).", h.HttpRequestError);
                 return new("injoignable");
             }
@@ -140,6 +168,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             "occupe" => "X occupé, réessaie dans 1 min",
             "non_connecte" => "session X déconnectée : se reconnecter à X sur le VPS",
             "non_configure" => "lecture en direct de X non configurée sur le serveur",
+            "injoignable" => "X injoignable",
             _ => "X indisponible",
         };
     }

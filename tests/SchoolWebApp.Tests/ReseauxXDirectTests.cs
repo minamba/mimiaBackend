@@ -160,7 +160,7 @@ namespace SchoolWebApp.Tests
             await using var db = nouveau();
             var j1 = Json(await Controleur(db).LiveX(Service(new FauxService(HttpStatusCode.OK, "", new HttpRequestException("pare-feu"))), default));
             Assert.Equal("injoignable", j1.GetProperty("cause").GetString());
-            Assert.Equal("X indisponible", j1.GetProperty("raison").GetString());
+            Assert.Equal("X injoignable", j1.GetProperty("raison").GetString());
             var j2 = Json(await Controleur(db).LiveX(Service(new FauxService(HttpStatusCode.OK, "", new TaskCanceledException("délai"))), default));
             Assert.Equal("delai", j2.GetProperty("cause").GetString());
             Assert.Equal(JsonValueKind.Null, j2.GetProperty("ecran").GetProperty("compte").ValueKind);   // base vide : écran vide, pas d'erreur
@@ -185,6 +185,35 @@ namespace SchoolWebApp.Tests
             var r = await Controleur(db, superAdmin: false).LiveX(Service(faux), default);
             Assert.Equal(403, ((ObjectResult)r).StatusCode);
             Assert.Equal(0, faux.Appels);
+        }
+
+        /// <summary>
+        /// Omar 10/12 : le pare-feu du VPS JETTE les paquets (aucune réponse). La connexion TCP est bornée : on obtient
+        /// « injoignable » (« X injoignable ») bien avant le délai de lecture de 100 s, et pas « délai ». Adresse qui jette
+        /// les paquets : 10.255.255.1 (non routée) ; borne réduite à 0,5 s pour le test (10 s en vrai).
+        /// </summary>
+        [Fact]
+        public async Task PareFeuQuiJetteLesPaquets_Injoignable_AvantLeDelaiDeLecture()
+        {
+            Assert.Equal(TimeSpan.FromSeconds(10), ReseauxXDirect.DelaiConnexion);
+            using var gestionnaire = ReseauxXDirect.CreerGestionnaire(Empreinte, TimeSpan.FromMilliseconds(500));
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [ReseauxXDirect.CleUrl] = "https://10.255.255.1:4791",
+                [ReseauxXDirect.CleCle] = "cle-de-test",
+                [ReseauxXDirect.CleEmpreinte] = Empreinte,
+            }).Build();
+            var service = new ReseauxXDirect(new Fabrique(gestionnaire), config, NullLogger<ReseauxXDirect>.Instance);
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            var r = await service.LireAsync(default);
+            chrono.Stop();
+            Assert.Equal("injoignable", r.Etat);
+            Assert.Equal("X injoignable", ReseauxXDirect.Message(r.Etat));
+            Assert.InRange(chrono.Elapsed.TotalSeconds, 0.4, 5);   // la borne a joué (ni échec immédiat, ni 100 s)
+
+            using var client = new HttpClient(gestionnaire, disposeHandler: false);
+            var e = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://10.255.255.1:4791/x/stats"));
+            Assert.Contains("connexion non établie en 0,5 s", e.ToString().Replace("0.5", "0,5"));
         }
 
         [Fact]
