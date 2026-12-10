@@ -684,6 +684,10 @@ namespace SchoolWebApp.IdentityServer.Controllers
                         new Dictionary<string, string>
                         {
                             ["apercu"] = "Votre compte n'a pas de mot de passe : connectez-vous avec « Continuer avec Google ».",
+                            // Bouton « Se connecter avec Google » (décision de Min's, 10/12/2026) : la page de connexion
+                            // habituelle, adresse FIXE (aucun jeton, aucune adresse e-mail). Pas de lien direct vers
+                            // Google : ExternalLogin est un POST avec jeton anti-falsification, impossible par un lien.
+                            ["lien"] = $"{UrlDuSite()}/connexion",
                         });
                 }
             }
