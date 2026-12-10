@@ -667,9 +667,25 @@ namespace SchoolWebApp.IdentityServer.Controllers
             }
             else if (user is not null)
             {
-                // Compte Google : il n'a pas de mot de passe à réinitialiser.
+                // COMPTE SANS MOT DE PASSE (décision de Min's, 10/12/2026) : « Mot de passe oublié » ne crée PAS de
+                // mot de passe. Compte Google (créé par Google, ou compte non confirmé dont Google a retiré le mot de
+                // passe) : un mail court lui rappelle de se connecter avec Google. Sans connexion Google : rien
+                // n'est envoyé. L'écran « envoyé » reste le même dans tous les cas (pas d'énumération).
                 _logger.LogInformation(
                     "Reinitialisation demandee pour un compte externe : {Email}.", MasquerAdresse(model.Email));
+
+                var connexions = await _userManager.GetLoginsAsync(user);
+                if (connexions.Any(c => c.LoginProvider == "Google"))
+                {
+                    await _email.EnvoyerAsync(
+                        user.Email!,
+                        "Votre compte Mimia utilise Google",
+                        "compte-google",
+                        new Dictionary<string, string>
+                        {
+                            ["apercu"] = "Votre compte n'a pas de mot de passe : connectez-vous avec « Continuer avec Google ».",
+                        });
+                }
             }
 
             model.Envoye = true;
@@ -935,7 +951,8 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 //
                 // COMPTE JAMAIS CONFIRMÉ : SON MOT DE PASSE EST RETIRÉ (10/12/2026). Rien ne prouve que c'est le
                 // titulaire de la boîte qui l'a tapé : un tiers a pu inscrire cette adresse avec le sien. Le parent
-                // entre par Google ; s'il veut un mot de passe, il le crée depuis « Mot de passe oublié ». Retirer
+                // entre par Google, et seulement par Google (décision de Min's : pas de création de mot de passe par
+                // « Mot de passe oublié » ; celui-ci lui envoie un mail « connectez-vous avec Google »). Retirer
                 // le mot de passe change aussi le security stamp (sessions ouvertes avec l'ancien : fermées).
                 //
                 // RETRAIT AVANT LE RATTACHEMENT (10/12/2026, 🟡 d'Omar) : si le retrait échoue, Google n'est pas encore
