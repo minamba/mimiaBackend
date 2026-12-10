@@ -466,6 +466,97 @@ namespace SchoolWebApp.Api.Controllers
             });
         }
 
+        /// <summary>
+        /// X (10/12/2026, Min's Telegram 6083) : X n'a pas d'API chez nous (publié et relevé PAR LE NAVIGATEUR sur le VPS,
+        /// `outils/x-publier.mjs stats`, 2×/jour, via `POST releves`) → l'onglet lit SEULEMENT la base, jamais X en direct.
+        /// Le compte (abonnés jour par jour), et chaque post avec son DERNIER relevé (compteurs cumulés depuis la
+        /// publication) : vues = impressions X, commentaires = réponses, partages = reposts, enregistrements = signets,
+        /// <c>autres.citations</c>. Les sommes de la période se font à l'écran (posts publiés dans la période).
+        /// </summary>
+        [HttpGet("x")]
+        public async Task<IActionResult> X(CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+
+            const string reseau = "x";
+            var compte = await _db.ReseauComptes.AsNoTracking().Where(c => c.Reseau == reseau)
+                .OrderBy(c => c.Id).Select(c => new { c.Id, c.IdExterne, c.Nom }).FirstOrDefaultAsync(ct);
+            var idCompte = compte?.Id ?? -1;
+            var jours = await _db.ReseauComptesJour.AsNoTracking()
+                .Where(j => j.CompteId == idCompte)
+                .OrderBy(j => j.Jour)
+                .Select(j => new { j.Jour, j.Abonnes, j.Publications, j.ReleveLe })
+                .ToListAsync(ct);
+
+            var elements = await _db.ReseauElements.AsNoTracking().Where(e => e.Reseau == reseau)
+                .Select(e => new { e.Id, e.IdExterne, e.Nom, e.Lien, e.VignetteUrl, e.PublieLe, e.MajLe })
+                .ToListAsync(ct);
+            var ids = elements.Select(e => e.Id).ToList();
+            var derniers = (await _db.ReseauRelevesJour.AsNoTracking()
+                    .Where(r => ids.Contains(r.ElementId))
+                    .Select(r => new { r.ElementId, r.Jour, r.Vues, r.Jaime, r.Commentaires, r.Partages, r.Enregistrements, r.Autres, r.ReleveLe })
+                    .ToListAsync(ct))
+                .GroupBy(r => r.ElementId)
+                .ToDictionary(g => g.Key, g => g.OrderBy(r => r.Jour).Last());
+
+            DateTime? dernier = null;
+            foreach (var d in elements.Select(e => (DateTime?)e.MajLe)
+                         .Concat(jours.Select(j => (DateTime?)j.ReleveLe))
+                         .Concat(derniers.Values.Select(r => (DateTime?)r.ReleveLe)))
+                if (d is { } v && (dernier is null || v > dernier)) dernier = v;
+
+            var dernierJour = jours.LastOrDefault(j => j.Abonnes is not null) ?? jours.LastOrDefault();
+            return Ok(new
+            {
+                reseau,
+                dernierReleve = dernier is { } dr ? DateTime.SpecifyKind(dr, DateTimeKind.Utc) : (DateTime?)null,
+                compte = compte is null ? null : new
+                {
+                    nom = compte.Nom,
+                    idExterne = compte.IdExterne,
+                    abonnes = dernierJour?.Abonnes,
+                    publications = jours.LastOrDefault(j => j.Publications is not null)?.Publications,
+                },
+                jours = jours.Where(j => j.Abonnes is not null).Select(j => new { jour = j.Jour.ToString("yyyy-MM-dd"), abonnes = j.Abonnes }),
+                posts = elements
+                    .OrderByDescending(e => e.PublieLe ?? DateTime.MinValue)
+                    .Select(e =>
+                    {
+                        derniers.TryGetValue(e.Id, out var r);
+                        return new
+                        {
+                            id = e.IdExterne,
+                            titre = e.Nom,
+                            publieLe = e.PublieLe is { } pl ? DateTime.SpecifyKind(pl, DateTimeKind.Utc) : (DateTime?)null,
+                            lien = e.Lien,
+                            vignetteUrl = e.VignetteUrl,
+                            jour = r?.Jour.ToString("yyyy-MM-dd"),
+                            vues = r?.Vues,
+                            jaime = r?.Jaime,
+                            reponses = r?.Commentaires,
+                            reposts = r?.Partages,
+                            signets = r?.Enregistrements,
+                            citations = NombreAutres(r?.Autres, "citations"),
+                        };
+                    }),
+            });
+        }
+
+        /// <summary>Un nombre entier rangé dans la colonne JSON <c>Autres</c> (ex. <c>citations</c> de X) ; absent ou illisible → null.</summary>
+        public static long? NombreAutres(string? autres, string cle)
+        {
+            if (string.IsNullOrWhiteSpace(autres)) return null;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(autres);
+                return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty(cle, out var v)
+                    && v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetDouble(out var d) && d >= 0 && d < long.MaxValue
+                    ? (long)Math.Round(d) : null;
+            }
+            catch (System.Text.Json.JsonException) { return null; }
+        }
+
         /// <summary><c>autres.insights</c> (texte) d'un relevé Instagram ; absent ou illisible → null.</summary>
         public static string? EtatInsights(string? autres)
         {
