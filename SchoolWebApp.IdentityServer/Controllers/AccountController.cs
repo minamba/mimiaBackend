@@ -459,6 +459,13 @@ namespace SchoolWebApp.IdentityServer.Controllers
             // REMPLACER le mot de passe de l'inscription. ResetPasswordAsync passe par les mêmes règles qu'à
             // l'inscription (validateurs d'Identity) et change le security stamp : toute session ouverte avec
             // l'ancien mot de passe tombe. En cas de refus, rien n'a été écrit : le compte reste non confirmé.
+            //
+            // UNE SEULE ÉCRITURE (10/12/2026, 🟡 d'Omar) : la confirmation est posée sur l'objet AVANT le changement,
+            // et c'est l'enregistrement du nouveau mot de passe qui l'écrit avec lui. Mot de passe et confirmation
+            // passent donc ensemble ou pas du tout : plus de compte au nouveau mot de passe resté non confirmé, ni de
+            // « Réessayez » qui tombait ensuite sur « Ce lien n'est plus valable ». Le jeton du lien ne resservira pas :
+            // le stamp change, et un lien recliqué prend la branche « déjà confirmée ».
+            utilisateur.EmailConfirmed = true;
             var changement = await _userManager.HasPasswordAsync(utilisateur)
                 ? await _userManager.ResetPasswordAsync(utilisateur,
                     await _userManager.GeneratePasswordResetTokenAsync(utilisateur), model.Password!)
@@ -466,22 +473,14 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             if (!changement.Succeeded)
             {
+                utilisateur.EmailConfirmed = false;
                 foreach (var erreur in changement.Errors)
                 {
-                    ModelState.AddModelError(string.Empty, TraduireErreurIdentity(erreur));
+                    // Échec d'enregistrement : rien n'est écrit, le même lien resservira. « Réessayez » est donc juste.
+                    ModelState.AddModelError(string.Empty, erreur.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure)
+                        ? "Un souci nous empêche d'ouvrir votre compte. Réessayez dans un instant."
+                        : TraduireErreurIdentity(erreur));
                 }
-                return View(model);
-            }
-
-            // Confirmé seulement maintenant. Le jeton du lien ne resservira pas : le stamp vient de changer, et le
-            // compte est confirmé (un lien recliqué prend la branche « déjà confirmée »).
-            utilisateur.EmailConfirmed = true;
-            var confirmation = await _userManager.UpdateAsync(utilisateur);
-            if (!confirmation.Succeeded)
-            {
-                _logger.LogError("Confirmation non enregistree pour {UserId} apres le choix du mot de passe.", utilisateur.Id);
-                ModelState.AddModelError(string.Empty,
-                    "Un souci nous empêche d'ouvrir votre compte. Réessayez dans un instant.");
                 return View(model);
             }
 
@@ -625,7 +624,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 new Dictionary<string, string>
                 {
                     ["virgulePrenom"] = string.IsNullOrWhiteSpace(prenom) ? "" : $", {prenom}",
-                    ["apercu"] = "Un clic, et votre compte est ouvert.",
+                    ["apercu"] = "Un clic pour confirmer, puis choisissez votre mot de passe.",
                     ["lien"] = lien,
                 });
         }
@@ -930,14 +929,6 @@ namespace SchoolWebApp.IdentityServer.Controllers
             var existingUser = await _userManager.FindByEmailAsync(email);
             if (existingUser is not null)
             {
-                var linkResult = await _userManager.AddLoginAsync(existingUser, info);
-                if (!linkResult.Succeeded)
-                {
-                    TempData["ErreurExterne"] =
-                        "Un compte existe déjà avec cette adresse. Connectez-vous avec votre mot de passe.";
-                    return RedirectToAction(nameof(Login), new { returnUrl });
-                }
-
                 // Google (ou Apple) vient de prouver qu'il tient cette boîte :
                 // la confirmation par mail n'apporterait rien de plus, et
                 // laisserait un compte bloqué alors qu'il est déjà vérifié.
@@ -946,20 +937,37 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 // titulaire de la boîte qui l'a tapé : un tiers a pu inscrire cette adresse avec le sien. Le parent
                 // entre par Google ; s'il veut un mot de passe, il le crée depuis « Mot de passe oublié ». Retirer
                 // le mot de passe change aussi le security stamp (sessions ouvertes avec l'ancien : fermées).
+                //
+                // RETRAIT AVANT LE RATTACHEMENT (10/12/2026, 🟡 d'Omar) : si le retrait échoue, Google n'est pas encore
+                // rattaché, le compte reste tel qu'il était et la tentative suivante repart de zéro (avant, Google restait
+                // rattaché et la tentative suivante tombait sur « Connectez-vous avec votre mot de passe »).
+                var motDePasseRetire = false;
+                if (!existingUser.EmailConfirmed && await _userManager.HasPasswordAsync(existingUser))
+                {
+                    var retrait = await _userManager.RemovePasswordAsync(existingUser);
+                    if (!retrait.Succeeded)
+                    {
+                        _logger.LogError("Mot de passe non retire au rattachement {Provider} ({UserId}) : connexion refusee.",
+                            info.LoginProvider, existingUser.Id);
+                        TempData["ErreurExterne"] = "La connexion a échoué. Réessayez dans un instant.";
+                        return RedirectToAction(nameof(Login), new { returnUrl });
+                    }
+                    motDePasseRetire = true;
+                }
+
+                var linkResult = await _userManager.AddLoginAsync(existingUser, info);
+                if (!linkResult.Succeeded)
+                {
+                    // Le mot de passe vient d'être retiré : « Connectez-vous avec votre mot de passe » serait faux. Le
+                    // compte n'a plus de mot de passe ni de Google, et reste non confirmé : la tentative suivante passe.
+                    TempData["ErreurExterne"] = motDePasseRetire
+                        ? "La connexion a échoué. Réessayez dans un instant."
+                        : "Un compte existe déjà avec cette adresse. Connectez-vous avec votre mot de passe.";
+                    return RedirectToAction(nameof(Login), new { returnUrl });
+                }
+
                 if (!existingUser.EmailConfirmed)
                 {
-                    if (await _userManager.HasPasswordAsync(existingUser))
-                    {
-                        var retrait = await _userManager.RemovePasswordAsync(existingUser);
-                        if (!retrait.Succeeded)
-                        {
-                            _logger.LogError("Mot de passe non retire au rattachement {Provider} ({UserId}) : connexion refusee.",
-                                info.LoginProvider, existingUser.Id);
-                            TempData["ErreurExterne"] = "La connexion a échoué. Réessayez dans un instant.";
-                            return RedirectToAction(nameof(Login), new { returnUrl });
-                        }
-                    }
-
                     existingUser.EmailConfirmed = true;
                     await _userManager.UpdateAsync(existingUser);
                 }
