@@ -98,9 +98,20 @@ namespace SchoolWebApp.Api.Services
 
                 try
                 {
-                    var texte = document.TypeMime == ValidationPieceJointe.TypePdf
+                    var typeMime = document.TypeMime;
+
+                    // PHOTO LOURDE (10/12/2026) : réduite comme une page scannée ; indécodable, elle part telle quelle
+                    // (le transcripteur refuse toujours au-delà de 20 Mo).
+                    if (typeMime.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && octets.Length > ReducteurImages.OctetsLourds
+                        && ReducteurImages.Reduire(octets) is { } photo)
+                    {
+                        octets = photo;
+                        typeMime = "image/jpeg";
+                    }
+
+                    var texte = typeMime == ValidationPieceJointe.TypePdf
                         ? await LirePdfAsync(octets, document.NomFichier, ct)
-                        : await _transcripteur.TranscrireAsync(octets, document.TypeMime, document.NomFichier, "transcription-examen-blanc", ct);
+                        : await _transcripteur.TranscrireAsync(octets, typeMime, document.NomFichier, "transcription-examen-blanc", ct);
 
                     if (string.IsNullOrWhiteSpace(texte)) texte = DocumentControle.MentionVide;
                     if (texte.Length > CaracteresMax) texte = texte[..CaracteresMax];
@@ -150,13 +161,18 @@ namespace SchoolWebApp.Api.Services
             using var pdf = PdfDocument.Open(octets);
             var pages = new string?[pdf.NumberOfPages + 1];
             var scannees = new List<int>();
+            var lourdes = new List<int>();
 
             for (var n = 1; n <= pdf.NumberOfPages; n++)
             {
                 string texte;
+                long poidsImages = 0;
                 try
                 {
-                    texte = pdf.GetPage(n).Text ?? string.Empty;
+                    var page = pdf.GetPage(n);
+                    texte = page.Text ?? string.Empty;
+                    if (texte.Trim().Length < TexteMinimalParPage)
+                        poidsImages = page.GetImages().Sum(i => (long)i.RawMemory.Length);
                 }
                 catch (Exception)
                 {
@@ -164,42 +180,69 @@ namespace SchoolWebApp.Api.Services
                 }
 
                 if (texte.Trim().Length >= TexteMinimalParPage) pages[n] = texte.Trim();
+                else if (poidsImages > ReducteurImages.OctetsLourds)
+                {
+                    lourdes.Add(n);
+                    LibererPageLourde();
+                }
                 else scannees.Add(n);
             }
 
-            var aLire = new Queue<List<int>>(Paquets(scannees));
+            // PAGES SCANNÉES LOURDES (Min's, 10/12/2026, suite de l'incident OOM) : repérées dès ici par le poids de
+            // leurs images, elles ne sont JAMAIS recopiées en PDF (un paquet de 4 pages de 30 Mo = 120 Mo de plus) :
+            // chacune part seule, en IMAGE RÉDUITE (~2 000 px, JPEG 80, ~1 Mo), puis est libérée avant la suivante.
+            var aLire = new Queue<List<int>>(Paquets(scannees).Concat(lourdes.Select(n => new List<int> { n })));
+            var aReduire = lourdes.ToHashSet();
             var tropLourdes = 0;
             while (aLire.Count > 0)
             {
                 ct.ThrowIfCancellationRequested();
                 var paquet = aLire.Dequeue();
 
-                var builder = new PdfDocumentBuilder();
-                foreach (var n in paquet) builder.AddPage(pdf, n);
-                var extrait = builder.Build();
+                byte[]? extrait = null;
+                var typeMime = ValidationPieceJointe.TypePdf;
 
-                // TROP LOURD POUR UN ENVOI (incident OOM du 10/12/2026) : le paquet repart page par page ;
-                // une page seule encore trop lourde n'est pas envoyée, elle est signalée à sa place.
-                if (extrait.Length > TranscripteurDocuments.OctetsMaxParEnvoi)
+                if (paquet.Count == 1 && aReduire.Contains(paquet[0])
+                    && ImageReduiteDeLaPage(pdf, paquet[0]) is { } reduite
+                    && reduite.Length <= TranscripteurDocuments.OctetsMaxParEnvoi)
                 {
-                    if (paquet.Count > 1)
+                    _logger.LogInformation("Page {Page} scannee lue en image reduite ({Octets} octets).", paquet[0], reduite.Length);
+                    extrait = reduite;
+                    typeMime = "image/jpeg";
+                }
+
+                if (extrait is null)
+                {
+                    var builder = new PdfDocumentBuilder();
+                    foreach (var n in paquet) builder.AddPage(pdf, n);
+                    extrait = builder.Build();
+
+                    // TROP LOURD POUR UN ENVOI (incident OOM du 10/12/2026) : le paquet repart page par page ;
+                    // une page seule encore trop lourde (sans image réductible) n'est pas envoyée, elle est signalée.
+                    if (extrait.Length > TranscripteurDocuments.OctetsMaxParEnvoi)
                     {
-                        foreach (var n in paquet) aLire.Enqueue([n]);
+                        if (paquet.Count > 1)
+                        {
+                            foreach (var n in paquet) aLire.Enqueue([n]);
+                            continue;
+                        }
+
+                        pages[paquet[0]] = $"(page {paquet[0]} trop lourde pour être lue)";
+                        tropLourdes++;
                         continue;
                     }
-
-                    pages[paquet[0]] = $"(page {paquet[0]} trop lourde pour être lue)";
-                    tropLourdes++;
-                    continue;
                 }
 
                 var lu = await _transcripteur.TranscrireAsync(
-                    extrait, ValidationPieceJointe.TypePdf, $"{nom} (pages {paquet[0]}–{paquet[^1]})",
+                    extrait, typeMime, $"{nom} (pages {paquet[0]}–{paquet[^1]})",
                     "transcription-examen-blanc", ct);
 
                 // Le paquet rendu d'un bloc : placé sur sa première page, les suivantes vides.
                 pages[paquet[0]] = lu?.Trim();
                 foreach (var n in paquet.Skip(1)) pages[n] ??= string.Empty;
+
+                extrait = null;
+                if (paquet.Count == 1 && aReduire.Contains(paquet[0])) LibererPageLourde();
             }
 
             // Rien de lisible : toutes les pages étaient scannées ET trop lourdes → abandon immédiat.
@@ -208,7 +251,7 @@ namespace SchoolWebApp.Api.Services
 
             _logger.LogInformation(
                 "PDF d'examen blanc lu : {Pages} page(s), dont {Scannees} scannee(s) lue(s) par le modele.",
-                pdf.NumberOfPages, scannees.Count);
+                pdf.NumberOfPages, scannees.Count + lourdes.Count);
 
             var sortie = new StringBuilder();
             for (var n = 1; n < pages.Length; n++)
@@ -219,6 +262,38 @@ namespace SchoolWebApp.Api.Services
 
             return sortie.ToString();
         }
+
+        /// <summary>
+        /// L'image d'une page scannée, réduite (voir <see cref="ReducteurImages"/>), ou null : pas d'image couvrant
+        /// au moins la moitié de la page (scan découpé en bandes, page vectorielle), ou image indécodable.
+        /// </summary>
+        internal static byte[]? ImageReduiteDeLaPage(PdfDocument pdf, int numero)
+        {
+            try
+            {
+                var page = pdf.GetPage(numero);
+                var aire = page.Width * page.Height;
+                var image = page.GetImages().MaxBy(i => i.Bounds.Width * i.Bounds.Height);
+                if (image is null || aire <= 0 || image.Bounds.Width * image.Bounds.Height < aire / 2) return null;
+
+                // Un scan est presque toujours un JPEG brut (lu tel quel, décodé à l'échelle réduite) ; sinon PNG.
+                var reduite = ReducteurImages.Reduire(image.RawMemory.Span);
+                if (reduite is null && image.TryGetPng(out var png)) reduite = ReducteurImages.Reduire(png);
+                return reduite;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// LIBÉRER AVANT LA PAGE SUIVANTE (Min's, 10/12/2026) : chaque accès à une page scannée lourde recopie son
+        /// flux (~30 Mo) dans le tas des gros objets, que le ramasse-miettes ne vide pas de lui-même entre deux
+        /// pages : mesuré à +500 Mo pour 5 pages de 30 Mo sans ce geste, contre +200 Mo avec. Seulement après une
+        /// page LOURDE (rare) : quelques dizaines de millisecondes.
+        /// </summary>
+        private static void LibererPageLourde() => GC.Collect(2, GCCollectionMode.Forced, blocking: true);
 
         /// <summary>Les pages scannées, en paquets de pages CONSÉCUTIVES (au plus <see cref="PagesParPaquet"/>).</summary>
         private static IEnumerable<List<int>> Paquets(List<int> pages)

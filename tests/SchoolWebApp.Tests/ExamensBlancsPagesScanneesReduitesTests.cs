@@ -1,0 +1,202 @@
+using System.Net;
+using System.Text;
+using Anthropic;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Moq;
+using SchoolWebApp.Api.Services;
+using SchoolWebApp.Api.Services.PiecesJointes;
+using SchoolWebApp.Domain.Models;
+using SchoolWebApp.Domain.Repositories;
+using SchoolWebApp.Domain.Services;
+using SkiaSharp;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Writer;
+
+namespace SchoolWebApp.Tests
+{
+    /// <summary>
+    /// SUITE DE L'INCIDENT OOM DU 10/12/2026 (Min's : « découper ET réduire ») : une page scannée lourde
+    /// (~30 Mo) n'est plus abandonnée, elle est envoyée au modèle en image réduite (~2 000 px, JPEG 80).
+    /// Pages synthétiques : bruit coloré en JPEG qualité 100 (incompressible, comme un scan couleur haute définition).
+    /// </summary>
+    public class ExamensBlancsPagesScanneesReduitesTests
+    {
+        /// <summary>Faux modèle : garde la taille et le type de chaque envoi, rend une transcription.</summary>
+        private sealed class FauxModele : HttpMessageHandler
+        {
+            public readonly List<(long Octets, bool Image, bool Pdf)> Envois = [];
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            {
+                var corps = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(ct);
+                Envois.Add((corps.Length, corps.Contains("\"image/jpeg\""), corps.Contains("\"application/pdf\"")));
+
+                const string json = """
+                    {"id":"msg_test","type":"message","role":"assistant","model":"claude-haiku-4-5",
+                     "content":[{"type":"text","text":"EXERCICE 1 : calculer 3 + 4."}],
+                     "stop_reason":"end_turn","stop_sequence":null,
+                     "usage":{"input_tokens":1650,"output_tokens":12}}
+                    """;
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                };
+            }
+        }
+
+        /// <summary>Un JPEG de bruit coloré, qualité 100 : ~3 octets par pixel, comme un scan lourd.</summary>
+        private static byte[] JpegLourd(int largeur, int hauteur, int graine = 1)
+        {
+            var aleatoire = new Random(graine);
+            using var bitmap = new SKBitmap(new SKImageInfo(largeur, hauteur, SKColorType.Rgba8888, SKAlphaType.Opaque));
+            var pixels = new byte[largeur * hauteur * 4];
+            aleatoire.NextBytes(pixels);
+            System.Runtime.InteropServices.Marshal.Copy(pixels, 0, bitmap.GetPixels(), pixels.Length);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SKEncodedImageFormat.Jpeg, 100);
+            return data.ToArray();
+        }
+
+        private static byte[] PdfDePagesScannees(params byte[][] jpegs)
+        {
+            var builder = new PdfDocumentBuilder();
+            foreach (var jpeg in jpegs)
+            {
+                var page = builder.AddPage(595, 842); // A4
+                page.AddJpeg(jpeg, new PdfRectangle(0, 0, 595, 842));
+            }
+
+            return builder.Build();
+        }
+
+        private static (LecteurExamensBlancs, FauxModele, Mock<IExamenBlancRepository>) Lecteur(DocumentALire document, byte[] octets)
+        {
+            var modele = new FauxModele();
+            var client = new AnthropicClient { ApiKey = "test-sans-cle", HttpClient = new HttpClient(modele), MaxRetries = 0 };
+            var options = Options.Create(new OptionsClaude());
+            var journal = new Mock<IJournalClaudeRepository>().Object;
+            var transcripteur = new TranscripteurDocuments(client, options, journal);
+
+            var examens = new Mock<IExamenBlancRepository>();
+            examens.Setup(e => e.GetDocumentsALireAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new List<DocumentALire> { document });
+            var stockage = new Mock<IStockageExamensBlancs>();
+            stockage.Setup(s => s.LireAsync(document.Chemin, It.IsAny<CancellationToken>())).ReturnsAsync(octets);
+
+            var lecteur = new LecteurExamensBlancs(
+                client, options, journal, transcripteur, stockage.Object, examens.Object,
+                new Mock<IMaitriseRepository>().Object, NullLogger<LecteurExamensBlancs>.Instance);
+
+            return (lecteur, modele, examens);
+        }
+
+        [Fact]
+        public void Reduire_rend_un_jpeg_de_2000_px_au_plus_et_leger()
+        {
+            var lourd = JpegLourd(4000, 5600);
+            Assert.True(lourd.Length > ReducteurImages.OctetsLourds, $"page synthétique trop légère : {lourd.Length}");
+
+            var reduite = ReducteurImages.Reduire(lourd);
+
+            Assert.NotNull(reduite);
+            using var codec = SKCodec.Create(new MemoryStream(reduite!));
+            Assert.Equal(SKEncodedImageFormat.Jpeg, codec.EncodedFormat);
+            Assert.Equal(ReducteurImages.CoteMax, Math.Max(codec.Info.Width, codec.Info.Height));
+            Assert.InRange(codec.Info.Width / (double)codec.Info.Height, 4000 / 5600.0 - 0.01, 4000 / 5600.0 + 0.01);
+            Assert.True(reduite!.Length < 4 * 1024 * 1024, $"réduite : {reduite.Length} octets");
+        }
+
+        [Fact]
+        public void Reduire_rend_null_sur_des_octets_qui_ne_sont_pas_une_image()
+        {
+            Assert.Null(ReducteurImages.Reduire(new byte[1000]));
+            Assert.Null(ReducteurImages.Reduire(ReadOnlySpan<byte>.Empty));
+        }
+
+        [Fact]
+        public void Petite_image_garde_sa_taille()
+        {
+            var petite = JpegLourd(800, 600);
+            var reduite = ReducteurImages.Reduire(petite);
+            using var codec = SKCodec.Create(new MemoryStream(reduite!));
+            Assert.Equal(800, codec.Info.Width);
+            Assert.Equal(600, codec.Info.Height);
+        }
+
+        /// <summary>Le cas des documents 87/88 : des pages scannées de PLUS de 20 Mo chacune sont LUES, en images réduites.</summary>
+        [Fact]
+        public async Task Pdf_de_pages_scannees_de_plus_de_20_Mo_lu_page_par_page_en_images_reduites()
+        {
+            var page = JpegLourd(5200, 7300);
+            Assert.True(page.Length > TranscripteurDocuments.OctetsMaxParEnvoi, $"page synthétique : {page.Length} octets");
+            var pdf = PdfDePagesScannees(page, page);
+
+            var document = new DocumentALire(87, 1, 11, "11/87.pdf", ValidationPieceJointe.TypePdf, "scan.pdf");
+            var (lecteur, modele, examens) = Lecteur(document, pdf);
+
+            var marques = await lecteur.LireAsync(5, CancellationToken.None);
+
+            Assert.Equal(1, marques);
+            Assert.Equal(2, modele.Envois.Count);
+            Assert.All(modele.Envois, e =>
+            {
+                Assert.True(e.Image);
+                Assert.False(e.Pdf);
+                Assert.True(e.Octets < 6 * 1024 * 1024, $"envoi de {e.Octets} caractères");
+            });
+            examens.Verify(e => e.EnregistrerLectureAsync(87,
+                It.Is<string>(t => t.Contains("— Page 1 —") && t.Contains("— Page 2 —") && t.Contains("EXERCICE 1") && !t.Contains("trop lourde")),
+                It.IsAny<CancellationToken>()), Times.Once);
+            examens.Verify(e => e.SignalerEchecLectureAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        /// <summary>Non-régression : des pages scannées LÉGÈRES partent toujours en un seul paquet PDF (rien ne change).</summary>
+        [Fact]
+        public async Task Pages_scannees_legeres_toujours_en_un_paquet_pdf()
+        {
+            var page = JpegLourd(600, 850);
+            var pdf = PdfDePagesScannees(page, page, page);
+
+            var document = new DocumentALire(90, 1, 11, "11/90.pdf", ValidationPieceJointe.TypePdf, "scan.pdf");
+            var (lecteur, modele, _) = Lecteur(document, pdf);
+
+            await lecteur.LireAsync(5, CancellationToken.None);
+
+            var envoi = Assert.Single(modele.Envois);
+            Assert.True(envoi.Pdf);
+            Assert.False(envoi.Image);
+        }
+
+        [Fact]
+        public async Task Photo_lourde_reduite_avant_lecture()
+        {
+            var photo = JpegLourd(4000, 3000);
+            Assert.True(photo.Length > ReducteurImages.OctetsLourds);
+
+            var document = new DocumentALire(91, 1, 11, "11/91.jpg", "image/jpeg", "photo.jpg");
+            var (lecteur, modele, examens) = Lecteur(document, photo);
+
+            await lecteur.LireAsync(5, CancellationToken.None);
+
+            var envoi = Assert.Single(modele.Envois);
+            Assert.True(envoi.Image);
+            Assert.True(envoi.Octets < 6 * 1024 * 1024, $"envoi de {envoi.Octets} caractères");
+            examens.Verify(e => e.EnregistrerLectureAsync(91, It.Is<string>(t => t.Contains("EXERCICE 1")), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        /// <summary>Page lourde sans image réductible (pas une image couvrant la page) : comportement de 95c5b72 inchangé.</summary>
+        [Fact]
+        public void Page_sans_image_couvrante_pas_de_reduction()
+        {
+            var petite = JpegLourd(200, 200);
+            var builder = new PdfDocumentBuilder();
+            var p = builder.AddPage(595, 842);
+            p.AddJpeg(petite, new PdfRectangle(0, 0, 100, 100)); // 2 % de la page
+            using var pdf = PdfDocument.Open(builder.Build());
+
+            Assert.Null(LecteurExamensBlancs.ImageReduiteDeLaPage(pdf, 1));
+        }
+    }
+}
