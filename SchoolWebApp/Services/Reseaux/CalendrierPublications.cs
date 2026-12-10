@@ -125,6 +125,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
                 var s = Simplifier(e.Format);
                 if (Formats.Contains(s)) e.Format = s;
                 else if (s == "shorts") e.Format = "short";
+                // X (10/12/2026, Min's 6083) : un post X « image », « photo » ou « texte » est un post (colonne libre, sans migration).
+                else if (s is "image" or "photo" or "texte" or "text") e.Format = "post";
             }
         }
 
