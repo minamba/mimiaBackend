@@ -785,6 +785,79 @@ namespace SchoolWebApp.Tests
             Assert.Contains($"\"since\":\"{sinceAttendu}\"", url);
         }
 
+        /// <summary>
+        /// PREUVE DEMANDÉE PAR OMAR (10/12) : sans relevé programmé, UN clic J-6 → J suffit pour que l'écran Pubs Meta juge
+        /// juste — `Recents` (essais Meta d'hier + aujourd'hui, jeu A/B), `Depense24h` (aujourd'hui + part d'hier à l'heure du
+        /// clic) et donc la pastille d'Othman ; un essai attribué tard à J-5 est repris. Et le clic n'écrit RIEN hors des
+        /// tables Réseaux (comptage de toutes les tables du modèle avant/après).
+        /// </summary>
+        [Fact]
+        public async Task Meta_un_clic_sans_cron_pastilles_recents_depense24h_justes_et_aucune_ecriture_hors_reseaux()
+        {
+            var fab = await MetaDuMatin();     // P1 : J-1 = 9 € (relevé de la nuit)
+            await using (var db = fab())
+            {
+                db.ReseauRelevesJour.Add(new SchoolWebApp.Dal.Entities.ReseauReleveJour
+                {
+                    ElementId = (await db.ReseauElements.SingleAsync(e => e.IdExterne == "P1")).Id, Jour = Jour.AddDays(-5), Depense = 2m, EssaisMeta = 0,
+                    ReleveLe = Midi.AddDays(-5),
+                });
+                await db.SaveChangesAsync();
+            }
+            static string L(string jour, string depense, int essais) =>
+                $"{{\"ad_id\":\"P1\",\"adset_id\":\"E1\",\"date_start\":\"{jour}\",\"spend\":\"{depense}\",\"impressions\":\"100\",\"conversions\":[{{\"action_type\":\"start_trial_total\",\"value\":\"{essais}\"}}]}}";
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, "{\"data\":[" + string.Join(',',
+                        L("2026-12-03", "2.00", 1),    // J-5 : essai attribué tard (fenêtre 7 jours)
+                        L("2026-12-06", "3.00", 5),    // J-2 : hors « Recents »
+                        L("2026-12-07", "10.00", 2),   // J-1
+                        L("2026-12-08", "4.00", 1)) + "]}")   // J
+                    : u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, "{\"data\":[]}")
+                    : (HttpStatusCode.NotFound, "{}"),
+            };
+
+            Dictionary<string, int> Comptes(SchoolWebAppDatabaseContext db)
+            {
+                var res = new Dictionary<string, int>();
+                foreach (var t in db.Model.GetEntityTypes().Where(t => !t.IsOwned() && t.FindPrimaryKey() is not null && t.ClrType != typeof(Dictionary<string, object>)))
+                {
+                    var set = typeof(DbContext).GetMethod(nameof(DbContext.Set), Type.EmptyTypes)!.MakeGenericMethod(t.ClrType).Invoke(db, null)!;
+                    res[t.ClrType.Name] = ((IQueryable<object>)set).Count();
+                }
+                return res;
+            }
+            Dictionary<string, int> avant;
+            await using (var db = fab()) avant = Comptes(db);
+
+            await using (var db = fab())
+                Assert.Equal("direct", Json(await Controleur(db).Live("meta_ads", Live(h), false, CancellationToken.None)).GetProperty("etat").GetString());
+
+            await using (var db = fab())
+            {
+                var apres = Comptes(db);
+                var changees = apres.Where(kv => avant.GetValueOrDefault(kv.Key) != kv.Value).Select(kv => kv.Key).ToList();
+                Assert.All(changees, n => Assert.StartsWith("Reseau", n));   // seules des tables Réseaux bougent
+                Assert.Contains("ReseauReleveJour", changees);
+                Assert.True(apres.Count > 20, $"{apres.Count} tables comptées");
+            }
+
+            await using (var db = fab())
+            {
+                var r = Json(await Controleur(db).PubsMeta(null, null, CancellationToken.None));
+                var idCampagne = (await db.ReseauElements.SingleAsync(e => e.IdExterne == "C1")).Id.ToString();
+                Assert.Equal(3, r.GetProperty("suiviDetail").GetProperty(idCampagne).GetProperty("essaisMeta").GetInt32()); // Recents = J-1 (2) + J (1)
+                var pub = r.GetProperty("pubs")[0];
+                var j5 = pub.GetProperty("jours").EnumerateArray().Single(j => j.GetProperty("jour").GetString() == "2026-12-03");
+                Assert.Equal(1, j5.GetProperty("EssaisMeta").GetInt32());   // l'essai attribué tard à J-5 est repris
+                // pastille : mêmes entrées qu'avec le cron — total 19 €, 9 essais, Depense24h = 4 + 10 × (24 − 12) / 24 = 9 €
+                var attendu = SeuilsOthman.Juger(new PubAJuger("ACTIVE", "Campagne", 19m, 400, 0, 9, 0, 9m), SeuilsOthman.SuiviFiable(9, 3, 0));
+                Assert.Equal(9m, SeuilsOthman.Depense24h(new Dictionary<DateOnly, decimal> { [Jour] = 4m, [Jour.AddDays(-1)] = 10m }, Jour, 12));
+                Assert.Equal(attendu.Code, pub.GetProperty("pastille").GetProperty("Code").GetString());
+                Assert.Equal(attendu.Raison, pub.GetProperty("pastille").GetProperty("Raison").GetString());
+            }
+        }
+
         [Fact]
         public void DebutMeta_borne_a_90_jours()
         {
