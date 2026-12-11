@@ -26,6 +26,17 @@ namespace SchoolWebApp.IdentityServer.Data
                 entity.Property(e => e.Nom).HasMaxLength(100);
                 entity.Property(e => e.FournisseurExterne).HasMaxLength(50);
             });
+
+            // Relances de confirmation : une petite table à part, sans clé étrangère vers AspNetUsers
+            // (voir RelanceConfirmationSuivi).
+            builder.Entity<RelanceConfirmationSuivi>(entity =>
+            {
+                entity.ToTable("RelancesConfirmation");
+                entity.HasKey(e => e.UserId);
+                entity.Property(e => e.UserId).HasMaxLength(450);
+            });
         }
+
+        public DbSet<RelanceConfirmationSuivi> RelancesConfirmation => Set<RelanceConfirmationSuivi>();
     }
 }

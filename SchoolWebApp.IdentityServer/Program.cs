@@ -320,10 +320,15 @@ builder.Services.Configure<OptionsEmail>(options =>
 // plus rien, pas même une confirmation d'adresse ou un mot de passe oublié.
 builder.Services.AddScoped<ServiceEmail>();
 builder.Services.AddScoped<IFiltreEnvoi, FiltreEnvoiIdentite>();
-builder.Services.AddScoped<IServiceEmail>(fournisseur => new ServiceEmailFiltre(
-    fournisseur.GetRequiredService<ServiceEmail>(),
-    fournisseur.GetRequiredService<IFiltreEnvoi>(),
-    fournisseur.GetRequiredService<ILogger<ServiceEmailFiltre>>()));
+// Par-dessus le filtre : la note de l'heure de chaque lien de confirmation (voir ServiceEmailNoteLien), lue par la
+// relance automatique pour attendre une heure après un « Renvoyer le lien ».
+builder.Services.AddScoped<IServiceEmail>(fournisseur => new ServiceEmailNoteLien(
+    new ServiceEmailFiltre(
+        fournisseur.GetRequiredService<ServiceEmail>(),
+        fournisseur.GetRequiredService<IFiltreEnvoi>(),
+        fournisseur.GetRequiredService<ILogger<ServiceEmailFiltre>>()),
+    fournisseur.GetRequiredService<IServiceScopeFactory>(),
+    fournisseur.GetRequiredService<ILogger<ServiceEmailNoteLien>>()));
 
 // Singleton : il porte son propre cache de quinze secondes, un par requete le
 // viderait a chaque affichage de page.
@@ -344,6 +349,10 @@ builder.Services.AddHostedService<ClientSeedWorker>();
 // retrouver enfermés dehors par un changement de règle qu'ils n'ont pas
 // demandé. Voir la note du worker : la reprise est bornée dans le temps.
 builder.Services.AddHostedService<ConfirmationRetroactiveWorker>();
+
+// Relance automatique des comptes non confirmés (R1 +1 h, R2 +24 h, 8 h-22 h Paris). Interrupteur :
+// réglage RELANCE_CONFIRMATION_ACTIVE de la base métier. Voir RelanceConfirmation.
+builder.Services.AddHostedService<RelanceConfirmationWorker>();
 
 // ---------------------------------------------------------------------------
 // CORS — le front React appelle /connect/token en cross-origin
