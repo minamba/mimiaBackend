@@ -25,12 +25,16 @@ else if (renvoye)
 }
 
 <p class="auth-subtitle">
-    Nous avons envoyé un lien de confirmation
+    @* Relevé d'Adam (10/12/2026) : plus d'espace avant le point (le point est dans la même phrase que l'adresse). *@
     @if (!string.IsNullOrWhiteSpace(Model.Mail))
     {
-        <text>à <strong>@Model.Mail</strong></text>
+        <text>Nous avons envoyé un lien de confirmation à <strong>@Model.Mail</strong>.</text>
     }
-    . Un clic dessus, puis vous choisissez votre mot de passe.
+    else
+    {
+        <text>Nous avons envoyé un lien de confirmation.</text>
+    }
+    Un clic dessus, puis vous choisissez votre mot de passe.
 </p>
 
 @* POURQUOI ON EXPLIQUE AU LIEU DE SE CONTENTER D'ATTENDRE.
