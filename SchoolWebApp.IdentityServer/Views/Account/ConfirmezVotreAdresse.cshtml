@@ -28,7 +28,7 @@ else if (renvoye)
     @* Relevé d'Adam (10/12/2026) : plus d'espace avant le point (le point est dans la même phrase que l'adresse). *@
     @if (!string.IsNullOrWhiteSpace(Model.Mail))
     {
-        <text>Nous avons envoyé un lien de confirmation à <strong>@Model.Mail</strong>.</text>
+        <text>Nous avons envoyé un lien de confirmation à <strong data-clarity-mask="true">@Model.Mail</strong>.</text>
     }
     else
     {
