@@ -97,6 +97,9 @@ namespace SchoolWebApp.IdentityServer.Models
         /// la même confirmation dans les deux cas.
         /// </summary>
         public bool Envoye { get; set; }
+
+        /// <summary>Boutons externes réellement affichés (Apple n'est cité que s'il en fait partie).</summary>
+        public IList<string> FournisseursExternes { get; set; } = new List<string>();
     }
 
     public class ResetPasswordViewModel

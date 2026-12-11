@@ -697,6 +697,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
             }
 
             model.Envoye = true;
+            model.FournisseursExternes = await FournisseursExternesAsync();
             return View(model);
         }
 

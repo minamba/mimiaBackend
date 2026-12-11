@@ -86,13 +86,13 @@
 
     <div class="field">
         <label asp-for="Email"></label>
-        <input asp-for="Email" type="email" autocomplete="username" autofocus />
+        <input data-clarity-mask="true" asp-for="Email" type="email" autocomplete="username" autofocus />
         <span asp-validation-for="Email" class="field-error"></span>
     </div>
 
     <div class="field">
         <label asp-for="Password"></label>
-        <input asp-for="Password" type="password" autocomplete="current-password" />
+        <input data-clarity-mask="true" asp-for="Password" type="password" autocomplete="current-password" />
         <span asp-validation-for="Password" class="field-error"></span>
     </div>
 

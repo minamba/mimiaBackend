@@ -35,19 +35,19 @@
     <div class="field-row">
         <div class="field">
             <label asp-for="Prenom"></label>
-            <input asp-for="Prenom" type="text" autocomplete="given-name" autofocus />
+            <input data-clarity-mask="true" asp-for="Prenom" type="text" autocomplete="given-name" autofocus />
             <span asp-validation-for="Prenom" class="field-error"></span>
         </div>
         <div class="field">
             <label asp-for="Nom"></label>
-            <input asp-for="Nom" type="text" autocomplete="family-name" />
+            <input data-clarity-mask="true" asp-for="Nom" type="text" autocomplete="family-name" />
             <span asp-validation-for="Nom" class="field-error"></span>
         </div>
     </div>
 
     <div class="field">
         <label asp-for="Email"></label>
-        <input asp-for="Email" type="email" autocomplete="username" />
+        <input data-clarity-mask="true" asp-for="Email" type="email" autocomplete="username" />
         <span asp-validation-for="Email" class="field-error"></span>
     </div>
 
@@ -61,7 +61,7 @@
        Le script ne fait que cocher au fil de la frappe. *@
     <div class="field">
         <label asp-for="Password"></label>
-        <input asp-for="Password" type="password" autocomplete="new-password" data-regles="mdp" />
+        <input data-clarity-mask="true" asp-for="Password" type="password" autocomplete="new-password" data-regles="mdp" />
         <ul class="regles-mdp" id="mdp-regles">
             <li data-regle="longueur">10 caractères au minimum</li>
             <li data-regle="majuscule">une majuscule</li>
@@ -73,7 +73,7 @@
 
     <div class="field">
         <label asp-for="ConfirmPassword"></label>
-        <input asp-for="ConfirmPassword" type="password" autocomplete="new-password"
+        <input data-clarity-mask="true" asp-for="ConfirmPassword" type="password" autocomplete="new-password"
                data-confirmation="mdp" />
         <span asp-validation-for="ConfirmPassword" class="field-error"></span>
     </div>
@@ -169,7 +169,8 @@
 <dialog id="fenetre-cases-requises" class="fenetre-cases" aria-labelledby="fenetre-cases-titre">
     <h2 id="fenetre-cases-titre">Encore une étape</h2>
     <p>
-        Avant de continuer avec Google ou Apple, cochez la <strong>première case</strong> :
+        @* #137 : « Apple » seulement si son bouton est affiché. *@
+        Avant de continuer avec @string.Join(" ou ", new[] { "Google", "Apple" }.Where(Model.FournisseursExternes.Contains)), cochez la <strong>première case</strong> :
     </p>
     <ul>
         <li>vous êtes le parent ou le responsable légal des élèves que vous inscrirez ;</li>
