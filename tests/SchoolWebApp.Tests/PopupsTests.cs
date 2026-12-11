@@ -347,5 +347,49 @@ namespace SchoolWebApp.Tests
             await Admin(db).SupprimerModele(m, default);
             Assert.Equal("Avant", (await AAfficher(db, SubA, 11))[0].GetProperty("titre").GetString());
         }
+
+        // ------------------------------------------------------------------ B13 « Chercher un parent » (Min's 6763)
+
+        private static async Task<List<string?>> Mails(PopupsAdminController c, string? q) =>
+            Json(await c.ChercherParents(q, default)).EnumerateArray()
+                .Select(e => e.GetProperty("mail").GetString()).ToList();
+
+        [Fact]
+        public async Task B13_ChercherParent_MailNomPrenom_SansMajusculesNiAccents_Max10_LectureSeule()
+        {
+            await using var db = ContexteEnMemoire.Fabrique()();
+            db.Parents.AddRange(
+                new Dal.Entities.Parent { Id = 1, IdentityUserId = "a", Prenom = "Élodie", Nom = "Rayan", Mail = "elo@exemple.invalid" },
+                new Dal.Entities.Parent { Id = 2, IdentityUserId = "b", Prenom = "Bruno", Nom = "Essai", Mail = "Raymond.b@exemple.invalid" },
+                new Dal.Entities.Parent { Id = 3, IdentityUserId = "c", Prenom = "Chloé", Nom = "Test", Mail = "chloe@exemple.invalid" });
+            for (var i = 10; i < 25; i++)
+                db.Parents.Add(new Dal.Entities.Parent { Id = i, IdentityUserId = $"s{i}", Prenom = "P", Nom = "N", Mail = $"serie{i}@exemple.invalid" });
+            await db.SaveChangesAsync();
+            var c = Admin(db);
+
+            // mail (début), nom (milieu) : le mail qui COMMENCE par le terme d'abord
+            Assert.Equal(["Raymond.b@exemple.invalid", "elo@exemple.invalid"], await Mails(c, "RAY"));
+            // accents et majuscules ignorés, dans les deux sens
+            Assert.Equal(["elo@exemple.invalid"], await Mails(c, "elodie"));
+            Assert.Equal(["chloe@exemple.invalid"], await Mails(c, "CHLOÉ"));
+            // « prénom nom » et « nom prénom »
+            Assert.Equal(["elo@exemple.invalid"], await Mails(c, "élodie ray"));
+            Assert.Equal(["elo@exemple.invalid"], await Mails(c, "rayan elo"));
+            // aucun résultat ; moins de 2 caractères = rien ; au plus 10
+            Assert.Empty(await Mails(c, "zzz"));
+            Assert.Empty(await Mails(c, " r "));
+            Assert.Empty(await Mails(c, null));
+            Assert.Equal(10, (await Mails(c, "serie")).Count);
+            // les champs rendus : id, prénom, nom, mail — rien d'autre
+            var ligne = Json(await c.ChercherParents("chloe", default)).EnumerateArray().Single();
+            Assert.Equal(["id", "prenom", "nom", "mail"], ligne.EnumerateObject().Select(p => p.Name).ToArray());
+            Assert.Equal(3, ligne.GetProperty("id").GetInt32());
+
+            // droit `popups` exigé ; lecture seule
+            Assert.Equal(403, Statut(await Admin(db, superAdmin: false, onglets: ["mails"]).ChercherParents("ray", default)));
+            Assert.Equal(200, Statut(await Admin(db, superAdmin: false, onglets: ["popups"]).ChercherParents("ray", default)));
+            Assert.False(db.ChangeTracker.HasChanges());
+            Assert.Equal("Élodie", db.Parents.Single(p => p.Id == 1).Prenom);
+        }
     }
 }

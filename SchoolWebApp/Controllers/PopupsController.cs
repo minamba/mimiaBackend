@@ -73,6 +73,36 @@ namespace SchoolWebApp.Api.Controllers
 
         public static bool Active(PopupEnvoi envoi, DateTime maintenant) =>
             envoi.RetireLe is null && (envoi.FinLe is null || envoi.FinLe > maintenant);
+
+        // ------------------------------------------------------------------ « Chercher un parent » (Min's, 12/12, Telegram 6763)
+
+        public const int RechercheMin = 2;
+        public const int RechercheMax = 10;
+
+        /// <summary>Minuscules, sans accents (« Élodie » → « elodie ») : la recherche ne tient compte ni des unes ni des autres.</summary>
+        public static string Normaliser(string? s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var decompose = s.Trim().Normalize(System.Text.NormalizationForm.FormD);
+            var sb = new System.Text.StringBuilder(decompose.Length);
+            foreach (var c in decompose)
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+                    sb.Append(c);
+            return sb.ToString().Normalize(System.Text.NormalizationForm.FormC).ToLowerInvariant();
+        }
+
+        /// <summary>
+        /// LE PARENT CORRESPOND si le terme est dans son mail, son prénom, son nom, ou « prénom nom » / « nom prénom »
+        /// (n'importe quelle partie). Terme déjà normalisé.
+        /// </summary>
+        public static bool Correspond(string terme, string? prenom, string? nom, string? mail)
+        {
+            if (terme.Length == 0) return false;
+            var p = Normaliser(prenom);
+            var n = Normaliser(nom);
+            return Normaliser(mail).Contains(terme) || p.Contains(terme) || n.Contains(terme)
+                || $"{p} {n}".Contains(terme) || $"{n} {p}".Contains(terme);
+        }
     }
 
     /// <summary>
@@ -191,6 +221,32 @@ namespace SchoolWebApp.Api.Controllers
         };
 
         // ------------------------------------------------------------------ envois
+
+        /// <summary>
+        /// « CHERCHER UN PARENT » — Min's, le 12/12/2026 (Telegram 6763) : les propositions de l'autocomplétion, au plus
+        /// 10, dès 2 caractères, sans tenir compte des majuscules ni des accents, sur le mail, le prénom et le nom.
+        /// LECTURE SEULE (rien n'est modifié). Ici et non sur la liste de l'onglet Parents, qui peut être filtrée par sa
+        /// propre recherche : « aucun parent trouvé » doit vouloir dire qu'il n'existe pas.
+        /// </summary>
+        [HttpGet("parents")]
+        public async Task<IActionResult> ChercherParents([FromQuery] string? q, CancellationToken ct)
+        {
+            if (!await AutoriseAsync()) return Interdit();
+            var terme = PopupsRegles.Normaliser(q);
+            if (terme.Length < PopupsRegles.RechercheMin) return Ok(Array.Empty<object>());
+
+            // Sans accents côté base, le filtre se fait ici, sur une projection légère (id, prénom, nom, mail).
+            var tous = await _db.Parents.AsNoTracking()
+                .Select(p => new { p.Id, p.Prenom, p.Nom, p.Mail }).ToListAsync(ct);
+            var trouves = tous
+                .Where(p => PopupsRegles.Correspond(terme, p.Prenom, p.Nom, p.Mail))
+                .OrderBy(p => PopupsRegles.Normaliser(p.Mail).StartsWith(terme) ? 0 : 1)
+                .ThenBy(p => PopupsRegles.Normaliser(p.Mail), StringComparer.Ordinal)
+                .ThenBy(p => p.Id)
+                .Take(PopupsRegles.RechercheMax)
+                .Select(p => new { id = p.Id, prenom = p.Prenom, nom = p.Nom, mail = p.Mail });
+            return Ok(trouves.ToList());
+        }
 
         /// <summary>Les enfants d'un parent, pour cocher ceux qui la reçoivent aussi.</summary>
         [HttpGet("parents/{parentId:int}/enfants")]
