@@ -15,8 +15,9 @@ namespace SchoolWebApp.IdentityServer.Workers
     /// <see cref="RelanceConfirmation"/> ; ici, seulement lire, revérifier, compter, envoyer.
     ///
     /// GARDE-FOUS, dans l'ordre où ils jouent :
-    ///   1. l'interrupteur `RELANCE_CONFIRMATION_ACTIVE` (table Reglage) : « false » coupe tout, sans redéployer ;
-    ///      une lecture qui échoue coupe aussi ce passage (on ne relance pas à l'aveugle) ;
+    ///   1. deux interrupteurs, l'un ou l'autre à « false » coupe tout : le réglage `Relances:Confirmation:Actif`
+    ///      (configuration, cadrage de Slimane) et `RELANCE_CONFIRMATION_ACTIVE` (table Reglage, effet au passage
+    ///      suivant, sans redémarrer) ; une lecture qui échoue coupe aussi ce passage (pas de relance à l'aveugle) ;
     ///   2. aucun rattrapage : seuls les comptes créés après la mise en service (ligne posée par la migration) ;
     ///   3. comptes de test, bannis, verrouillés, Google/Apple : jamais ;
     ///   4. EmailConfirmed relu JUSTE avant l'envoi ;
@@ -25,11 +26,11 @@ namespace SchoolWebApp.IdentityServer.Workers
     /// </summary>
     public sealed class RelanceConfirmationWorker : BackgroundService
     {
-        private static readonly TimeSpan Periode = TimeSpan.FromMinutes(5);
+        private static readonly TimeSpan Periode = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan PremierPassage = TimeSpan.FromMinutes(1);
 
         /// <summary>Au plus tant d'envois par passage : jamais de rafale vers le service d'envoi.</summary>
-        private const int EnvoisMaxParPassage = 30;
+        private const int EnvoisMaxParPassage = 20;
 
         private readonly IServiceScopeFactory _portees;
         private readonly IConfiguration _configuration;
@@ -71,6 +72,8 @@ namespace SchoolWebApp.IdentityServer.Workers
         /// <summary>Un passage. Rend le nombre de relances envoyées.</summary>
         public async Task<int> PasserAsync(DateTime maintenant, CancellationToken ct)
         {
+            if (!_configuration.GetValue("Relances:Confirmation:Actif", true)) return 0;
+
             var reglages = await LireReglagesAsync(ct);
             if (reglages is not { Active: true }) return 0;
 
@@ -161,9 +164,13 @@ namespace SchoolWebApp.IdentityServer.Workers
             var ok = false;
             try
             {
-                ok = await email.EnvoyerAsync(
-                    compte.Email!, RelanceConfirmation.Objet(decision), "relance-confirmation",
-                    RelanceConfirmation.Valeurs(decision, compte.Prenom, compte.Email, lien), ct);
+                // Une session pour pouvoir poser l'étiquette Brevo (la session filtre les bannis comme l'envoi simple).
+                await using var session = email.OuvrirSession();
+                ok = await session.EnvoyerAsync(
+                    compte.Email!, RelanceConfirmation.Objet(decision), RelanceConfirmation.Gabarit,
+                    RelanceConfirmation.Valeurs(decision, compte.Prenom, compte.Email, lien),
+                    null, null,
+                    new Dictionary<string, string> { ["X-Mailin-Tag"] = RelanceConfirmation.EtiquetteBrevo }, ct);
             }
             catch (Exception ex)
             {
@@ -179,8 +186,8 @@ namespace SchoolWebApp.IdentityServer.Workers
             }
 
             _logger.LogInformation(
-                "Relance confirmation {Relance} envoyee a {Email}.",
-                decision == RelanceConfirmation.Decision.R1 ? "R1" : "R2",
+                "Relance confirmation {Numero} envoyee a {Email}.",
+                decision == RelanceConfirmation.Decision.R1 ? 1 : 2,
                 AccountController.MasquerAdresse(compte.Email));
             return true;
         }

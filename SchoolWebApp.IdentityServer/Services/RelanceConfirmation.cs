@@ -143,24 +143,36 @@ namespace SchoolWebApp.IdentityServer.Services
             ? "Votre lien pour ouvrir votre compte Mimia"
             : "Il manque un clic pour ouvrir votre compte Mimia";
 
-        /// <summary>Les valeurs du gabarit `relance-confirmation` (texte court, moins de 10 lignes).</summary>
+        /// <summary>Étiquette Brevo (en-tête X-Mailin-Tag) : remise, ouverture et clic se lisent dans le tableau Brevo.</summary>
+        public const string EtiquetteBrevo = "relance-confirmation";
+
+        public const string Gabarit = "relance-confirmation";
+
+        /// <summary>
+        /// Les valeurs du gabarit `relance-confirmation` — textes du cadrage de Slimane (11/12/2026), au mot près.
+        /// Une seule ligne change selon le domaine : le conseil « indésirables » (Microsoft ou autres).
+        /// </summary>
         public static Dictionary<string, string> Valeurs(Decision d, string? prenom, string? adresse, string lien)
         {
-            var virgulePrenom = string.IsNullOrWhiteSpace(prenom) ? "" : $", {System.Net.WebUtility.HtmlEncode(prenom.Trim())}";
             var r2 = d == Decision.R2;
 
             return new Dictionary<string, string>
             {
-                ["entete"] = r2 ? $"Votre lien est prêt{virgulePrenom}" : $"Il manque un clic{virgulePrenom}",
+                ["salutation"] = string.IsNullOrWhiteSpace(prenom)
+                    ? "Bonjour,"
+                    : $"Bonjour {System.Net.WebUtility.HtmlEncode(prenom.Trim())},",
                 ["apercu"] = r2
-                    ? "Un clic sur ce lien neuf, et votre compte est ouvert."
-                    : "Votre compte est créé : un clic pour l'ouvrir.",
-                ["texte"] = r2
-                    ? "Votre compte Mimia vous attend toujours. Voici un lien neuf : un clic, puis vous choisissez votre mot de passe."
-                    : "Votre compte Mimia est créé, mais il reste fermé tant que l'adresse n'est pas confirmée. Un clic suffit, puis vous choisissez votre mot de passe.",
-                ["indesirables"] = EstMicrosoft(adresse)
-                    ? "Rien reçu jusqu'ici ? Chez Outlook et Hotmail, nos messages arrivent parfois dans « Courrier indésirable » : déplacez celui-ci dans la boîte de réception pour recevoir les suivants."
-                    : "Rien reçu jusqu'ici ? Regardez dans les spams ou l'onglet « Promotions » : nos messages s'y glissent parfois.",
+                    ? "Dernier rappel : votre compte attend seulement la confirmation de votre adresse."
+                    : "Confirmez votre adresse, et le premier cours de votre enfant peut commencer.",
+                ["phraseOuverture"] = r2
+                    ? "Vous avez créé votre compte Mimia hier, mais il n'est pas encore ouvert : il manque la confirmation de votre adresse."
+                    : "Votre compte Mimia est créé, mais votre adresse n'est pas encore confirmée.",
+                ["dernierRappel"] = r2
+                    ? "<p style=\"margin:0 0 18px 0;\">C'est notre dernier rappel.</p>"
+                    : "",
+                ["conseilIndesirables"] = EstMicrosoft(adresse)
+                    ? "Vous ne trouvez pas nos messages ? Regardez dans le dossier « Courrier indésirable » d'Outlook ou Hotmail, puis cliquez sur « Ce n'est pas du courrier indésirable » : les prochains messages de Mimia, comme les bilans de votre enfant, arriveront au bon endroit."
+                    : "Vous ne trouvez pas nos messages ? Regardez dans vos indésirables (ou dans l'onglet « Promotions » sur Gmail) et ajoutez no-reply@mimia.fr à vos contacts.",
                 ["lien"] = lien,
             };
         }
