@@ -204,7 +204,8 @@ namespace SchoolWebApp.Api.Controllers
 
         /// <summary>
         /// ENVOYER UN MODÈLE : `cible` = `parent` (le parent choisi + les enfants cochés, qui doivent être LES SIENS) ou
-        /// `tous` (tous les parents et tous les enfants au moment de l'envoi). Rien ne s'affiche en vue parent admin.
+        /// `tous` (tous les parents et tous les enfants au moment de l'envoi) ou `parents` (tous les parents au moment de
+        /// l'envoi, AUCUN enfant). Rien ne s'affiche en vue parent admin.
         /// </summary>
         [HttpPost("envois")]
         public async Task<IActionResult> Envoyer([FromBody] EnvoiRequete requete, CancellationToken ct)
@@ -240,6 +241,14 @@ namespace SchoolWebApp.Api.Controllers
                 envoi.Destinataires.AddRange(parents.Select(p => new PopupDestinataire { ParentId = p }));
                 envoi.Destinataires.AddRange(eleves.Select(e => new PopupDestinataire { ParentId = e.ParentId, EleveId = e.Id }));
             }
+            else if (string.Equals(requete.Cible, PopupEnvoi.CibleParents, StringComparison.OrdinalIgnoreCase))
+            {
+                // TOUS LES PARENTS, SANS LES ENFANTS (Min's, 11/12, Telegram 6640) : popup commerciale, jamais montrée à
+                // un élève. Aucune ligne enfant → ni la connexion enfant ni la vue élève ne la trouvent (filtre EleveId).
+                envoi.Cible = PopupEnvoi.CibleParents;
+                var parents = await _db.Parents.AsNoTracking().Select(p => p.Id).ToListAsync(ct);
+                envoi.Destinataires.AddRange(parents.Select(p => new PopupDestinataire { ParentId = p }));
+            }
             else if (string.Equals(requete.Cible, PopupEnvoi.CibleParent, StringComparison.OrdinalIgnoreCase))
             {
                 if (requete.ParentId is not { } parentId || !await _db.Parents.AnyAsync(p => p.Id == parentId, ct))
@@ -259,7 +268,7 @@ namespace SchoolWebApp.Api.Controllers
             }
             else
             {
-                return BadRequest(new { message = "Cible inconnue : « parent » ou « tous »." });
+                return BadRequest(new { message = "Cible inconnue : « parent », « parents » ou « tous »." });
             }
 
             _db.PopupEnvois.Add(envoi);

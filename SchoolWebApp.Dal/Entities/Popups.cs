@@ -29,6 +29,8 @@ namespace SchoolWebApp.Dal.Entities
     {
         public const string CibleTous = "tous";
         public const string CibleParent = "parent";
+        /// <summary>Tous les parents SANS les enfants (popup commerciale : jamais montrée à un élève, art. L121-7 C. conso).</summary>
+        public const string CibleParents = "parents";
 
         public int Id { get; set; }
 
@@ -40,7 +42,7 @@ namespace SchoolWebApp.Dal.Entities
         public string? BoutonLibelle { get; set; }
         public string? BoutonLien { get; set; }
 
-        /// <summary>`tous` ou `parent`.</summary>
+        /// <summary>`tous`, `parents` (sans les enfants) ou `parent`.</summary>
         public string Cible { get; set; } = CibleParent;
 
         /// <summary>Le parent choisi quand `Cible` = `parent`.</summary>

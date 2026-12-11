@@ -168,6 +168,42 @@ namespace SchoolWebApp.Tests
             Assert.Contains(dest, d => d.ParentId == 2 && d.EleveId == 21);
         }
 
+        [Fact]
+        public async Task B13_EnvoiParents_TousLesParentsAucunEnfant_VueEtSuiviParentsSeulement()
+        {
+            await using var db = ContexteEnMemoire.Fabrique()();
+            await Peupler(db);
+            var e = await Envoyer(db, await Modele(db), "parents");
+
+            // destinataires : les 2 parents existants à l'envoi, AUCUNE ligne enfant
+            var dest = db.PopupDestinataires.Where(d => d.EnvoiId == e).ToList();
+            Assert.Equal(2, dest.Count);
+            Assert.All(dest, d => Assert.Null(d.EleveId));
+            Assert.Equal("parents", db.PopupEnvois.Single(x => x.Id == e).Cible);
+
+            // chaque parent la voit ; aucun élève (connexion enfant ou vue élève : même filtre EleveId)
+            Assert.Single(await AAfficher(db, SubA));
+            Assert.Single(await AAfficher(db, SubB));
+            foreach (var (sub, eleve) in new[] { (SubA, 11), (SubA, 12), (SubB, 21) })
+                Assert.Empty(await AAfficher(db, sub, eleveId: eleve));
+            // un élève ne peut pas non plus la marquer « vue » (la ligne du parent n'est pas la sienne)
+            Assert.Equal(404, Statut(await Utilisateur(db, SubA, 11).MarquerVue(dest[0].Id, default)));
+
+            // une seule fois : vue par le parent A → plus affichée, compteurs du suivi = parents seulement
+            var ligneA = (await AAfficher(db, SubA))[0].GetProperty("Id").GetInt32();
+            Assert.Equal(204, Statut(await Utilisateur(db, SubA).MarquerVue(ligneA, default)));
+            Assert.Empty(await AAfficher(db, SubA));
+            var suivi = Json(await Admin(db).ListerEnvois(default)).EnumerateArray().Single();
+            Assert.Equal("parents", suivi.GetProperty("Cible").GetString());
+            Assert.Equal(2, suivi.GetProperty("total").GetInt32());
+            Assert.Equal(1, suivi.GetProperty("vues").GetInt32());
+
+            // un parent créé APRÈS l'envoi ne la reçoit pas (même règle que « tous »)
+            db.Parents.Add(new Dal.Entities.Parent { Id = 3, IdentityUserId = "sub-parent-c", Prenom = "Chloé", Nom = "Après" });
+            await db.SaveChangesAsync();
+            Assert.Empty(await AAfficher(db, "sub-parent-c"));
+        }
+
         // ------------------------------------------------------------------ B4 / B5 / B9 affichage
 
         [Fact]
