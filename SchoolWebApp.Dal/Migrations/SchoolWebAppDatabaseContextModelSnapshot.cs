@@ -4731,6 +4731,157 @@ namespace SchoolWebApp.Dal.Migrations
                     b.ToTable("PlancheSchema", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.PopupDestinataire", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("EleveId")
+                        .HasColumnType("int")
+                        .HasColumnName("eleve_id");
+
+                    b.Property<int>("EnvoiId")
+                        .HasColumnType("int")
+                        .HasColumnName("envoi_id");
+
+                    b.Property<int>("ParentId")
+                        .HasColumnType("int")
+                        .HasColumnName("parent_id");
+
+                    b.Property<DateTime?>("VueLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("vue_le");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnvoiId");
+
+                    b.HasIndex("ParentId", "EleveId", "VueLe");
+
+                    b.ToTable("PopupDestinataire", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.PopupEnvoi", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BoutonLibelle")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("bouton_libelle");
+
+                    b.Property<string>("BoutonLien")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("bouton_lien");
+
+                    b.Property<string>("Cible")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("cible");
+
+                    b.Property<DateTime>("EnvoyeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("envoye_le");
+
+                    b.Property<string>("EnvoyePar")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)")
+                        .HasColumnName("envoye_par");
+
+                    b.Property<DateTime?>("FinLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("fin_le");
+
+                    b.Property<int?>("ModeleId")
+                        .HasColumnType("int")
+                        .HasColumnName("modele_id");
+
+                    b.Property<int?>("ParentId")
+                        .HasColumnType("int")
+                        .HasColumnName("parent_id");
+
+                    b.Property<DateTime?>("RetireLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("retire_le");
+
+                    b.Property<string>("Texte")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)")
+                        .HasColumnName("texte");
+
+                    b.Property<string>("Titre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)")
+                        .HasColumnName("titre");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PopupEnvoi", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.PopupModele", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BoutonLibelle")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("bouton_libelle");
+
+                    b.Property<string>("BoutonLien")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("bouton_lien");
+
+                    b.Property<DateTime>("CreeLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("cree_le");
+
+                    b.Property<DateTime>("ModifieLe")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("modifie_le");
+
+                    b.Property<string>("Nom")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)")
+                        .HasColumnName("nom");
+
+                    b.Property<string>("Texte")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)")
+                        .HasColumnName("texte");
+
+                    b.Property<string>("Titre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)")
+                        .HasColumnName("titre");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PopupModele", (string)null);
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.PreparationEpreuve", b =>
                 {
                     b.Property<int>("Id")
@@ -6900,6 +7051,17 @@ namespace SchoolWebApp.Dal.Migrations
                     b.Navigation("ModeleMail");
                 });
 
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.PopupDestinataire", b =>
+                {
+                    b.HasOne("SchoolWebApp.Dal.Entities.PopupEnvoi", "Envoi")
+                        .WithMany("Destinataires")
+                        .HasForeignKey("EnvoiId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Envoi");
+                });
+
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.PreparationEpreuve", b =>
                 {
                     b.HasOne("SchoolWebApp.Dal.Entities.Eleve", "Eleve")
@@ -7311,6 +7473,11 @@ namespace SchoolWebApp.Dal.Migrations
                     b.Navigation("Eleves");
 
                     b.Navigation("Signalements");
+                });
+
+            modelBuilder.Entity("SchoolWebApp.Dal.Entities.PopupEnvoi", b =>
+                {
+                    b.Navigation("Destinataires");
                 });
 
             modelBuilder.Entity("SchoolWebApp.Dal.Entities.Signalement", b =>

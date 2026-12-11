@@ -3178,6 +3178,9 @@ namespace SchoolWebApp.Dal.Entities
 
             // L'HEURE OFFERTE POUR UN AVIS (07/12/2026) — voir `CadeauAvis.cs`.
             ConfigurerCadeauxAvis(modelBuilder);
+
+            // L'ONGLET ADMIN « POPUPS » (11/12/2026) — voir `Popups.cs`.
+            ConfigurerPopups(modelBuilder);
         }
     }
 }
