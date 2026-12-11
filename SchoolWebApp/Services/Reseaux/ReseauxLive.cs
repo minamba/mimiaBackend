@@ -11,6 +11,9 @@ namespace SchoolWebApp.Api.Services.Reseaux
     /// <summary>Ce que l'écran reçoit après un clic sur un onglet (direct, cache ou repli sur le dernier relevé).</summary>
     public sealed record EtatLive(string Etat, DateTime? ReleveLe, string? Raison = null, int Ecrits = 0);
 
+    /// <summary>Réponse Meta en 200 mais vide ou sans tableau « data » (11/12/2026) : repli avec un message clair.</summary>
+    public sealed class ReponseMetaIllisibleException() : Exception("réponse Meta vide ou sans data");
+
     /// <summary>
     /// RÉSEAUX EN DIRECT (08/12/2026, Min's 5706/5708) : au clic sur l'onglet Instagram / YouTube / Pubs Meta, le site lit
     /// tout de suite les chiffres de la plateforme et les range en base comme un relevé du collecteur (même service
@@ -166,11 +169,23 @@ namespace SchoolWebApp.Api.Services.Reseaux
                     _logger.LogWarning("Réseaux en direct {Reseau} : délai de {Delai} s dépassé, repli sur le dernier relevé.", reseau, DelaiSecondes);
                     return Echec(reseau, $"{Libelle(reseau)} n’a pas répondu en {DelaiSecondes} s.");
                 }
+                catch (Exception e) when (reseau == "meta_ads" && e is ReponseMetaIllisibleException or JsonException)
+                {
+                    // (11/12/2026) Meta répond 200 mais vide / illisible : ce n'est pas un refus, on le dit tel quel
+                    _logger.LogWarning("Réseaux en direct meta_ads : réponse vide ou illisible ({Type}), repli.", e.GetType().Name);
+                    return Echec(reseau, MetaReponseIllisible);
+                }
                 catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
                 {
                     // jamais l'URL (elle peut porter un jeton) : seulement le type et le code
                     _logger.LogWarning("Réseaux en direct {Reseau} : échec ({Type} {Code}), repli.", reseau, e.GetType().Name, (e as HttpRequestException)?.StatusCode);
                     return Echec(reseau, $"{Libelle(reseau)} a refusé la lecture en direct{((e as HttpRequestException)?.StatusCode is { } sc ? $" (code {(int)sc})" : "")}.");
+                }
+                catch (Exception e) when (reseau == "meta_ads" && !ct.IsCancellationRequested)
+                {
+                    // (11/12/2026) filet Meta : toute autre réponse inattendue donne un repli propre, jamais une erreur 500
+                    _logger.LogWarning("Réseaux en direct meta_ads : réponse inattendue ({Type}), repli.", e.GetType().Name);
+                    return Echec(reseau, MetaReponseInattendue);
                 }
 
                 corps.ReleveLe = _maintenant();
@@ -814,6 +829,8 @@ namespace SchoolWebApp.Api.Services.Reseaux
                             break;
                         }
                         pages.Add(rep.Doc);
+                        // (11/12/2026) réponse 200 sans tableau « data » ({}, null, {"error":…}) : message propre, pas de KeyNotFound plus loin
+                        if (!AvecData(rep.Doc)) throw new ReponseMetaIllisibleException();
                         suivante = rep.Doc.RootElement.TryGetProperty("paging", out var pg) && Texte(pg, "next") is { } n
                             && n.StartsWith(Graph, StringComparison.Ordinal) ? n : null;
                     }
@@ -848,7 +865,15 @@ namespace SchoolWebApp.Api.Services.Reseaux
             var lectureChiffres = LireChiffresMetaAsync(compte, plage, jeton, ct);
             var lecturePubs = LirePubsMetaAsync($"{Graph}/{compte}/ads?limit=500"
                 + "&fields=id,name,effective_status,created_time,creative{thumbnail_url},adset{id,name,effective_status,campaign{id,name,effective_status,start_time}}", ct, jeton);
-            var chiffres = await lectureChiffres;
+            List<JsonDocument> chiffres;
+            try { chiffres = await lectureChiffres; }
+            catch
+            {
+                // (11/12/2026) chiffres en échec : on attend quand même la liste des pubs (elle ne lève pas) pour libérer
+                // ses pages, au lieu de laisser une lecture orpheline tourner après la réponse.
+                foreach (var pg in (await lecturePubs).Pages) pg.Dispose();
+                throw;
+            }
             var (pages, avertissement) = await lecturePubs;
             if (avertissement is not null)
                 _avertissementLecture["meta_ads"] = _avertissementLecture.TryGetValue("meta_ads", out var a0) ? $"{a0} ; {avertissement}" : avertissement;
@@ -931,7 +956,14 @@ namespace SchoolWebApp.Api.Services.Reseaux
             };
         }
 
-        public const string PubsIndisponibles = "liste des pubs Meta indisponible : statuts et structure du dernier relevé";
+        /// <summary>Page Meta lisible : un OBJET JSON avec un tableau « data » ([] ou null en racine ne lèvent plus, 11/12/2026).</summary>
+        private static bool AvecData(JsonDocument p) =>
+            p.RootElement.ValueKind == JsonValueKind.Object && p.RootElement.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array;
+
+        public const string MetaReponseIllisible = "Meta a renvoyé une réponse vide ou illisible : dernier relevé affiché.";
+        public const string MetaReponseInattendue = "Meta a renvoyé une réponse inattendue : dernier relevé affiché.";
+
+        public const string PubsIndisponibles ="liste des pubs Meta indisponible : statuts et structure du dernier relevé";
 
         /// <summary>
         /// La LISTE DES PUBS (/ads), page par page (<c>paging.next</c>, au plus <see cref="PagesPubsMax"/> pages de 500).
@@ -951,7 +983,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
                         return (pages, $"liste des pubs Meta tronquée à {PagesPubsMax * 500} pubs");
                     var page = await GetAsync(suivante, ct, jeton);
                     pages.Add(page);
-                    if (!page.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+                    if (!AvecData(page))
                         throw new JsonException("réponse /ads sans data");
                     suivante = page.RootElement.TryGetProperty("paging", out var pg) && Texte(pg, "next") is { } n
                         && n.StartsWith(Graph, StringComparison.Ordinal) ? n : null;
@@ -962,7 +994,7 @@ namespace SchoolWebApp.Api.Services.Reseaux
             {
                 // jamais l'URL (paging.next peut porter un jeton) : seulement le type et le code
                 _logger.LogWarning("Réseaux en direct meta_ads : /ads en échec ({Type} {Code}), chiffres du jour seuls.", e.GetType().Name, (e as HttpRequestException)?.StatusCode);
-                var valides = pages.Where(p => p.RootElement.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array).ToList();
+                var valides = pages.Where(AvecData).ToList();
                 foreach (var p in pages.Except(valides)) p.Dispose();
                 var code = (e as HttpRequestException)?.StatusCode is { } sc ? $" (code {(int)sc})" : "";
                 return (valides, valides.Count == 0 ? PubsIndisponibles + code : $"liste des pubs Meta incomplète{code}");

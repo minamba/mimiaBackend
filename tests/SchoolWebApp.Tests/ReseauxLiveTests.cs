@@ -487,6 +487,64 @@ namespace SchoolWebApp.Tests
         /// 09/12/2026 : un échec de /ads faisait tomber TOUT le live Meta (repli). Désormais les chiffres du jour passent,
         /// la structure et les statuts restent ceux du relevé, et la raison dit « liste des pubs indisponible » (même au cache).
         /// </summary>
+        /// <summary>11/12/2026 : Meta répond 200 mais vide / sans « data » → repli avec un message clair, aucune exception, rien d'écrit.</summary>
+        [Theory]
+        [InlineData("")]
+        [InlineData("{}")]
+        [InlineData("null")]
+        [InlineData("[]")]
+        [InlineData("{\"data\":null}")]
+        [InlineData("{\"error\":{\"message\":\"(#2) Service temporarily unavailable\",\"code\":2}}")]
+        [InlineData("<html>Bad gateway</html>")]
+        public async Task Meta_reponse_vide_ou_illisible_repli_propre_sans_exception(string corps)
+        {
+            var fab = await MetaDuMatin();
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, corps)
+                    : u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, corps)
+                    : (HttpStatusCode.NotFound, "{}"),
+            };
+            await using (var db = fab())
+            {
+                var r = Json(await Controleur(db).Live("meta_ads", Live(h), true, CancellationToken.None));
+                Assert.Equal("repli", r.GetProperty("etat").GetString());
+                Assert.Equal(ReseauxLive.MetaReponseIllisible, r.GetProperty("raison").GetString());
+                Assert.DoesNotContain("jeton-factice", r.GetRawText());
+            }
+            await using (var db = fab())
+                Assert.Equal(9m, (await db.ReseauRelevesJour.SingleAsync(l => l.Jour == Jour.AddDays(-1))).Depense); // relevé intact
+        }
+
+        /// <summary>11/12/2026 : ligne de chiffres d'une forme inattendue (nombre au lieu d'un objet) → repli, jamais une erreur 500.</summary>
+        [Fact]
+        public async Task Meta_ligne_inattendue_repli_sans_exception()
+        {
+            var fab = await MetaDuMatin();
+            var h = new FauxHttp
+            {
+                Reponse = u => u.Contains("/act_1/insights?") ? (HttpStatusCode.OK, "{\"data\":[42]}")
+                    : u.Contains("/act_1/ads?") ? (HttpStatusCode.OK, "{\"data\":[]}")
+                    : (HttpStatusCode.NotFound, "{}"),
+            };
+            await using var db = fab();
+            var r = Json(await Controleur(db).Live("meta_ads", Live(h), true, CancellationToken.None));
+            Assert.Equal("repli", r.GetProperty("etat").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(r.GetProperty("raison").GetString()));
+        }
+
+        /// <summary>11/12/2026 : une erreur Meta en HTTP garde son message habituel (« a refusé … (code 400) ») : comportement inchangé.</summary>
+        [Fact]
+        public async Task Meta_refus_http_message_inchange()
+        {
+            var fab = await MetaDuMatin();
+            var h = new FauxHttp { Reponse = _ => (HttpStatusCode.BadRequest, "{\"error\":{\"message\":\"Invalid OAuth access token\",\"code\":190}}") };
+            await using var db = fab();
+            var r = Json(await Controleur(db).Live("meta_ads", Live(h), true, CancellationToken.None));
+            Assert.Equal("repli", r.GetProperty("etat").GetString());
+            Assert.Equal("Meta a refusé la lecture en direct (code 400).", r.GetProperty("raison").GetString());
+        }
+
         [Fact]
         public async Task Meta_ads_en_echec_les_chiffres_du_jour_passent_et_la_liste_des_pubs_est_dite_indisponible()
         {
