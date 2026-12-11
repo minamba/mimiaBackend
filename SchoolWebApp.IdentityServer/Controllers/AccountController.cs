@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using SchoolWebApp.Domain.Emails;
 using SchoolWebApp.IdentityServer.Data;
+using SchoolWebApp.IdentityServer.Helpers;
 using SchoolWebApp.IdentityServer.Models;
 using SchoolWebApp.IdentityServer.Services;
 
@@ -219,6 +220,7 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [JournaliserRefusAntiforgery]
         public async Task<IActionResult> Register(RegisterViewModel model)
         {
             if (await RefuserSiAccesPriveAsync(model.ReturnUrl) is { } refus) return refus;
@@ -227,6 +229,14 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             if (!ModelState.IsValid)
             {
+                // JOURNAL DES REFUS DU FORMULAIRE (11/12/2026) : un refus de validation ne laissait aucune trace. On
+                // n'écrit QUE le nom des champs en erreur — jamais une valeur saisie, ni l'adresse, ni le mot de passe.
+                _logger.LogInformation("Inscription refusee par le formulaire : champs en erreur = {Champs}",
+                    string.Join(", ", ModelState
+                        .Where(e => e.Value?.Errors.Count > 0)
+                        .Select(e => string.IsNullOrEmpty(e.Key) ? "(formulaire)" : e.Key)
+                        .OrderBy(c => c, StringComparer.Ordinal)));
+
                 return View(model);
             }
 
@@ -297,6 +307,9 @@ namespace SchoolWebApp.IdentityServer.Controllers
                 {
                     ViewData["AdresseDejaInscrite"] = true;
                 }
+                // Règles d'Identity (majuscule, chiffre…) ou adresse déjà confirmée : codes d'erreur seuls, aucune valeur.
+                _logger.LogInformation("Inscription refusee par les regles du compte : codes = {Codes}",
+                    string.Join(", ", result.Errors.Select(e => e.Code).Distinct()));
                 AjouterErreursIdentity(result.Errors);
                 return View(model);
             }
