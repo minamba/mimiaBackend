@@ -17,7 +17,7 @@ namespace SchoolWebApp.IdentityServer.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.18")
+                .HasAnnotation("ProductVersion", "9.0.23")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -444,6 +444,29 @@ namespace SchoolWebApp.IdentityServer.Migrations
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolWebApp.IdentityServer.Data.RelanceConfirmationSuivi", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("DernierLien")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DerniereRelance")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Relances")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SuiviDepuis")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("RelancesConfirmation", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
