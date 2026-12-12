@@ -153,7 +153,8 @@ namespace SchoolWebApp.Api.Controllers
             [FromForm] List<IFormFile>? images,
             [FromForm] List<IFormFile>? documents,
             CancellationToken ct,
-            [FromForm] string? codePromo = null)
+            [FromForm] string? codePromo = null,
+            [FromForm] string? theme = null)
         {
             var automatique = nature == NatureModeleMail.Automatique;
 
@@ -169,7 +170,7 @@ namespace SchoolWebApp.Api.Controllers
                 return BadRequest(new { message = "L'objet est obligatoire pour enregistrer un template." });
             }
 
-            var faute = VerifierContenu(sujet, titre, texte, nom, description);
+            var faute = VerifierContenu(sujet, titre, texte, nom, description) ?? VerifierTheme(theme);
             if (faute is not null) return BadRequest(new { message = faute });
 
             var lesImages = new List<NouvellePieceMail>();
@@ -206,7 +207,8 @@ namespace SchoolWebApp.Api.Controllers
                 lesImages,
                 lesDocuments,
                 ct,
-                CodePromoValide(codePromo));
+                CodePromoValide(codePromo),
+                string.IsNullOrWhiteSpace(theme) ? null : theme.Trim());
 
             _logger.LogInformation(
                 "Template de courriel {Id} ({Nature}) cree : « {Nom} », {Images} image(s), {Docs} document(s).",
@@ -230,7 +232,8 @@ namespace SchoolWebApp.Api.Controllers
             if (requete is null) return BadRequest(new { message = "Contenu manquant." });
 
             var faute = VerifierContenu(
-                requete.Sujet, requete.Titre, requete.Texte, requete.Nom, requete.Description);
+                requete.Sujet, requete.Titre, requete.Texte, requete.Nom, requete.Description)
+                ?? VerifierTheme(requete.Theme);
 
             if (faute is not null) return BadRequest(new { message = faute });
 
@@ -242,7 +245,8 @@ namespace SchoolWebApp.Api.Controllers
                 requete.Titre ?? string.Empty,
                 requete.Texte ?? string.Empty,
                 ct,
-                requete.CodePromo is null ? null : CodePromoValide(requete.CodePromo) ?? string.Empty);
+                requete.CodePromo is null ? null : CodePromoValide(requete.CodePromo) ?? string.Empty,
+                requete.Theme?.Trim());
 
             return date is null ? NotFound() : Ok(new { dateModification = Utc(date) });
         }
@@ -1236,6 +1240,10 @@ namespace SchoolWebApp.Api.Controllers
             return null;
         }
 
+        /// <summary>Le thème (12/12/2026) : 60 caractères au plus (colonne nvarchar(60)).</summary>
+        private static string? VerifierTheme(string? theme) =>
+            (theme?.Trim().Length ?? 0) > 60 ? "Le thème dépasse 60 caractères." : null;
+
         /// <summary>
         /// Lit un fichier reçu et vérifie qu'on peut le mettre dans un courriel.
         ///
@@ -1330,6 +1338,7 @@ namespace SchoolWebApp.Api.Controllers
             m.Code,
             m.Nom,
             m.Description,
+            m.Theme,
             m.Sujet,
             m.Frequence,
             heure = m.HeureEnvoi?.ToString("HH:mm"),
@@ -1359,6 +1368,7 @@ namespace SchoolWebApp.Api.Controllers
             d.Code,
             d.Nom,
             d.Description,
+            d.Theme,
             d.CodePromo,
             d.Sujet,
             d.Titre,
@@ -1415,6 +1425,9 @@ namespace SchoolWebApp.Api.Controllers
 
             /// <summary>Le code promo choisi (05/12/2026) ; vide = aucun ; absent = inchangé.</summary>
             public string? CodePromo { get; set; }
+
+            /// <summary>Le thème (12/12/2026) ; vide = « Autres » ; absent = inchangé.</summary>
+            public string? Theme { get; set; }
         }
 
         /// <summary>Un code promo à ranger : lettres, chiffres, tiret, 40 au plus ; sinon rien (il est revérifié à l'envoi).</summary>

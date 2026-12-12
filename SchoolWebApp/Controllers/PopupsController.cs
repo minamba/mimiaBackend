@@ -136,7 +136,7 @@ namespace SchoolWebApp.Api.Controllers
         private ObjectResult Interdit() =>
             StatusCode(403, new { message = "Vous n’avez pas le droit de gérer les popups." });
 
-        public sealed record ModeleRequete(string? Nom, string? Titre, string? Texte, string? BoutonLibelle, string? BoutonLien);
+        public sealed record ModeleRequete(string? Nom, string? Titre, string? Texte, string? BoutonLibelle, string? BoutonLien, string? Theme = null);
 
         public sealed record EnvoiRequete(
             int? ModeleId, string? Cible, int? ParentId, List<int>? EleveIds, DateTime? FinLe);
@@ -195,12 +195,15 @@ namespace SchoolWebApp.Api.Controllers
         {
             if (string.IsNullOrWhiteSpace(r.Nom)) return "Le nom du modèle est obligatoire.";
             if (r.Nom.Trim().Length > PopupsRegles.NomMax) return $"Le nom dépasse {PopupsRegles.NomMax} caractères.";
+            if ((r.Theme?.Trim().Length ?? 0) > 60) return "Le thème dépasse 60 caractères.";
             return PopupsRegles.Verifier(r.Titre, r.Texte, r.BoutonLibelle, r.BoutonLien);
         }
 
         private static void Appliquer(PopupModele m, ModeleRequete r, DateTime maintenant)
         {
             m.Nom = r.Nom!.Trim();
+            // Le thème (12/12/2026) : absent = inchangé ; vide = « Autres ».
+            if (r.Theme is not null) m.Theme = string.IsNullOrWhiteSpace(r.Theme) ? null : r.Theme.Trim();
             m.Titre = r.Titre!.Trim();
             m.Texte = r.Texte!.Replace("\r\n", "\n");
             m.BoutonLibelle = string.IsNullOrWhiteSpace(r.BoutonLibelle) ? null : r.BoutonLibelle.Trim();
@@ -212,6 +215,7 @@ namespace SchoolWebApp.Api.Controllers
         {
             m.Id,
             m.Nom,
+            m.Theme,
             m.Titre,
             m.Texte,
             m.BoutonLibelle,

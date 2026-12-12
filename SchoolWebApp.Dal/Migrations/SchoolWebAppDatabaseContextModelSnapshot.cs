@@ -3914,6 +3914,11 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("texte");
 
+                    b.Property<string>("Theme")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("theme");
+
                     b.Property<string>("Titre")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -4870,6 +4875,11 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)")
                         .HasColumnName("texte");
+
+                    b.Property<string>("Theme")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("theme");
 
                     b.Property<string>("Titre")
                         .IsRequired()

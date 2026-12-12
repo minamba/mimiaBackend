@@ -43,7 +43,8 @@ namespace SchoolWebApp.Domain.Repositories
             IReadOnlyList<NouvellePieceMail> images,
             IReadOnlyList<NouvellePieceMail> documents,
             CancellationToken ct = default,
-            string? codePromo = null);
+            string? codePromo = null,
+            string? theme = null);
 
         /// <summary>
         /// La sauvegarde automatique : le texte, pas les pièces.
@@ -59,7 +60,8 @@ namespace SchoolWebApp.Domain.Repositories
             string titre,
             string texte,
             CancellationToken ct = default,
-            string? codePromo = null);
+            string? codePromo = null,
+            string? theme = null);
 
         /// <summary>
         /// Ajoute une pièce au rang suivant de son genre. Refusée si le poids

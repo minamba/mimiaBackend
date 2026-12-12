@@ -54,6 +54,9 @@ namespace SchoolWebApp.Domain.Models
 
         public string? Description { get; set; }
 
+        /// <summary>Le thème qui regroupe les templates dans la liste (12/12/2026) ; null = « Autres ».</summary>
+        public string? Theme { get; set; }
+
         public string Sujet { get; set; } = string.Empty;
 
         public string Frequence { get; set; } = FrequenceEnvoi.Aucune;

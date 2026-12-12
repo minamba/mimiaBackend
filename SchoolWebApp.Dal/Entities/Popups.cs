@@ -17,6 +17,8 @@ namespace SchoolWebApp.Dal.Entities
     {
         public int Id { get; set; }
         public string Nom { get; set; } = string.Empty;
+        /// <summary>Le thème (Min's, 12/12/2026) qui regroupe les modèles dans l'admin ; vide = « Autres ».</summary>
+        public string? Theme { get; set; }
         public string Titre { get; set; } = string.Empty;
         public string Texte { get; set; } = string.Empty;
         public string? BoutonLibelle { get; set; }
@@ -88,6 +90,7 @@ namespace SchoolWebApp.Dal.Entities
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Id).HasColumnName("id");
                 entity.Property(e => e.Nom).IsRequired().HasMaxLength(120).HasColumnName("nom");
+                entity.Property(e => e.Theme).HasMaxLength(60).HasColumnName("theme");
                 entity.Property(e => e.Titre).IsRequired().HasMaxLength(120).HasColumnName("titre");
                 entity.Property(e => e.Texte).IsRequired().HasMaxLength(4000).HasColumnName("texte");
                 entity.Property(e => e.BoutonLibelle).HasMaxLength(60).HasColumnName("bouton_libelle");

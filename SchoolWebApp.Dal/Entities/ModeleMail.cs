@@ -37,6 +37,12 @@ namespace SchoolWebApp.Dal.Entities
         public string? Description { get; set; }
 
         /// <summary>
+        /// LE THÈME (Min's, 12/12/2026) : regroupe les templates dans la liste de l'admin (« Avis », « Parrainage »…).
+        /// Vide : rangé sous « Autres ».
+        /// </summary>
+        public string? Theme { get; set; }
+
+        /// <summary>
         /// LE CODE PROMO CHOISI POUR CE TEMPLATE (Camara, 05/12/2026 : « la sélection n'est pas sauvegardée ») : celui qui
         /// remplit {{code_promo}}, {{remise}}… Enregistré avec le reste, retrouvé à la réouverture. Null : aucun.
         /// </summary>
