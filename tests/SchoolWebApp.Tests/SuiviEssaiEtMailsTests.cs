@@ -140,8 +140,30 @@ namespace SchoolWebApp.Tests
             Assert.Null(tom.DernierRapport);
             var zoe = s.Enfants[2];
             Assert.Same(rapport, zoe.DernierRapport);              // S5 / S7 : son rapport, pas celui d'un frère
-            Assert.Equal(0, zoe.MinutesRestantes);                 // S6 : pot épuisé → 0 même si son plafond n'est pas atteint
+            Assert.Equal(("Les fractions", "Le même dénominateur"), (zoe.Travaille, zoe.ARevoir));
+            Assert.Equal((null, null), (tom.Travaille, tom.ARevoir));
+            Assert.Equal(0, zoe.MinutesRestantes);                 // S6 : pot épuisé → 0
+            Assert.Equal(30, zoe.MinutesUtilisees);                // contrat de Minamba : minutes du FOYER
+            Assert.Equal(25, zoe.MinutesUtiliseesEnfant);          // la part de l'enfant, en plus
             Assert.Equal(Utc(12, 17, 30), s.HeurePremierCours);    // H7
+            Assert.False(s.AfficherEssai10);                       // éteint par défaut
+        }
+
+        [Fact]
+        public void Contrat_JSON_de_Minamba_noms_des_champs()
+        {
+            var s = PremierCoursEssai.Suivi(
+                Etat(consommees: 10, enfants: [Enfant(7, "Léa", 10)]),
+                [new CoursEnfant(7, 1, Utc(11, 17, 42), new RapportSeanceResume("les fractions", "le dénominateur", "Maths", Utc(11, 17, 43)))],
+                Utc(12, 17, 30));
+
+            var json = System.Text.Json.JsonSerializer.Serialize(s, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            foreach (var champ in new[] { "\"heurePremierCours\":\"2026-12-12T17:30:00Z\"", "\"afficherEssai10\":false", "\"eleveId\":7",
+                         "\"prenom\":\"Léa\"", "\"nombreCours\":1", "\"travaille\":\"les fractions\"", "\"a_revoir\":\"le dénominateur\"",
+                         "\"minutesUtilisees\":10", "\"minutesRestantes\":20", "\"dateDernierCours\":\"2026-12-11T17:42:00Z\"" })
+            {
+                Assert.Contains(champ, System.Text.RegularExpressions.Regex.Unescape(json));
+            }
         }
 
         // ------------------------------------------------------------------ requêtes (traduction SQL Server, sans base)

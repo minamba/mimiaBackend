@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SchoolWebApp.Domain.Models
 {
     /// <summary>
@@ -62,6 +64,9 @@ namespace SchoolWebApp.Domain.Models
             return null;
         }
 
+        /// <summary>Un texte vide ou blanc devient null : l'écran n'affiche alors pas la ligne.</summary>
+        private static string? Vide(string? texte) => string.IsNullOrWhiteSpace(texte) ? null : texte.Trim();
+
         /// <summary>Ce que devient un rappel programmé à ce tour.</summary>
         public enum DecisionRappel { Attendre, Envoyer, Annuler, Manquer }
 
@@ -98,11 +103,12 @@ namespace SchoolWebApp.Domain.Models
         /// LE SUIVI RENDU AU PARENT : les minutes viennent de l'état du quota (les mêmes chiffres que `mon-quota`), les cours
         /// et rapports de la lecture des enfants. Hors essai : rien d'autre que `EstEssai = false`. Enfants archivés : absents.
         /// </summary>
-        public static SuiviEssai Suivi(EtatQuota etat, IReadOnlyList<CoursEnfant> cours, DateTime? heurePremierCours)
+        public static SuiviEssai Suivi(
+            EtatQuota etat, IReadOnlyList<CoursEnfant> cours, DateTime? heurePremierCours, bool afficherEssai10 = false)
         {
             if (!etat.EstEssai)
             {
-                return new SuiviEssai(false, etat.EnPause, etat.MinutesAllouees, etat.MinutesConsommees, etat.MinutesRestantes,
+                return new SuiviEssai(false, etat.EnPause, false, etat.MinutesAllouees, etat.MinutesConsommees, etat.MinutesRestantes,
                     null, []);
             }
 
@@ -112,13 +118,16 @@ namespace SchoolWebApp.Domain.Models
                 .Select(e =>
                 {
                     parEleve.TryGetValue(e.EleveId, out var c);
+                    var rapport = c?.DernierRapport;
                     return new SuiviEssaiEnfant(
-                        e.EleveId, e.Prenom, e.MinutesConsommees, Math.Min(e.MinutesRestantes, etat.MinutesRestantes),
-                        c?.NombreCours ?? 0, c?.DateDernierCours, c?.DernierRapport);
+                        e.EleveId, e.Prenom, c?.NombreCours ?? 0,
+                        Vide(rapport?.Travaille), Vide(rapport?.ARevoir),
+                        etat.MinutesConsommees, etat.MinutesRestantes,
+                        c?.DateDernierCours, e.MinutesConsommees, rapport);
                 })
                 .ToList();
 
-            return new SuiviEssai(true, etat.EnPause, etat.MinutesAllouees, etat.MinutesConsommees, etat.MinutesRestantes,
+            return new SuiviEssai(true, etat.EnPause, afficherEssai10, etat.MinutesAllouees, etat.MinutesConsommees, etat.MinutesRestantes,
                 heurePremierCours, enfants);
         }
     }
@@ -129,20 +138,29 @@ namespace SchoolWebApp.Domain.Models
     /// <summary>Les cours d'un enfant du foyer : combien, le dernier, et son dernier rapport.</summary>
     public record CoursEnfant(int EleveId, int NombreCours, DateTime? DateDernierCours, RapportSeanceResume? DernierRapport);
 
-    /// <summary>Un enfant dans le suivi de l'essai (route GET /abonnements/essai/suivi).</summary>
+    /// <summary>
+    /// Un enfant dans le suivi de l'essai (route GET /abonnements/essai/suivi), au CONTRAT DE MINAMBA
+    /// (`revues/2026-12-12-prospects-clients/CONTRAT-JSON-bandeau-essai.md`) : `travaille` et `a_revoir` (tiret bas, nom du
+    /// plan) à plat, du DERNIER rapport de l'enfant ; `minutesUtilisees` / `minutesRestantes` = celles de l'essai du FOYER
+    /// (mêmes chiffres que `mon-quota`). En plus, sans gêner l'écran : la part de l'enfant et le rapport complet.
+    /// </summary>
     public record SuiviEssaiEnfant(
         int EleveId,
         string? Prenom,
+        int NombreCours,
+        string? Travaille,
+        [property: JsonPropertyName("a_revoir")] string? ARevoir,
         int MinutesUtilisees,
         int MinutesRestantes,
-        int NombreCours,
         DateTime? DateDernierCours,
+        int MinutesUtiliseesEnfant,
         RapportSeanceResume? DernierRapport);
 
     /// <summary>LE SUIVI DE L'ESSAI POUR LE PARENT : la réponse de GET /abonnements/essai/suivi (contrat avec l'écran).</summary>
     public record SuiviEssai(
         bool EstEssai,
         bool EnPause,
+        bool AfficherEssai10,
         int MinutesAllouees,
         int MinutesUtilisees,
         int MinutesRestantes,

@@ -99,23 +99,24 @@ namespace SchoolWebApp.Api.Controllers
         /// <summary>
         /// LE SUIVI DE L'ESSAI POUR LE PARENT — Min's, le 12/12/2026 (oui 6820) : pour chaque enfant, minutes utilisées et
         /// restantes, nombre de cours, date du dernier cours et son DERNIER rapport de séance (travaillé / à revoir). Sert le
-        /// bandeau « Vos enfants » (carte « Le 1er cours de… », « Essai terminé »). LECTURE SEULE. Contrat :
-        /// `cerveau/revues/2026-12-12-prospects-clients/CONTRAT-API-suivi-essai.md`.
+        /// bandeau « Vos enfants » (carte « Le 1er cours de… », « Essai terminé »). LECTURE SEULE. Contrat de Minamba :
+        /// `cerveau/revues/2026-12-12-prospects-clients/CONTRAT-JSON-bandeau-essai.md`. `afficherEssai10` : réglage
+        /// `Essai:AfficherEssai10`, ÉTEINT par défaut (oui de Min's attendu, action 2).
         /// </summary>
         [HttpGet("essai/suivi")]
         [Authorize]
         [SwaggerResponse(200, "Le suivi de l'essai.", typeof(SuiviEssai))]
-        [SwaggerResponse(204, "Aucun abonnement en cours.")]
-        public Task<IActionResult> SuiviEssai([FromServices] ISuiviEssaiRepository suivi, CancellationToken ct) =>
+        [SwaggerResponse(204, "Pas en essai (ou aucun abonnement en cours).")]
+        public Task<IActionResult> SuiviEssai(
+            [FromServices] ISuiviEssaiRepository suivi, [FromServices] IConfiguration configuration, CancellationToken ct) =>
             Executer(async parentId =>
             {
                 var etat = await _abonnements.GetEtatQuotaAsync(parentId, ct);
-                if (etat is null) return NoContent();
-                if (!etat.EstEssai) return Ok(PremierCoursEssai.Suivi(etat, [], null));
+                if (etat is not { EstEssai: true }) return NoContent();
 
                 var cours = await suivi.GetCoursEnfantsAsync(parentId, ct);
                 var heure = await suivi.GetHeurePremierCoursAsync(parentId, ct);
-                return Ok(PremierCoursEssai.Suivi(etat, cours, heure));
+                return Ok(PremierCoursEssai.Suivi(etat, cours, heure, configuration.GetValue("Essai:AfficherEssai10", false)));
             });
 
         public sealed record CorpsHeurePremierCours(DateTime? Heure);
@@ -125,9 +126,10 @@ namespace SchoolWebApp.Api.Controllers
         /// 48 h. Modifiable tant que le rappel n'est pas parti. Rien n'est écrit sur le parent ni l'enfant : l'heure vit dans
         /// le journal des envois automatiques (code RAPPEL_1ER_COURS). Le courriel de rappel a son propre interrupteur.
         /// </summary>
+        [HttpPost("essai/heure-premier-cours")]
         [HttpPut("essai/heure-premier-cours")]
         [Authorize]
-        [SwaggerResponse(200, "L'heure enregistrée.")]
+        [SwaggerResponse(204, "L'heure enregistrée.")]
         [SwaggerResponse(400, "Heure refusée (hors 8 h – 21 h, passée, ou trop lointaine).")]
         [SwaggerResponse(409, "Pas en essai, ou rappel déjà parti / annulé.")]
         public Task<IActionResult> HeurePremierCours(
@@ -149,7 +151,7 @@ namespace SchoolWebApp.Api.Controllers
                     return Conflict(new { message = "Le rappel du 1er cours est déjà passé." });
                 }
 
-                return Ok(new { heurePremierCours = heureUtc });
+                return NoContent();
             });
 
         /// <summary>
