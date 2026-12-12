@@ -226,6 +226,65 @@ namespace SchoolWebApp.Dal.Seed
                 Actif = false,
             }];
 
+            // LE 1ER COURS DE L'ESSAI (Min's, 12/12/2026, oui 6820) : compte rendu (avec / sans rapport) et rappel à l'heure
+            // choisie. ÉTEINTS, TEXTES PROVISOIRES clairement marqués : les vrais textes viendront de Slimane et Réda, puis le
+            // oui de Min's sur l'aperçu allumera chaque modèle depuis Admin › Mails › Automatique.
+            modeles = [.. modeles,
+                new ModeleMail
+                {
+                    Code = CodeModeleMail.CompteRenduPremierCours,
+                    Nom = "Essai : compte rendu du 1er cours (avec rapport)",
+                    Description = "[TEXTE PROVISOIRE — à remplacer par le texte de Slimane / Réda avant d’allumer] "
+                                  + "1 h après le 1er cours, s’il reste des minutes d’essai : ce que l’enfant a travaillé, "
+                                  + "ce qu’il reste à revoir, les minutes restantes.",
+                    Sujet = "[PROVISOIRE] Le 1er cours de {{prenomEnfant}} sur Mimia : ce qu’il a travaillé",
+                    Titre = "Le 1er cours de {{prenomEnfant}}",
+                    Texte = "[TEXTE PROVISOIRE — NE PAS ALLUMER]\n\n"
+                            + "Bonjour {{prenom}},\n\n"
+                            + "Voici ce que {{prenomEnfant}} a travaillé pendant son 1er cours ({{matiere}}) :\n\n"
+                            + "- Travaillé : {{travaille}}\n"
+                            + "- À revoir : {{aRevoir}}\n\n"
+                            + "Il lui reste **{{minutesRestantes}} minutes** offertes pour aller plus loin. "
+                            + "Une idée pour le 2e cours : préparer son prochain contrôle, ou revoir ce point avec son professeur.\n\n"
+                            + "{{lienCours}}",
+                    Frequence = FrequenceEnvoi.Aucune,
+                    Actif = false,
+                },
+                new ModeleMail
+                {
+                    Code = CodeModeleMail.CompteRenduPremierCoursSansRapport,
+                    Nom = "Essai : compte rendu du 1er cours (sans rapport)",
+                    Description = "[TEXTE PROVISOIRE — à remplacer par le texte de Slimane / Réda avant d’allumer] "
+                                  + "1 h après un 1er cours trop court pour un rapport : les minutes restantes et une idée de 2e cours. "
+                                  + "Aucune phrase sur ce qui a été travaillé.",
+                    Sujet = "[PROVISOIRE] Il reste {{minutesRestantes}} minutes à {{prenomEnfant}} avec son professeur",
+                    Titre = "Son 1er cours a commencé",
+                    Texte = "[TEXTE PROVISOIRE — NE PAS ALLUMER]\n\n"
+                            + "Bonjour {{prenom}},\n\n"
+                            + "Le 1er cours de {{prenomEnfant}} a commencé : il lui reste **{{minutesRestantes}} minutes** offertes.\n\n"
+                            + "Une idée pour en profiter : préparer son prochain contrôle avec son professeur. "
+                            + "Il lui suffit de dire la date et le chapitre.\n\n"
+                            + "{{lienCours}}",
+                    Frequence = FrequenceEnvoi.Aucune,
+                    Actif = false,
+                },
+                new ModeleMail
+                {
+                    Code = CodeModeleMail.RappelPremierCours,
+                    Nom = "Essai : rappel du 1er cours à l’heure choisie",
+                    Description = "[TEXTE PROVISOIRE — à remplacer par le texte de Slimane / Réda avant d’allumer] "
+                                  + "À l’heure choisie par le parent sur « Vos enfants » (8 h – 21 h), annulé si un cours a commencé.",
+                    Sujet = "[PROVISOIRE] C’est l’heure du 1er cours de {{prenomEnfant}}",
+                    Titre = "C’est l’heure du 1er cours",
+                    Texte = "[TEXTE PROVISOIRE — NE PAS ALLUMER]\n\n"
+                            + "Bonjour {{prenom}},\n\n"
+                            + "Vous aviez choisi {{heure}} pour le 1er cours de {{prenomEnfant}} : son professeur l’attend.\n\n"
+                            + "{{lienCours}}",
+                    Frequence = FrequenceEnvoi.Aucune,
+                    Actif = false,
+                },
+            ];
+
             var dejaSemes = await context.ModelesMail
                 .AnyAsync(m => m.Nature == NatureModeleMail.Automatique, ct);
 

@@ -42,6 +42,7 @@ namespace SchoolWebApp.Api.Services.Notifications
         private readonly IConfiguration _configuration;
         private readonly OptionsEmail _options;
         private readonly ILogger<DemandeAvis1hService> _logger;
+        private readonly ISuiviEssaiRepository? _suivi;
 
         public DemandeAvis1hService(
             IModeleMailRepository modeles,
@@ -52,7 +53,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IServiceEmail email,
             IConfiguration configuration,
             IOptions<OptionsEmail> options,
-            ILogger<DemandeAvis1hService> logger)
+            ILogger<DemandeAvis1hService> logger,
+            ISuiviEssaiRepository? suivi = null)
         {
             _modeles = modeles;
             _envois = envois;
@@ -63,6 +65,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             _configuration = configuration;
             _options = options.Value;
             _logger = logger;
+            _suivi = suivi;
         }
 
         public async Task<string?> ExecuterAsync(DateTime maintenantUtc, CancellationToken ct = default)
@@ -92,6 +95,15 @@ namespace SchoolWebApp.Api.Services.Notifications
             var candidats = await _envois.GetDemandeAvis1hAsync(AdressesExclues(), ParentsExclus(), maintenantUtc, limite, ct);
             if (candidats.Count == 0) return null;
 
+            // RÈGLE COMMUNE « UN COURRIEL PAR JOUR » (12/12/2026) : un parent qui a déjà reçu un courriel aujourd'hui (Paris)
+            // attend demain pour sa demande d'avis.
+            var dejaServis = new HashSet<int>();
+            if (_suivi is not null)
+            {
+                var (debutJour, finJour) = PremierCoursEssaiService.JourDeParis(HeureFrance.Locale(maintenantUtc));
+                dejaServis = await _suivi.GetParentsDejaServisAsync(candidats.Select(c => c.ParentId).ToList(), debutJour, finJour, ct);
+            }
+
             var site = (_options.UrlSite ?? "https://mimia.fr").TrimEnd('/');
             var pieces = await _modeles.GetPiecesAsync(modele.Id, ct);
             var categorie = CategorieDesabonnement.Avis;
@@ -106,6 +118,7 @@ namespace SchoolWebApp.Api.Services.Notifications
                     ct.ThrowIfCancellationRequested();
 
                     if (EstDeTest(candidat.Mail)) continue;
+                    if (dejaServis.Contains(candidat.ParentId)) continue;
 
                     var reservation = await _envois.ReserverAsync(
                         CodeModeleMail.AvisDemande1h, candidat.ParentId, DemandeAvis1h.Cle(candidat.ParentId), maintenantUtc, ct);

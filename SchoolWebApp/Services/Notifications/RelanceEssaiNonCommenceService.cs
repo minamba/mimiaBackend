@@ -38,6 +38,7 @@ namespace SchoolWebApp.Api.Services.Notifications
         private readonly IConfiguration _configuration;
         private readonly OptionsEmail _options;
         private readonly ILogger<RelanceEssaiNonCommenceService> _logger;
+        private readonly ISuiviEssaiRepository? _suivi;
 
         public RelanceEssaiNonCommenceService(
             IModeleMailRepository modeles,
@@ -46,7 +47,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IServiceEmail email,
             IConfiguration configuration,
             IOptions<OptionsEmail> options,
-            ILogger<RelanceEssaiNonCommenceService> logger)
+            ILogger<RelanceEssaiNonCommenceService> logger,
+            ISuiviEssaiRepository? suivi = null)
         {
             _modeles = modeles;
             _envois = envois;
@@ -55,6 +57,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             _configuration = configuration;
             _options = options.Value;
             _logger = logger;
+            _suivi = suivi;
         }
 
         public async Task<string?> ExecuterAsync(DateTime maintenantUtc, CancellationToken ct = default)
@@ -105,6 +108,13 @@ namespace SchoolWebApp.Api.Services.Notifications
             var site = (_options.UrlSite ?? "https://mimia.fr").TrimEnd('/');
             var pieces = new Dictionary<int, IReadOnlyList<PieceModeleMailContenu>>();
 
+            // LE 1ER COURS DE L'ESSAI (12/12/2026) : un parent qui a choisi l'heure de son 1er cours voit sa relance J+1 décalée
+            // au lendemain, et personne ne reçoit cette relance le jour où un autre courriel lui est déjà parti.
+            var ids = candidats.Select(c => c.ParentId).ToList();
+            var (debutJour, finJour) = PremierCoursEssaiService.JourDeParis(paris);
+            var dejaServis = _suivi is null || ids.Count == 0 ? [] : await _suivi.GetParentsDejaServisAsync(ids, debutJour, finJour, ct);
+            var avecHeure = _suivi is null || ids.Count == 0 ? [] : await _suivi.GetParentsAvecHeureChoisieAsync(ids, ct);
+
             int premiers = 0, relances = 0, echecs = 0, traites = 0;
             ISessionEnvoi? session = null;
 
@@ -122,7 +132,12 @@ namespace SchoolWebApp.Api.Services.Notifications
                         candidat.DejaRecus,
                         candidat.DernierEnvoiUtc is { } dernier ? DateOnly.FromDateTime(HeureFrance.Locale(dernier)) : null);
 
+                    var inscription = DateOnly.FromDateTime(HeureFrance.Locale(candidat.InscritLeUtc));
+                    etape = PremierCoursEssai.EtapeRelance(
+                        etape, aujourdhui.DayNumber - inscription.DayNumber, avecHeure.Contains(candidat.ParentId));
+
                     if (etape == 0) continue;
+                    if (dejaServis.Contains(candidat.ParentId)) continue;
 
                     var avecEnfant = candidat.NombreEnfants > 0;
                     if (!modeles.TryGetValue(avecEnfant, out var modele)) continue;

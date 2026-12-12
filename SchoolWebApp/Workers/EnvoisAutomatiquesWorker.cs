@@ -69,6 +69,24 @@ namespace SchoolWebApp.Api.Workers
                     _logger.LogError(ex, "Echec d'un tour du planificateur de courriels automatiques.");
                 }
 
+                // LE 1ER COURS DE L'ESSAI (12/12/2026) : le rappel à l'heure choisie (priorité 1), puis le compte rendu
+                // (priorité 2), AVANT la relance et la demande d'avis : la règle « un courriel par jour » garde l'ordre.
+                try
+                {
+                    using var portee = _scopes.CreateScope();
+                    var premierCours = portee.ServiceProvider.GetRequiredService<IPremierCoursEssaiService>();
+                    await premierCours.RappelsAsync(DateTime.UtcNow, ct);
+                    await premierCours.ComptesRendusAsync(DateTime.UtcNow, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Echec d'un passage du 1er cours de l'essai (rappel / compte rendu).");
+                }
+
                 // LA RELANCE « ESSAI PAS ENCORE COMMENCÉ » (07/12/2026) : à part, pour qu'une panne de l'une n'arrête
                 // pas l'autre. Elle ne fait rien hors de 18 h – 21 h (Paris).
                 try

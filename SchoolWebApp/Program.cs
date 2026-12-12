@@ -474,6 +474,10 @@ builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IRelanceEssai
 // La demande d'avis après 1 h de cours (08/12/2026) : même planificateur.
 builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IDemandeAvis1hService,
     SchoolWebApp.Api.Services.Notifications.DemandeAvis1hService>();
+// Le 1er cours de l'essai (12/12/2026) : suivi pour le parent, rappel à l'heure choisie et compte rendu (même planificateur).
+builder.Services.AddScoped<ISuiviEssaiRepository, SuiviEssaiRepository>();
+builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IPremierCoursEssaiService,
+    SchoolWebApp.Api.Services.Notifications.PremierCoursEssaiService>();
 builder.Services.AddHostedService<SchoolWebApp.Api.Workers.EnvoisAutomatiquesWorker>();
 builder.Services.AddScoped<IBannissementRepository, BannissementRepository>();
 builder.Services.AddScoped<IVerrouBannissement, VerrouBannissement>();

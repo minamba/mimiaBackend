@@ -97,6 +97,62 @@ namespace SchoolWebApp.Api.Controllers
             });
 
         /// <summary>
+        /// LE SUIVI DE L'ESSAI POUR LE PARENT — Min's, le 12/12/2026 (oui 6820) : pour chaque enfant, minutes utilisées et
+        /// restantes, nombre de cours, date du dernier cours et son DERNIER rapport de séance (travaillé / à revoir). Sert le
+        /// bandeau « Vos enfants » (carte « Le 1er cours de… », « Essai terminé »). LECTURE SEULE. Contrat :
+        /// `cerveau/revues/2026-12-12-prospects-clients/CONTRAT-API-suivi-essai.md`.
+        /// </summary>
+        [HttpGet("essai/suivi")]
+        [Authorize]
+        [SwaggerResponse(200, "Le suivi de l'essai.", typeof(SuiviEssai))]
+        [SwaggerResponse(204, "Aucun abonnement en cours.")]
+        public Task<IActionResult> SuiviEssai([FromServices] ISuiviEssaiRepository suivi, CancellationToken ct) =>
+            Executer(async parentId =>
+            {
+                var etat = await _abonnements.GetEtatQuotaAsync(parentId, ct);
+                if (etat is null) return NoContent();
+                if (!etat.EstEssai) return Ok(PremierCoursEssai.Suivi(etat, [], null));
+
+                var cours = await suivi.GetCoursEnfantsAsync(parentId, ct);
+                var heure = await suivi.GetHeurePremierCoursAsync(parentId, ct);
+                return Ok(PremierCoursEssai.Suivi(etat, cours, heure));
+            });
+
+        public sealed record CorpsHeurePremierCours(DateTime? Heure);
+
+        /// <summary>
+        /// L'HEURE CHOISIE POUR LE 1ER COURS (12/12/2026, point c de l'écran) : entre 8 h et 21 h (Paris), à venir, à moins de
+        /// 48 h. Modifiable tant que le rappel n'est pas parti. Rien n'est écrit sur le parent ni l'enfant : l'heure vit dans
+        /// le journal des envois automatiques (code RAPPEL_1ER_COURS). Le courriel de rappel a son propre interrupteur.
+        /// </summary>
+        [HttpPut("essai/heure-premier-cours")]
+        [Authorize]
+        [SwaggerResponse(200, "L'heure enregistrée.")]
+        [SwaggerResponse(400, "Heure refusée (hors 8 h – 21 h, passée, ou trop lointaine).")]
+        [SwaggerResponse(409, "Pas en essai, ou rappel déjà parti / annulé.")]
+        public Task<IActionResult> HeurePremierCours(
+            [FromBody] CorpsHeurePremierCours corps, [FromServices] ISuiviEssaiRepository suivi, CancellationToken ct) =>
+            Executer(async parentId =>
+            {
+                if (corps?.Heure is not { } brute) return BadRequest(new { message = "Choisissez une heure." });
+
+                var heureUtc = brute.Kind == DateTimeKind.Local ? brute.ToUniversalTime() : DateTime.SpecifyKind(brute, DateTimeKind.Utc);
+                var maintenant = DateTime.UtcNow;
+                var refus = PremierCoursEssai.RefusHeure(heureUtc, HeureFrance.Locale(heureUtc), maintenant);
+                if (refus is not null) return BadRequest(new { message = refus });
+
+                var etat = await _abonnements.GetEtatQuotaAsync(parentId, ct);
+                if (etat is not { EstEssai: true }) return Conflict(new { message = "Le choix de l’heure concerne l’essai gratuit." });
+
+                if (!await suivi.EnregistrerHeurePremierCoursAsync(parentId, heureUtc, maintenant, ct))
+                {
+                    return Conflict(new { message = "Le rappel du 1er cours est déjà passé." });
+                }
+
+                return Ok(new { heurePremierCours = heureUtc });
+            });
+
+        /// <summary>
         /// Combien d'enfants ce compte peut encore enregistrer.
         ///
         /// Une route à part de `mon-quota` : la liste des enfants doit pouvoir

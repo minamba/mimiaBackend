@@ -63,6 +63,15 @@ namespace SchoolWebApp.Domain.Models
         public const string AvisDemande1h = "AVIS_DEMANDE_1H";
 
         /// <summary>
+        /// LE 1ER COURS DE L'ESSAI — Min's, le 12/12/2026 (oui 6820) : le compte rendu 1 h après le 1er cours (version avec
+        /// rapport de séance, version sans) et le rappel à l'heure choisie par le parent. Semés ÉTEINTS, textes provisoires :
+        /// allumés seulement après le oui de Min's sur l'aperçu. Voir <see cref="PremierCoursEssai"/>.
+        /// </summary>
+        public const string CompteRenduPremierCours = "COMPTE_RENDU_1ER_COURS";
+        public const string CompteRenduPremierCoursSansRapport = "COMPTE_RENDU_1ER_COURS_SANS_RAPPORT";
+        public const string RappelPremierCours = "RAPPEL_1ER_COURS";
+
+        /// <summary>
         /// Ceux que le planificateur générique envoie lui-même. Les bilans ont
         /// leur propre envoi, étalé sur plusieurs jours.
         /// </summary>
@@ -75,14 +84,16 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public static bool EstRelieAUnEnvoi(string? code) =>
             code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise
-                or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau or AvisDemande1h;
+                or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau or AvisDemande1h
+                or CompteRenduPremierCours or CompteRenduPremierCoursSansRapport or RappelPremierCours;
 
         /// <summary>
         /// PARTI SUR UN ÉVÉNEMENT, PAS À UNE HEURE (04/12/2026) : ni fréquence ni heure, un interrupteur seulement. Le
         /// planificateur ne le touche pas (`EnvoiGenerique` est faux).
         /// </summary>
         public static bool SurEvenement(string? code) => code is PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise
-            or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau or AvisDemande1h;
+            or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau or AvisDemande1h
+            or CompteRenduPremierCours or CompteRenduPremierCoursSansRapport or RappelPremierCours;
 
         /// <summary>
         /// Un courriel automatique SANS règle d'envoi : Relance, Rappels — Camara,
@@ -117,6 +128,9 @@ namespace SchoolWebApp.Domain.Models
             EssaiNonCommenceSansEnfant => "Le parent en essai qui n’a ajouté aucun enfant et n’a fait aucun cours : le lendemain de l’inscription à 18 h, puis une relance 2 jours plus tard à 18 h (objet « " + RelanceEssaiNonCommence.ObjetRelanceSansEnfant + " ») s’il n’a toujours rien fait. Jamais plus de 2 courriels de ce type, envois manuels compris. Sans les administrateurs, les comptes de test, les adresses bannies ni ceux qui se sont désabonnés d’un courriel.",
             AvisCadeau => "Le parent qui écrit son tout premier avis, juste après l’ajout automatique d’1 heure offerte à son forfait. Une seule fois par parent : ni une modification de l’avis, ni un avis retiré puis réécrit ne renvoient de courriel. Aucun courriel si l’heure n’a pas pu être ajoutée (compte sans abonnement en cours).",
             AvisDemande1h => "Le parent dont les enfants ont fait, ensemble, 1 heure de cours (temps réellement décompté), une seule fois. Pas à celui qui a déjà écrit un avis ou reçu l’heure offerte, ni à celui qui a déjà reçu « Demande d’avis : 1 h offerte » à la main, ni sans période en cours. Sans les administrateurs, les comptes de test, les adresses bannies ni ceux qui se sont désabonnés des demandes d’avis. Les parents qui avaient déjà 1 h avant la mise en ligne sont marqués « antérieur » : rien ne leur part.",
+            CompteRenduPremierCours => "Le parent en essai dont un enfant a fait son 1er cours, AVEC un rapport de séance : 1 heure après la fin du cours, s’il reste des minutes d’essai (moins de 30 minutes utilisées), entre 8 h et 21 h. Une seule fois par foyer (version avec ou sans rapport). Jamais le même jour qu’un autre courriel, sauf le rappel du 1er cours. Sans les administrateurs, les comptes de test ni les adresses bannies.",
+            CompteRenduPremierCoursSansRapport => "Le parent en essai dont un enfant a fait son 1er cours SANS rapport de séance (séance trop courte) : 1 heure après la fin du cours, s’il reste des minutes d’essai, entre 8 h et 21 h. Les minutes restantes et une idée de 2e cours. Une seule fois par foyer (version avec ou sans rapport).",
+            RappelPremierCours => "Le parent en essai qui a choisi l’heure du 1er cours sur « Vos enfants » : à cette heure-là (8 h – 21 h), une seule fois. Annulé si un cours a commencé entre-temps. La relance « essai pas encore commencé » du lendemain de l’inscription est alors décalée d’un jour.",
             _ => null,
         };
 
