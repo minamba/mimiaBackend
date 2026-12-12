@@ -108,7 +108,8 @@ namespace SchoolWebApp.Api.Controllers
         [SwaggerResponse(200, "Le suivi de l'essai.", typeof(SuiviEssai))]
         [SwaggerResponse(204, "Pas en essai (ou aucun abonnement en cours).")]
         public Task<IActionResult> SuiviEssai(
-            [FromServices] ISuiviEssaiRepository suivi, [FromServices] IConfiguration configuration, CancellationToken ct) =>
+            [FromServices] ISuiviEssaiRepository suivi, [FromServices] IModeleMailRepository modeles,
+            [FromServices] IConfiguration configuration, CancellationToken ct) =>
             Executer(async parentId =>
             {
                 var etat = await _abonnements.GetEtatQuotaAsync(parentId, ct);
@@ -116,7 +117,11 @@ namespace SchoolWebApp.Api.Controllers
 
                 var cours = await suivi.GetCoursEnfantsAsync(parentId, ct);
                 var heure = await suivi.GetHeurePremierCoursAsync(parentId, ct);
-                return Ok(PremierCoursEssai.Suivi(etat, cours, heure, configuration.GetValue("Essai:AfficherEssai10", false)));
+
+                // `rappelActif` (contrôle d'Ismail S2/F2) : faux tant que le modèle RAPPEL_1ER_COURS est éteint ; l'écran
+                // masque alors le choix de l'heure (« nous vous enverrons un rappel » serait une promesse fausse).
+                var rappelActif = await PremierCoursEssaiService.RappelActifAsync(modeles, ct);
+                return Ok(PremierCoursEssai.Suivi(etat, cours, heure, configuration.GetValue("Essai:AfficherEssai10", false), rappelActif));
             });
 
         public sealed record CorpsHeurePremierCours(DateTime? Heure);

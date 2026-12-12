@@ -104,7 +104,8 @@ namespace SchoolWebApp.Domain.Models
         /// et rapports de la lecture des enfants. Hors essai : rien d'autre que `EstEssai = false`. Enfants archivés : absents.
         /// </summary>
         public static SuiviEssai Suivi(
-            EtatQuota etat, IReadOnlyList<CoursEnfant> cours, DateTime? heurePremierCours, bool afficherEssai10 = false)
+            EtatQuota etat, IReadOnlyList<CoursEnfant> cours, DateTime? heurePremierCours, bool afficherEssai10 = false,
+            bool rappelActif = false)
         {
             if (!etat.EstEssai)
             {
@@ -128,8 +129,16 @@ namespace SchoolWebApp.Domain.Models
                 .ToList();
 
             return new SuiviEssai(true, etat.EnPause, afficherEssai10, etat.MinutesAllouees, etat.MinutesConsommees, etat.MinutesRestantes,
-                heurePremierCours, enfants);
+                heurePremierCours, enfants, rappelActif);
         }
+
+        /// <summary>
+        /// LES MINUTES RESTANTES DU COMPTE RENDU (contrôle d'Ismail S1, 12/12/2026) : sur le pot RÉEL de l'essai
+        /// (`vw_ForfaitAbonnement.minutes_allouees`, recharges offertes comprises), jamais « 30 − consommées ».
+        /// Exemple : 90 min allouées, 20 utilisées → 70.
+        /// </summary>
+        public static int MinutesRestantes(int secondesAllouees, int secondesUtilisees) =>
+            Math.Max(0, secondesAllouees - secondesUtilisees) / 60;
     }
 
     /// <summary>Le dernier rapport de séance d'un enfant, tel que le parent le voit (lecture seule).</summary>
@@ -165,7 +174,10 @@ namespace SchoolWebApp.Domain.Models
         int MinutesUtilisees,
         int MinutesRestantes,
         DateTime? HeurePremierCours,
-        IReadOnlyList<SuiviEssaiEnfant> Enfants);
+        IReadOnlyList<SuiviEssaiEnfant> Enfants,
+        // VRAI seulement si le modèle RAPPEL_1ER_COURS est allumé (et non vide) : sinon aucun rappel ne part, et l'écran
+        // masque le choix de l'heure (contrôle d'Ismail S2/F2, 12/12/2026).
+        bool RappelActif = false);
 
     /// <summary>Un rappel programmé dont l'heure approche ou est passée.</summary>
     public record RappelProgramme(

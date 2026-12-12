@@ -310,9 +310,13 @@ namespace SchoolWebApp.Dal.Repositories
                         .Where(a => a.Offre!.EstEssai && a.Statut == StatutAbonnement.Actif)
                         .SelectMany(a => a.Consommations)
                         .Sum(c => (int?)c.SecondesConsommees) ?? 0,
+                    // LE POT RÉEL (contrôle d'Ismail S1) : `vw_ForfaitAbonnement` (recharges offertes comprises), la même
+                    // source que l'écran ; le pot de l'offre seulement si la vue ne rend rien (comme `ForfaitAsync`).
                     MinutesAllouees = p.Abonnements
                         .Where(a => a.Offre!.EstEssai && a.Statut == StatutAbonnement.Actif)
-                        .Select(a => a.Offre!.MinutesPotMensuel)
+                        .Select(a => _context.ForfaitsAbonnement.Where(f => f.AbonnementId == a.Id)
+                                         .Select(f => (int?)f.MinutesAllouees).FirstOrDefault()
+                                     ?? a.Offre!.MinutesPotMensuel)
                         .FirstOrDefault(),
                     PrenomEnfantDernierCours = _context.Conversations
                         .Where(c => c.Eleve!.ParentId == p.Id)
@@ -361,7 +365,7 @@ namespace SchoolWebApp.Dal.Repositories
 
         // ------------------------------------------------------------------ règle commune
         public async Task<HashSet<int>> GetParentsDejaServisAsync(
-            IReadOnlyCollection<int> parentIds, DateTime debutUtc, DateTime finUtc, CancellationToken ct = default)
+            IReadOnlyCollection<int> parentIds, DateTime debutUtc, DateTime finUtc, bool rappelActif, CancellationToken ct = default)
         {
             if (parentIds.Count == 0) return [];
             var ids = parentIds.Distinct().ToList();
@@ -374,38 +378,48 @@ namespace SchoolWebApp.Dal.Repositories
                 .Distinct()
                 .ToListAsync(ct);
 
-            // Un courriel automatique réservé ou parti aujourd'hui (au cas où le journal des mails ne l'aurait pas encore),
-            // ou un rappel du 1er cours programmé dans la journée (priorité 1 : il garde sa place).
-            var parEnvoi = await _context.EnvoisAutomatiques.AsNoTracking()
+            var parEnvoi = await RequeteEnvoisDuJour(ids, debutUtc, finUtc, rappelActif).ToListAsync(ct);
+
+            return [.. parMail, .. parEnvoi];
+        }
+
+        /// <summary>
+        /// Un courriel automatique réservé ou parti aujourd'hui (au cas où le journal des mails ne l'aurait pas encore),
+        /// ou — SEULEMENT SI LE RAPPEL EST ALLUMÉ (contrôle d'Ismail S2) — un rappel du 1er cours programmé dans la journée
+        /// (priorité 1 : il garde sa place). Rappel éteint : un rappel « programmé » ne partira pas, il ne bloque rien.
+        /// </summary>
+        public IQueryable<int> RequeteEnvoisDuJour(IReadOnlyCollection<int> ids, DateTime debutUtc, DateTime finUtc, bool rappelActif) =>
+            _context.EnvoisAutomatiques.AsNoTracking()
                 .Where(e => ids.Contains(e.ParentId)
-                            && ((e.CodeModele == CodeModeleMail.RappelPremierCours
+                            && ((rappelActif
+                                 && e.CodeModele == CodeModeleMail.RappelPremierCours
                                  && e.Statut == PremierCoursEssai.StatutProgramme
                                  && e.Occurrence >= debutUtc && e.Occurrence < finUtc)
                                 || ((e.Statut == StatutEnvoiAutomatique.Envoye || e.Statut == StatutEnvoiAutomatique.Reserve)
                                     && e.DateEnvoi >= debutUtc && e.DateEnvoi < finUtc)))
                 .Select(e => e.ParentId)
-                .Distinct()
-                .ToListAsync(ct);
+                .Distinct();
 
-            return [.. parMail, .. parEnvoi];
-        }
-
-        public async Task<HashSet<int>> GetParentsAvecHeureChoisieAsync(IReadOnlyCollection<int> parentIds, CancellationToken ct = default)
+        public async Task<HashSet<int>> GetParentsAvecHeureChoisieAsync(
+            IReadOnlyCollection<int> parentIds, bool rappelActif, CancellationToken ct = default)
         {
             if (parentIds.Count == 0) return [];
-            var ids = parentIds.Distinct().ToList();
+            var liste = await RequeteAvecHeureChoisie(parentIds.Distinct().ToList(), rappelActif).ToListAsync(ct);
+            return [.. liste];
+        }
 
-            var liste = await _context.EnvoisAutomatiques.AsNoTracking()
+        /// <summary>
+        /// Les parents dont le rappel du 1er cours est parti (ou en cours d'envoi), et — SEULEMENT SI LE RAPPEL EST ALLUMÉ
+        /// (contrôle d'Ismail S2) — ceux dont il est encore programmé. Rappel éteint : la relance J+1 reste celle d'avant.
+        /// </summary>
+        public IQueryable<int> RequeteAvecHeureChoisie(IReadOnlyCollection<int> ids, bool rappelActif) =>
+            _context.EnvoisAutomatiques.AsNoTracking()
                 .Where(e => ids.Contains(e.ParentId)
                             && e.CodeModele == CodeModeleMail.RappelPremierCours
-                            && (e.Statut == PremierCoursEssai.StatutProgramme
+                            && ((rappelActif && e.Statut == PremierCoursEssai.StatutProgramme)
                                 || e.Statut == StatutEnvoiAutomatique.Reserve
                                 || e.Statut == StatutEnvoiAutomatique.Envoye))
                 .Select(e => e.ParentId)
-                .Distinct()
-                .ToListAsync(ct);
-
-            return [.. liste];
-        }
+                .Distinct();
     }
 }

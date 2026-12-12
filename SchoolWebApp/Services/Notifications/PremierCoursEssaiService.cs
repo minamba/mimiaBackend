@@ -169,7 +169,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             if (candidats.Count == 0) return null;
 
             var (debut, fin) = JourDeParis(paris);
-            var dejaServis = await _suivi.GetParentsDejaServisAsync(candidats.Select(c => c.ParentId).ToList(), debut, fin, ct);
+            var rappelActif = await RappelActifAsync(_modeles, ct);
+            var dejaServis = await _suivi.GetParentsDejaServisAsync(candidats.Select(c => c.ParentId).ToList(), debut, fin, rappelActif, ct);
 
             var pieces = new Dictionary<int, IReadOnlyList<PieceModeleMailContenu>>();
             int avec = 0, sans = 0, reportes = 0, echecs = 0;
@@ -214,7 +215,7 @@ namespace SchoolWebApp.Api.Services.Notifications
                             pieces[modele.Id] = sesPieces;
                         }
 
-                        var restantes = Math.Max(0, candidat.SecondesAllouees - candidat.SecondesUtilisees) / 60;
+                        var restantes = PremierCoursEssai.MinutesRestantes(candidat.SecondesAllouees, candidat.SecondesUtilisees);
                         var variables = Variables(candidat.Prenom, candidat.PrenomEnfant, new Dictionary<string, string>
                         {
                             ["minutesRestantes"] = restantes.ToString(),
@@ -268,21 +269,33 @@ namespace SchoolWebApp.Api.Services.Notifications
         private async Task<ModeleMailDetail?> ModeleAllumeAsync(string code, CancellationToken ct)
         {
             var modele = await _modeles.GetParCodeAsync(code, ct);
-            if (modele is not { Actif: true }
-                || string.IsNullOrWhiteSpace(modele.Sujet) || string.IsNullOrWhiteSpace(modele.Texte))
-            {
-                return null;
-            }
+            if (EstAllume(modele)) return modele;
 
-            // UN HTML SANS SON MARQUEUR « HTML COMPLET » partirait en code brut chez le parent : il ne part pas.
-            if (modele.Texte.TrimStart().StartsWith('<') && !HtmlComplet.Est(modele.Texte))
+            if (modele is { Actif: true, Texte: { } texte } && !string.IsNullOrWhiteSpace(modele.Sujet) && HtmlSansMarqueur(texte))
             {
                 _logger.LogWarning("1er cours de l'essai : template {Code} en HTML sans marqueur, non envoye.", code);
-                return null;
             }
 
-            return modele;
+            return null;
         }
+
+        /// <summary>
+        /// Un modèle « allumé » : actif, sujet et texte non vides, et pas un HTML sans son marqueur « HTML COMPLET » (il
+        /// partirait en code brut chez le parent). La même règle pour l'envoi et pour `rappelActif`.
+        /// </summary>
+        public static bool EstAllume(ModeleMailDetail? modele) =>
+            modele is { Actif: true }
+            && !string.IsNullOrWhiteSpace(modele.Sujet) && !string.IsNullOrWhiteSpace(modele.Texte)
+            && !HtmlSansMarqueur(modele.Texte);
+
+        private static bool HtmlSansMarqueur(string texte) => texte.TrimStart().StartsWith('<') && !HtmlComplet.Est(texte);
+
+        /// <summary>
+        /// LE RAPPEL DU 1ER COURS EST-IL ALLUMÉ ? (contrôle d'Ismail S2, 12/12/2026) Tant qu'il est éteint, une heure
+        /// « programmée » ne décale pas la relance J+1 et ne bloque aucun courriel du jour ; l'écran masque le choix de l'heure.
+        /// </summary>
+        public static async Task<bool> RappelActifAsync(IModeleMailRepository modeles, CancellationToken ct = default) =>
+            EstAllume(await modeles.GetParCodeAsync(CodeModeleMail.RappelPremierCours, ct));
 
         private IReadOnlyDictionary<string, ValeurVariable> Variables(
             string? prenom, string? prenomEnfant, IReadOnlyDictionary<string, string> autres)

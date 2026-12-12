@@ -101,7 +101,9 @@ namespace SchoolWebApp.Api.Services.Notifications
             if (_suivi is not null)
             {
                 var (debutJour, finJour) = PremierCoursEssaiService.JourDeParis(HeureFrance.Locale(maintenantUtc));
-                dejaServis = await _suivi.GetParentsDejaServisAsync(candidats.Select(c => c.ParentId).ToList(), debutJour, finJour, ct);
+                var rappelActif = await PremierCoursEssaiService.RappelActifAsync(_modeles, ct);
+                dejaServis = await _suivi.GetParentsDejaServisAsync(
+                    candidats.Select(c => c.ParentId).ToList(), debutJour, finJour, rappelActif, ct);
             }
 
             var site = (_options.UrlSite ?? "https://mimia.fr").TrimEnd('/');

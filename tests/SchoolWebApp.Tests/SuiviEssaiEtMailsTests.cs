@@ -197,6 +197,48 @@ namespace SchoolWebApp.Tests
             Assert.Contains("[RapportSeance]", cr);
             Assert.Contains("[ConsommationEleve]", cr);
             Assert.Contains("[DesabonnementMail]", cr);
+            Assert.Contains("[vw_ForfaitAbonnement]", cr); // S1 : le pot réel, recharges comprises
+        }
+
+        /// <summary>S2 : la ligne « Programme » n'entre dans les requêtes que sous la condition `rappelActif`.</summary>
+        [Fact]
+        public void S2_lignes_programme_conditionnees_au_rappel_allume_en_SQL()
+        {
+            using var c = Contexte();
+            var depot = new SuiviEssaiRepository(c);
+            foreach (var actif in new[] { true, false })
+            {
+                var heure = depot.RequeteAvecHeureChoisie([1, 2], actif).ToQueryString();
+                var jour = depot.RequeteEnvoisDuJour([1, 2], Utc(12, 23), Utc(13, 23), actif).ToQueryString();
+                foreach (var sql in new[] { heure, jour })
+                {
+                    Assert.Contains("[EnvoiAutomatique]", sql);
+                    if (actif) Assert.Contains("N'Programme'", sql); else Assert.DoesNotContain("Programme", sql);
+                    Assert.DoesNotContain("UPDATE", sql);
+                }
+            }
+        }
+
+        /// <summary>S1 : essai de 90 min (30 + 60 de recharge offerte), 20 utilisées → il en reste 70, pas 10.</summary>
+        [Fact]
+        public async Task S1_compte_rendu_minutes_restantes_sur_le_pot_reel()
+        {
+            Assert.Equal(70, PremierCoursEssai.MinutesRestantes(90 * 60, 20 * 60));
+            Assert.Equal(0, PremierCoursEssai.MinutesRestantes(30 * 60, 40 * 60));
+
+            var b = Construire(candidats: [Candidat(1, rapport: true, secondes: 20 * 60) with { SecondesAllouees = 90 * 60 }]);
+            await b.Service.ComptesRendusAsync(Utc(12, 16));
+            Assert.Equal("70", b.Envois.Single().Valeurs["minutesRestantes"]);
+        }
+
+        [Fact]
+        public void S2_rappelActif_dans_le_suivi_et_le_JSON()
+        {
+            var eteint = PremierCoursEssai.Suivi(Etat(enfants: [Enfant(7, "Léa", 0)]), [], null);
+            Assert.False(eteint.RappelActif);
+            var allume = PremierCoursEssai.Suivi(Etat(enfants: [Enfant(7, "Léa", 0)]), [], null, rappelActif: true);
+            var json = System.Text.Json.JsonSerializer.Serialize(allume, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            Assert.Contains("\"rappelActif\":true", json);
         }
 
         // ------------------------------------------------------------------ service (faux journal, faux envoi)
@@ -268,7 +310,7 @@ namespace SchoolWebApp.Tests
             suivi.Setup(s => s.GetCandidatsCompteRenduAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<IReadOnlyCollection<string>>(),
                     It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(candidats ?? []);
-            suivi.Setup(s => s.GetParentsDejaServisAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            suivi.Setup(s => s.GetParentsDejaServisAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(dejaServis ?? []);
 
             var reserves = new HashSet<string>();
@@ -397,7 +439,60 @@ namespace SchoolWebApp.Tests
         [Fact]
         public async Task P5_P2_relance_J1_decalee_et_jamais_le_jour_d_un_autre_courriel()
         {
+            var (relance, envois, suivi) = BancRelance(rappelActif: true);
+
+            await relance.ExecuterAsync(Utc(12, 17, 5)); // 18 h 05 Paris, J+1
+            Assert.Equal(["p3@famille.fr"], envois.Select(e => e.Destinataire));
+            suivi.Verify(s => s.GetParentsAvecHeureChoisieAsync(It.IsAny<IReadOnlyCollection<int>>(), true, It.IsAny<CancellationToken>()), Times.Once);
+
+            // J+2 : le parent 1 reçoit sa relance décalée (rattrapage déjà prévu par Etape).
+            envois.Clear();
+            suivi.Setup(s => s.GetParentsDejaServisAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
+            await relance.ExecuterAsync(Utc(13, 17, 5));
+            Assert.Contains("p1@famille.fr", envois.Select(e => e.Destinataire));
+        }
+
+        /// <summary>
+        /// CONTRÔLE D'ISMAIL S2 : rappel ÉTEINT → la relance J+1 part normalement au parent qui a choisi une heure (sa ligne
+        /// « Programme » ne compte pas), et les dépôts sont interrogés avec `rappelActif = false`.
+        /// </summary>
+        [Fact]
+        public async Task S2_rappel_eteint_relance_J1_normale_malgre_une_heure_choisie()
+        {
+            var (relance, envois, suivi) = BancRelance(rappelActif: false);
+
+            await relance.ExecuterAsync(Utc(12, 17, 5)); // 18 h 05 Paris, J+1
+            Assert.Equal(["p1@famille.fr", "p3@famille.fr"], envois.Select(e => e.Destinataire).Order());
+            suivi.Verify(s => s.GetParentsAvecHeureChoisieAsync(It.IsAny<IReadOnlyCollection<int>>(), false, It.IsAny<CancellationToken>()), Times.Once);
+            suivi.Verify(s => s.GetParentsDejaServisAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), false, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        /// <summary>Un rappel « allumé » vide ou en HTML sans marqueur ne compte pas comme allumé.</summary>
+        [Fact]
+        public void S2_rappel_allume_seulement_si_actif_et_non_vide()
+        {
+            ModeleMailDetail M(bool actif, string sujet, string texte) => new()
+            {
+                Id = 60, Code = CodeModeleMail.RappelPremierCours, Nature = NatureModeleMail.Automatique, Nom = "r",
+                Sujet = sujet, Titre = "t", Texte = texte, Actif = actif,
+            };
+            Assert.True(PremierCoursEssaiService.EstAllume(M(true, "Sujet", "Bonjour")));
+            Assert.False(PremierCoursEssaiService.EstAllume(M(false, "Sujet", "Bonjour")));
+            Assert.False(PremierCoursEssaiService.EstAllume(M(true, " ", "Bonjour")));
+            Assert.False(PremierCoursEssaiService.EstAllume(M(true, "Sujet", "")));
+            Assert.False(PremierCoursEssaiService.EstAllume(M(true, "Sujet", "<p>brut</p>")));
+            Assert.False(PremierCoursEssaiService.EstAllume(null));
+        }
+
+        private static (RelanceEssaiNonCommenceService, List<Envoi>, Mock<ISuiviEssaiRepository>) BancRelance(bool rappelActif)
+        {
             var modeles = new Mock<IModeleMailRepository>();
+            modeles.Setup(m => m.GetParCodeAsync(CodeModeleMail.RappelPremierCours, It.IsAny<CancellationToken>())).ReturnsAsync(new ModeleMailDetail
+            {
+                Id = 60, Code = CodeModeleMail.RappelPremierCours, Nature = NatureModeleMail.Automatique, Nom = "r", Sujet = "r",
+                Titre = "t", Texte = "Bonjour {{prenom}}", Actif = rappelActif,
+            });
             foreach (var (code, id) in new[] { (CodeModeleMail.EssaiNonCommence, 40), (CodeModeleMail.EssaiNonCommenceSansEnfant, 41) })
             {
                 modeles.Setup(m => m.GetParCodeAsync(code, It.IsAny<CancellationToken>())).ReturnsAsync(new ModeleMailDetail
@@ -427,9 +522,11 @@ namespace SchoolWebApp.Tests
             journal.Setup(j => j.ReserverAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(() => ++n);
 
+            // Le faux dépôt fait comme le vrai : la ligne « Programme » du parent 1 ne compte que si le rappel est allumé.
             var suivi = new Mock<ISuiviEssaiRepository>();
-            suivi.Setup(s => s.GetParentsAvecHeureChoisieAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>())).ReturnsAsync([1]);
-            suivi.Setup(s => s.GetParentsDejaServisAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            suivi.Setup(s => s.GetParentsAvecHeureChoisieAsync(It.IsAny<IReadOnlyCollection<int>>(), true, It.IsAny<CancellationToken>())).ReturnsAsync([1]);
+            suivi.Setup(s => s.GetParentsAvecHeureChoisieAsync(It.IsAny<IReadOnlyCollection<int>>(), false, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+            suivi.Setup(s => s.GetParentsDejaServisAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([2]);
 
             var envois = new List<Envoi>();
@@ -441,15 +538,7 @@ namespace SchoolWebApp.Tests
                 Options.Create(new OptionsEmail { UrlSite = "https://mimia.fr" }), NullLogger<RelanceEssaiNonCommenceService>.Instance,
                 suivi.Object);
 
-            await relance.ExecuterAsync(Utc(12, 17, 5)); // 18 h 05 Paris, J+1
-            Assert.Equal(["p3@famille.fr"], envois.Select(e => e.Destinataire));
-
-            // J+2 : le parent 1 reçoit sa relance décalée (rattrapage déjà prévu par Etape).
-            envois.Clear();
-            suivi.Setup(s => s.GetParentsDejaServisAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync([]);
-            await relance.ExecuterAsync(Utc(13, 17, 5));
-            Assert.Contains("p1@famille.fr", envois.Select(e => e.Destinataire));
+            return (relance, envois, suivi);
         }
 
         [Fact]

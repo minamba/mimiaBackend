@@ -112,8 +112,10 @@ namespace SchoolWebApp.Api.Services.Notifications
             // au lendemain, et personne ne reçoit cette relance le jour où un autre courriel lui est déjà parti.
             var ids = candidats.Select(c => c.ParentId).ToList();
             var (debutJour, finJour) = PremierCoursEssaiService.JourDeParis(paris);
-            var dejaServis = _suivi is null || ids.Count == 0 ? [] : await _suivi.GetParentsDejaServisAsync(ids, debutJour, finJour, ct);
-            var avecHeure = _suivi is null || ids.Count == 0 ? [] : await _suivi.GetParentsAvecHeureChoisieAsync(ids, ct);
+            // RAPPEL ÉTEINT (contrôle d'Ismail S2) : une heure « programmée » ne décale rien et ne bloque rien.
+            var rappelActif = _suivi is not null && ids.Count > 0 && await PremierCoursEssaiService.RappelActifAsync(_modeles, ct);
+            var dejaServis = _suivi is null || ids.Count == 0 ? [] : await _suivi.GetParentsDejaServisAsync(ids, debutJour, finJour, rappelActif, ct);
+            var avecHeure = _suivi is null || ids.Count == 0 ? [] : await _suivi.GetParentsAvecHeureChoisieAsync(ids, rappelActif, ct);
 
             int premiers = 0, relances = 0, echecs = 0, traites = 0;
             ISessionEnvoi? session = null;

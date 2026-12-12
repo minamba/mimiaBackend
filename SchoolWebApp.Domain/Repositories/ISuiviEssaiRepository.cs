@@ -40,13 +40,16 @@ namespace SchoolWebApp.Domain.Repositories
 
         /// <summary>
         /// RÈGLE COMMUNE « UN COURRIEL PAR JOUR » : parmi ces parents, ceux qui ont déjà reçu un courriel de diffusion ou un
-        /// courriel automatique entre `debutUtc` et `finUtc` (le jour de Paris), ou dont le rappel du 1er cours est
-        /// programmé dans cette même journée.
+        /// courriel automatique entre `debutUtc` et `finUtc` (le jour de Paris), ou — seulement si `rappelActif` (modèle
+        /// RAPPEL_1ER_COURS allumé) — dont le rappel du 1er cours est programmé dans cette même journée.
         /// </summary>
         Task<HashSet<int>> GetParentsDejaServisAsync(
-            IReadOnlyCollection<int> parentIds, DateTime debutUtc, DateTime finUtc, CancellationToken ct = default);
+            IReadOnlyCollection<int> parentIds, DateTime debutUtc, DateTime finUtc, bool rappelActif, CancellationToken ct = default);
 
-        /// <summary>Parmi ces parents, ceux qui ont choisi une heure de 1er cours (rappel programmé ou parti).</summary>
-        Task<HashSet<int>> GetParentsAvecHeureChoisieAsync(IReadOnlyCollection<int> parentIds, CancellationToken ct = default);
+        /// <summary>
+        /// Parmi ces parents, ceux qui ont choisi une heure de 1er cours : rappel parti, ou encore programmé SEULEMENT si
+        /// `rappelActif` (modèle RAPPEL_1ER_COURS allumé). Rappel éteint : la relance J+1 n'est pas décalée.
+        /// </summary>
+        Task<HashSet<int>> GetParentsAvecHeureChoisieAsync(IReadOnlyCollection<int> parentIds, bool rappelActif, CancellationToken ct = default);
     }
 }
