@@ -4778,7 +4778,11 @@ namespace SchoolWebApp.Api.Services.Prompts
                 ? balise.ToLowerInvariant()
                 : null;
 
-        public static string Specialite(string? agentSlug)
+        /// <param name="cycle">
+        /// Le cycle de l'élève (« Primaire », « College », « Lycee ») : une matière peut
+        /// avoir un texte propre au collège (arts plastiques, 12/12/2026).
+        /// </param>
+        public static string Specialite(string? agentSlug, string? cycle = null)
         {
             var socle = agentSlug switch
             {
@@ -4808,7 +4812,7 @@ namespace SchoolWebApp.Api.Services.Prompts
                 // Et les matières propres à la voie professionnelle (16/10/2026) :
                 // voir `PromptsVoiePro`.
                 _ => PromptsSeriesTechnologiques.Specialite(agentSlug)
-                     ?? PromptsSpecialitesGenerales.Specialite(agentSlug)
+                     ?? PromptsSpecialitesGenerales.Specialite(agentSlug, cycle)
                      ?? PromptsVoiePro.Specialite(agentSlug)
                      ?? SpecialiteGenerique
             };

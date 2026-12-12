@@ -438,7 +438,9 @@ namespace SchoolWebApp.Dal.Seed
             await SeedCompetencesAsync(context, "EPPCS",
                 ReferentielEppcs.EPPCS1.Concat(ReferentielEppcs.EPPCST).ToArray(), ct);
             await SeedCompetencesAsync(context, "ARTS_PLASTIQUES",
-                ReferentielArtsVisuels.ARTSPLA1.Concat(ReferentielArtsVisuels.ARTSPLAT).ToArray(), ct);
+                ReferentielArtsVisuels.ARTSPLA1.Concat(ReferentielArtsVisuels.ARTSPLAT)
+                    // Le collège (12/12/2026) : dans le MÊME appel, sinon le lycée serait désactivé.
+                    .Concat(ReferentielArtsPlastiquesCollege.Competences).ToArray(), ct);
             await SeedCompetencesAsync(context, "HISTOIRE_ARTS",
                 ReferentielArtsVisuels.HDA1.Concat(ReferentielArtsVisuels.HDAT).ToArray(), ct);
             await SeedCompetencesAsync(context, "CINEMA_AUDIOVISUEL",
@@ -834,7 +836,7 @@ namespace SchoolWebApp.Dal.Seed
                 // enseignements : Théo pour l'EPPCS, Jeanne pour les arts. Un seul
                 // professeur pour les sept arts : l'élève n'en suit qu'un.
                 ("EPPCS",                 "Éducation physique, pratiques et culture sportives", "agent-eppcs",              "Théo",    "theo",    "#C2410C", 26, true, 11, 12, "Le sport, le corps et la société"),
-                ("ARTS_PLASTIQUES",       "Arts plastiques",                                 "agent-arts-plastiques",       "Jeanne",  "jeanne",  "#86198F", 27, true, 11, 12, "Regarder, analyser et penser les œuvres"),
+                ("ARTS_PLASTIQUES",       "Arts plastiques",                                 "agent-arts-plastiques",       "Jeanne",  "jeanne",  "#86198F", 27, true,  6, 12, "Regarder, analyser et penser les œuvres"),
                 ("HISTOIRE_ARTS",         "Histoire des arts",                               "agent-histoire-arts",         "Jeanne",  "jeanne",  "#86198F", 28, true, 11, 12, "Les œuvres dans leur histoire"),
                 ("CINEMA_AUDIOVISUEL",    "Cinéma-audiovisuel",                              "agent-cinema-audiovisuel",    "Jeanne",  "jeanne",  "#86198F", 29, true, 11, 12, "Analyser et écrire le cinéma"),
                 ("THEATRE",               "Théâtre",                                         "agent-theatre",               "Jeanne",  "jeanne",  "#86198F", 31, true, 11, 12, "Le texte, la scène et le spectateur"),

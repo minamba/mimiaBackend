@@ -284,6 +284,20 @@ namespace SchoolWebApp.Domain.Models
             SpecialitesGenerales.Select(s => s.Code).Except(["MATHS", "PHYSIQUE_CHIMIE", "SVT"]),
             StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// LES SPÉCIALITÉS QUI SONT AUSSI UNE MATIÈRE OBLIGATOIRE DU COLLÈGE — Min's,
+        /// le 12/12/2026 : « on ouvre [les arts plastiques] au collège seulement pour
+        /// l'instant ». De la 6e à la 3e (3e prépa-métiers comprise, comme les autres
+        /// matières du collège), elles suivent la règle commune, sans case à cocher ;
+        /// en seconde, elles n'existent pas ; en 1re et terminale, elles redeviennent
+        /// des spécialités (case cochée, voie générale).
+        /// </summary>
+        private static readonly HashSet<string> SpecialitesObligatoiresAuCollege = new(
+            ["ARTS_PLASTIQUES"], StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Le rang de la seconde : la frontière entre le collège et le lycée.</summary>
+        private const int RangSeconde = 10;
+
         /// <summary>Combien de spécialités dans cette classe : 3 en première générale, 2 en terminale, 0 ailleurs.</summary>
         public static int NombreSpecialites(string? codeNiveau) => codeNiveau?.ToUpperInvariant() switch
         {
@@ -624,8 +638,10 @@ namespace SchoolWebApp.Domain.Models
 
             if (!MatiereDeLaFiliere(codeMatiere, codeNiveau, specialites)) return false;
 
-            // UNE SPÉCIALITÉ AUSSI : une classe qui en a, et la case cochée.
-            if (codeMatiere is not null && MatieresDeSpecialiteSeulement.Contains(codeMatiere))
+            // UNE SPÉCIALITÉ AUSSI : une classe qui en a, et la case cochée — sauf
+            // au collège pour celles qui y sont obligatoires (arts plastiques).
+            if (codeMatiere is not null && MatieresDeSpecialiteSeulement.Contains(codeMatiere)
+                && !(SpecialitesObligatoiresAuCollege.Contains(codeMatiere) && rang < RangSeconde))
             {
                 return NombreSpecialites(codeNiveau) > 0
                     && specialites is not null
@@ -673,6 +689,11 @@ namespace SchoolWebApp.Domain.Models
             if (codeMatiere is null) return true;
 
             if (MatieresRetirees.Contains(codeMatiere)) return false;
+
+            // Rien en seconde pour une spécialité ouverte au collège : ses bornes
+            // (6 à 12) passent par le rang 10, qui n'a pas cette matière. Posé ici,
+            // la liste des classes exclues (NiveauxExclus) le dit aussi au navigateur.
+            if (rang == RangSeconde && SpecialitesObligatoiresAuCollege.Contains(codeMatiere)) return false;
 
             var etiquettes = EtiquettesEleve(codeNiveau);
 

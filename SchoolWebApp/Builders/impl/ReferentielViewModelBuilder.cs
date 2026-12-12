@@ -274,6 +274,9 @@ namespace SchoolWebApp.Api.Builders.impl
                 case "INGENIERIE": return "Série STI2D";
                 case "ESPAGNOL" or "ALLEMAND" or "ITALIEN" or "CHINOIS" or "ARABE": return "En LV2";
                 case "PSE" or "ECONOMIE_DROIT" or "ECONOMIE_GESTION": return "Voie professionnelle";
+                // Ouverte au collège le 12/12/2026 : « De la 6e à la Terminale » seul
+                // ferait croire qu'elle existe en seconde.
+                case "ARTS_PLASTIQUES": return "Collège, puis spécialité en 1re et Terminale (voie générale)";
             }
 
             var specialite = niveauMin >= 11 && VoiesScolaires.SpecialitesGenerales

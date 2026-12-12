@@ -571,7 +571,7 @@ namespace SchoolWebApp.Api.Services
                 // bloc — et le point de césure du cache reste à la même place.
                 new()
                 {
-                    Text = PromptsPedagogiques.Specialite(conversation.AgentSlug)
+                    Text = PromptsPedagogiques.Specialite(conversation.AgentSlug, eleve.NiveauCycle)
                            + await ConstruireBibliothequeAsync(conversation, eleve, ct),
                     CacheControl = CacheLong(),   // commun à la matière
                 },
