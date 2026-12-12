@@ -281,11 +281,31 @@ namespace SchoolWebApp.Api.Controllers
         ///
         /// SANS FENÊTRE, contrairement au reste de l'onglet : « trois
         /// familles en Solo mensuel » est un état, pas un événement daté.
+        ///
+        /// LE DROIT « FICHIER CLIENTS » (Min's, 12/12/2026) : sans lui, 403 — le
+        /// bloc caché à l'écran ne suffit pas, la route se lit aussi à la main.
+        /// Le super-administrateur passe toujours.
         /// </summary>
         [HttpGet("parents/repartition")]
         [SwaggerResponse(200, "Répartition des comptes.", typeof(RepartitionParents))]
-        public async Task<IActionResult> GetRepartitionParents() =>
-            await Executer(() => _adminService.GetRepartitionParentsAsync(ComptesNonClients()));
+        [SwaggerResponse(403, "Pas le droit « Fichier clients ».")]
+        public async Task<IActionResult> GetRepartitionParents(
+            [FromServices] Api.Utils.ICurrentUserAccessor utilisateur)
+        {
+            if (!EstSuperAdministrateur())
+            {
+                var droits = await _adminService.GetOngletsAdminParMailAsync(utilisateur?.Mail);
+                if (!droits.Contains(OngletsAdmin.FichierClients))
+                {
+                    _logger.LogWarning(
+                        "Fichier clients REFUSE a {Admin} : droit non accorde.", utilisateur?.Mail);
+
+                    return StatusCode(403, new { message = "Vous n'avez pas le droit de voir le fichier clients." });
+                }
+            }
+
+            return await Executer(() => _adminService.GetRepartitionParentsAsync(ComptesNonClients()));
+        }
 
         [HttpGet("parents")]
         [SwaggerResponse(200, "Comptes parents.", typeof(IEnumerable<ParentAdmin>))]

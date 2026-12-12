@@ -28,6 +28,13 @@ namespace SchoolWebApp.Domain.Models
         public const string CreationEnfant = "creation_enfant";
 
         /// <summary>
+        /// Le droit de voir le bloc « Le fichier clients » de l'onglet Parents
+        /// (Min's, 12/12/2026). Décoché, le bloc n'est pas affiché ET la route
+        /// `GET /admin/parents/repartition` répond 403.
+        /// </summary>
+        public const string FichierClients = "fichier_clients";
+
+        /// <summary>
         /// Les clés, dans l'ordre de la barre d'onglets.
         ///
         /// ELLES SONT CELLES DU FRONT, à la lettre près : `Admin.js` les écrit
@@ -50,6 +57,10 @@ namespace SchoolWebApp.Domain.Models
             // — la barre d'onglets ne les connaît pas, donc ils n'y créent rien.
             "cout",
             "revenu",
+
+            // LE BLOC « LE FICHIER CLIENTS » (Min's, 12/12/2026) : décoché par
+            // défaut comme tout le reste ; la route le refuse aussi.
+            FichierClients,
 
             // UN GESTE DE L'ONGLET PARENTS — voulu par Camara le 16/10/2026 :
             // le bouton « Créer un enfant » sur la ligne d'un parent. Décoché,
