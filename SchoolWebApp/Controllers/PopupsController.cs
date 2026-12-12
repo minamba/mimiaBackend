@@ -160,7 +160,7 @@ namespace SchoolWebApp.Api.Controllers
 
             var maintenant = DateTime.UtcNow;
             var modele = new PopupModele { CreeLe = maintenant };
-            Appliquer(modele, requete, maintenant);
+            Appliquer(modele, requete with { Theme = await AlignerThemeAsync(requete.Theme, ct) }, maintenant);
             _db.PopupModeles.Add(modele);
             await _db.SaveChangesAsync(ct);
             return Ok(VueModele(modele));
@@ -175,7 +175,7 @@ namespace SchoolWebApp.Api.Controllers
             var erreur = VerifierModele(requete);
             if (erreur is not null) return BadRequest(new { message = erreur });
 
-            Appliquer(modele, requete, DateTime.UtcNow);
+            Appliquer(modele, requete with { Theme = await AlignerThemeAsync(requete.Theme, ct) }, DateTime.UtcNow);
             await _db.SaveChangesAsync(ct);
             return Ok(VueModele(modele));
         }
@@ -191,11 +191,20 @@ namespace SchoolWebApp.Api.Controllers
             return NoContent();
         }
 
+        /// <summary>Complément 7066 : « noël » reprend l'écriture d'un thème existant « Noël » ; « Autres » = vide.</summary>
+        private async Task<string?> AlignerThemeAsync(string? theme, CancellationToken ct)
+        {
+            if (theme is null) return null;
+            var existants = await _db.PopupModeles.AsNoTracking()
+                .Where(m => m.Theme != null).Select(m => m.Theme).Distinct().ToListAsync(ct);
+            return SchoolWebApp.Domain.Models.ThemeModele.Aligner(theme, existants);
+        }
+
         private static string? VerifierModele(ModeleRequete r)
         {
             if (string.IsNullOrWhiteSpace(r.Nom)) return "Le nom du modèle est obligatoire.";
             if (r.Nom.Trim().Length > PopupsRegles.NomMax) return $"Le nom dépasse {PopupsRegles.NomMax} caractères.";
-            if ((r.Theme?.Trim().Length ?? 0) > 60) return "Le thème dépasse 60 caractères.";
+            if ((r.Theme?.Trim().Length ?? 0) > SchoolWebApp.Domain.Models.ThemeModele.LongueurMax) return "Le thème dépasse 60 caractères.";
             return PopupsRegles.Verifier(r.Titre, r.Texte, r.BoutonLibelle, r.BoutonLien);
         }
 

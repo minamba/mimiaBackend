@@ -302,7 +302,7 @@ namespace SchoolWebApp.Dal.Repositories
                 Nature = nature,
                 Nom = nom,
                 Description = description,
-                Theme = string.IsNullOrWhiteSpace(theme) ? null : theme.Trim(),
+                Theme = NullSiVide(await AlignerThemeAsync(theme, ct)),
                 CodePromo = string.IsNullOrWhiteSpace(codePromo) ? null : codePromo.Trim().ToUpperInvariant(),
                 Sujet = sujet,
                 Titre = titre,
@@ -343,13 +343,24 @@ namespace SchoolWebApp.Dal.Repositories
             }
         }
 
+        /// <summary>Le thème saisi, aligné sur l'écriture d'un thème déjà porté par un template (null = rien envoyé).</summary>
+        private async Task<string?> AlignerThemeAsync(string? theme, CancellationToken ct)
+        {
+            if (theme is null) return null;
+            var existants = await _context.ModelesMail.AsNoTracking()
+                .Where(m => m.Theme != null).Select(m => m.Theme).Distinct().ToListAsync(ct);
+            return ThemeModele.Aligner(theme, existants);
+        }
+
+        private static string? NullSiVide(string? t) => string.IsNullOrEmpty(t) ? null : t;
+
         public async Task<DateTime?> ModifierContenuAsync(
             int id,
             string? nom,
             string? description,
-            string sujet,
-            string titre,
-            string texte,
+            string? sujet,
+            string? titre,
+            string? texte,
             CancellationToken ct = default,
             string? codePromo = null,
             string? theme = null)
@@ -363,15 +374,18 @@ namespace SchoolWebApp.Dal.Repositories
             if (description is not null) modele.Description = description;
 
             // Le thème (12/12/2026) : null = écran qui ne l'envoie pas, on garde ; vide = « Autres ».
-            if (theme is not null) modele.Theme = string.IsNullOrWhiteSpace(theme) ? null : theme.Trim();
+            // Saisie alignée sur un thème existant à la casse / aux accents près (complément 7066).
+            if (theme is not null) modele.Theme = NullSiVide(await AlignerThemeAsync(theme, ct));
 
             // Null : écran qui ne l'envoie pas, on garde. Vide : « Aucun code » choisi, on efface.
             if (codePromo is not null)
                 modele.CodePromo = string.IsNullOrWhiteSpace(codePromo) ? null : codePromo.Trim().ToUpperInvariant();
 
-            modele.Sujet = sujet;
-            modele.Titre = titre;
-            modele.Texte = texte;
+            // Complément 7066 : un appel API qui n'envoie que le thème ne vide plus le courriel.
+            // L'écran envoie toujours ces 3 champs (vide compris), son comportement ne change pas.
+            if (sujet is not null) modele.Sujet = sujet;
+            if (titre is not null) modele.Titre = titre;
+            if (texte is not null) modele.Texte = texte;
             modele.DateModification = DateTime.UtcNow;
 
             await _context.SaveChangesAsync(ct);

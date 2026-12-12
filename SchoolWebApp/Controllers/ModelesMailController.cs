@@ -208,7 +208,7 @@ namespace SchoolWebApp.Api.Controllers
                 lesDocuments,
                 ct,
                 CodePromoValide(codePromo),
-                string.IsNullOrWhiteSpace(theme) ? null : theme.Trim());
+                theme);
 
             _logger.LogInformation(
                 "Template de courriel {Id} ({Nature}) cree : « {Nom} », {Images} image(s), {Docs} document(s).",
@@ -241,12 +241,13 @@ namespace SchoolWebApp.Api.Controllers
                 id,
                 string.IsNullOrWhiteSpace(requete.Nom) ? null : requete.Nom.Trim(),
                 requete.Description?.Trim(),
-                requete.Sujet ?? string.Empty,
-                requete.Titre ?? string.Empty,
-                requete.Texte ?? string.Empty,
+                // Absent = inchangé (appel API partiel, 12/12/2026) ; l'écran envoie toujours les 3 champs.
+                requete.Sujet,
+                requete.Titre,
+                requete.Texte,
                 ct,
                 requete.CodePromo is null ? null : CodePromoValide(requete.CodePromo) ?? string.Empty,
-                requete.Theme?.Trim());
+                requete.Theme);
 
             return date is null ? NotFound() : Ok(new { dateModification = Utc(date) });
         }

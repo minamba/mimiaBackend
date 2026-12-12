@@ -52,13 +52,15 @@ namespace SchoolWebApp.Domain.Repositories
         /// </summary>
         /// <param name="nom">Nul : inchangé.</param>
         /// <param name="description">Nul : inchangée.</param>
+        /// <param name="sujet">Nul : inchangé (appel API qui ne l'envoie pas, 12/12/2026) ; vide : effacé.</param>
+        /// <param name="theme">Nul : inchangé ; vide ou « Autres » : groupe « Autres ».</param>
         Task<DateTime?> ModifierContenuAsync(
             int id,
             string? nom,
             string? description,
-            string sujet,
-            string titre,
-            string texte,
+            string? sujet,
+            string? titre,
+            string? texte,
             CancellationToken ct = default,
             string? codePromo = null,
             string? theme = null);
