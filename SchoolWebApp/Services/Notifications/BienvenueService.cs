@@ -121,7 +121,7 @@ namespace SchoolWebApp.Api.Services.Notifications
                             pieces[modele.Id] = sesPieces;
                         }
 
-                        var courriel = _composeur.Composer(modele, sesPieces, Variables(relu, site));
+                        var courriel = _composeur.Composer(SansPrenomVide(modele, relu.Prenom), sesPieces, Variables(relu, site));
                         session ??= _email.OuvrirSession();
                         parti = await session.EnvoyerAsync(
                             relu.Mail, courriel.Sujet, PlafondMarketing.GabaritDiffusion, courriel.Valeurs, courriel.Images,
@@ -187,6 +187,27 @@ namespace SchoolWebApp.Api.Services.Notifications
             DiffusionService.RetirerLienDesinscription(variables);
             return variables;
         }
+
+        private static readonly System.Text.RegularExpressions.Regex PrenomPrecede = new(
+            @"(?:[ \t\u00A0]|&nbsp;)*\{\{\s*prenom\s*\}\}", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// PRÉNOM VIDE (Slimane, point 4 ; Omar 13/12) : « Bonjour {{prenom}}, » donnerait « Bonjour , ». Sans prénom, la
+        /// variable est retirée AVEC l'espace qui la précède (espace, insécable, `&amp;nbsp;`) → « Bonjour, ». Fait sur une
+        /// COPIE du modèle (le modèle lu sert aux autres parents du lot), dans l'objet, le titre et le texte (HTML compris).
+        /// </summary>
+        public static ModeleMailDetail SansPrenomVide(ModeleMailDetail modele, string? prenom)
+        {
+            if (!string.IsNullOrWhiteSpace(prenom)) return modele;
+
+            var copie = System.Text.Json.JsonSerializer.Deserialize<ModeleMailDetail>(System.Text.Json.JsonSerializer.Serialize(modele))!;
+            copie.Sujet = RetirerPrenom(copie.Sujet);
+            copie.Titre = RetirerPrenom(copie.Titre);
+            copie.Texte = RetirerPrenom(copie.Texte);
+            return copie;
+        }
+
+        public static string RetirerPrenom(string? texte) => PrenomPrecede.Replace(texte ?? string.Empty, string.Empty);
 
         private IReadOnlyCollection<string> AdressesExclues()
         {

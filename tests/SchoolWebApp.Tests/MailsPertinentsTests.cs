@@ -139,6 +139,7 @@ namespace SchoolWebApp.Tests
             public required List<Envoi> Envois { get; init; }
             public required Mock<IEnvoiAutomatiqueRepository> Journal { get; init; }
             public required Mock<IPlafondMarketing> Plafond { get; init; }
+            public required List<string> Textes { get; init; }
         }
 
         private const string ObjetSans = "Bienvenue : il ne reste qu’à ajouter votre enfant";
@@ -180,6 +181,7 @@ namespace SchoolWebApp.Tests
                     It.IsAny<IReadOnlyCollection<string>?>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(plafondDepuis);
 
+            var textes = new List<string>();
             var envois = new List<Envoi>();
             var email = new Mock<IServiceEmail>();
             email.Setup(e => e.OuvrirSession()).Returns(() => new SessionFactice(envois));
@@ -188,14 +190,17 @@ namespace SchoolWebApp.Tests
             composeur.Setup(c => c.Composer(It.IsAny<ModeleMailDetail>(), It.IsAny<IReadOnlyList<PieceModeleMailContenu>>(),
                     It.IsAny<IReadOnlyDictionary<string, ValeurVariable>?>(), It.IsAny<string?>()))
                 .Returns((ModeleMailDetail m, IReadOnlyList<PieceModeleMailContenu> _, IReadOnlyDictionary<string, ValeurVariable>? _, string? _) =>
-                    new CourrielCompose(m.Sujet, new Dictionary<string, string>(), [], []));
+                {
+                    textes.Add(m.Texte);
+                    return new CourrielCompose(m.Sujet, new Dictionary<string, string>(), [], []);
+                });
 
             var service = new BienvenueService(
                 modeles.Object, journal.Object, composeur.Object, email.Object, plafond.Object,
                 new ConfigurationBuilder().Build(), Options.Create(new OptionsEmail { UrlSite = "https://mimia.fr" }),
                 NullLogger<BienvenueService>.Instance);
 
-            return new BancAccueil { Service = service, Envois = envois, Journal = journal, Plafond = plafond };
+            return new BancAccueil { Service = service, Envois = envois, Journal = journal, Plafond = plafond, Textes = textes };
         }
 
         private static CandidatBienvenue Nouveau(int id, int enfants) =>
@@ -460,6 +465,136 @@ namespace SchoolWebApp.Tests
             Assert.Equal(2, recus.Count); // le même modèle (10 j) + le mail des 24 h par l'adresse ; ni le vieux, ni la copie
             Assert.Contains(recus, r => r.Sujet.StartsWith("Plus vous parrainez"));
             Assert.Contains(recus, r => r.Gabarit == "confirmation");
+        }
+
+        // ------------------------------------------------------------------ RECORRECTION Omar (13/12, tâche 0405)
+
+        private int _seq = 1000;
+
+        /// <summary>Un essai (offre 1), et selon le cas une conversation ou des secondes consommées sur un enfant.</summary>
+        private async Task CoursAsync(int parentId, bool conversation = false, int secondes = 0)
+        {
+            await using var c = _nouveau();
+            if (!await c.Offres.AnyAsync(o => o.Id == 1))
+            {
+                c.Offres.Add(new Offre { Id = 1, Code = "ESSAI", Libelle = "Essai", EstEssai = true, MinutesPotMensuel = 30, MinutesPlafondEnfant = 30, Active = true });
+            }
+            var a = ++_seq;
+            c.Abonnements.Add(new Abonnement
+            {
+                Id = a, ParentId = parentId, OffreId = 1, DateDebut = Maintenant.AddDays(-5), PeriodeDebut = Maintenant.AddDays(-5),
+                PeriodeFin = Maintenant.AddDays(25), DateCreation = Maintenant.AddDays(-5), Statut = StatutAbonnement.Actif,
+            });
+            if (conversation || secondes > 0)
+            {
+                var e = ++_seq;
+                c.Eleves.Add(new Dal.Entities.Eleve { Id = e, ParentId = parentId, Prenom = "Léa", DateCreation = Maintenant.AddDays(-5) });
+                if (conversation) c.Conversations.Add(new Dal.Entities.Conversation { Id = ++_seq, EleveId = e, MatiereId = 1, DateCreation = Maintenant });
+                if (secondes > 0)
+                {
+                    c.ConsommationsEleves.Add(new ConsommationEleve
+                    {
+                        AbonnementId = a, EleveId = e, PeriodeDebut = Maintenant.AddDays(-5), SecondesConsommees = secondes, DerniereActivite = Maintenant,
+                    });
+                }
+            }
+            await c.SaveChangesAsync();
+        }
+
+        [Fact]
+        public async Task Depot_accueil_exclut_le_parent_dont_un_cours_a_commence()
+        {
+            await ParentAsync(1, Maintenant.AddMinutes(-15));                 // essai, aucun cours → accueilli
+            await CoursAsync(1);
+            await ParentAsync(2, Maintenant.AddMinutes(-15));                 // une conversation → exclu
+            await CoursAsync(2, conversation: true);
+            await ParentAsync(3, Maintenant.AddMinutes(-15));                 // des secondes consommées → exclu
+            await CoursAsync(3, secondes: 120);
+
+            await using var c = _nouveau();
+            var lot = await new EnvoiAutomatiqueRepository(c).GetBienvenueAsync(Maintenant.AddHours(-6), Maintenant.AddMinutes(-10), [], 50);
+            Assert.Equal([1], lot.Select(l => l.ParentId).ToArray());
+        }
+
+        [Fact]
+        public async Task Accueil_cours_commence_entre_la_requete_et_l_envoi_annule_condition()
+        {
+            // Le lot est lu : le parent 1 n'a aucun cours. Puis il lance le cours AVANT l'envoi : la relecture (même requête,
+            // vraie base en mémoire) ne le rend plus → « annulé : condition », rien ne part, rien n'est réservé.
+            await ParentAsync(1, Maintenant.AddMinutes(-15));
+            await CoursAsync(1);
+
+            await using var lecture = _nouveau();
+            var depot = new EnvoiAutomatiqueRepository(lecture);
+            var lot = await depot.GetBienvenueAsync(Maintenant.AddHours(-6), Maintenant.AddMinutes(-10), [], 50);
+            Assert.Single(lot);
+
+            await CoursAsync(1, conversation: true);
+
+            await using var relecture = _nouveau();
+            var relu = await new EnvoiAutomatiqueRepository(relecture)
+                .GetBienvenueAsync(Maintenant.AddHours(-6), Maintenant.AddMinutes(-10), [], 1, 1);
+            Assert.Empty(relu);
+
+            var b = Accueil(lot, _ => relu.FirstOrDefault());
+            Assert.Null(await b.Service.ExecuterAsync(Maintenant));
+            Assert.Empty(b.Envois);
+            b.Journal.Verify(j => j.ReserverAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Depot_avis_essai_exige_au_moins_un_cours_fait()
+        {
+            await ParentAsync(1, Maintenant.AddDays(-5));                     // essai sans cours → pas de demande d'avis
+            await CoursAsync(1);
+            await ParentAsync(2, Maintenant.AddDays(-5));                     // une conversation → demandé
+            await CoursAsync(2, conversation: true);
+            await ParentAsync(3, Maintenant.AddDays(-5));                     // des secondes consommées → demandé
+            await CoursAsync(3, secondes: 600);
+
+            await using var c = _nouveau();
+            var cible = await new EnvoiAutomatiqueRepository(c).GetAvisEssaiAsync(Maintenant.AddDays(-14), Maintenant.AddDays(-3), 50);
+            Assert.Equal([2, 3], cible.Select(d => d.ParentId).OrderBy(i => i).ToArray());
+        }
+
+        [Fact]
+        public void Depot_avis_essai_et_accueil_se_traduisent_en_sql_server()
+        {
+            var options = new DbContextOptionsBuilder<SchoolWebAppDatabaseContext>()
+                .UseSqlServer("Server=aucun.invalid;Database=SCHOOL_Database_Test;TrustServerCertificate=True;").Options;
+            using var c = new SchoolWebAppDatabaseContext(options);
+            var depot = new EnvoiAutomatiqueRepository(c);
+            Assert.Contains("[Conversation", depot.RequeteAvisEssai(Maintenant.AddDays(-14), Maintenant.AddDays(-3)).ToQueryString());
+            Assert.Contains("[Conversation", depot.RequeteBienvenue(Maintenant.AddHours(-6), Maintenant.AddMinutes(-10), []).ToQueryString());
+        }
+
+        [Theory]
+        [InlineData("Bonjour {{prenom}},\n\nBienvenue", "Bonjour,\n\nBienvenue")]
+        [InlineData("<p>Bonjour&nbsp;{{ prenom }},</p>", "<p>Bonjour,</p>")]
+        [InlineData("Bonjour\u00A0{{prenom}} !", "Bonjour !")]
+        [InlineData("{{prenom}}, votre enfant", ", votre enfant")]
+        public void Prenom_vide_retire_la_variable_et_son_espace(string texte, string attendu) =>
+            Assert.Equal(attendu, BienvenueService.RetirerPrenom(texte));
+
+        [Fact]
+        public async Task Accueil_prenom_vide_bonjour_virgule_sans_espace_et_prenom_garde_sinon()
+        {
+            var b = Accueil(
+                [new CandidatBienvenue(1, "p1@famille.fr", null, Maintenant.AddMinutes(-15), 0),
+                 new CandidatBienvenue(2, "p2@famille.fr", "  ", Maintenant.AddMinutes(-15), 1),
+                 Nouveau(3, 0)],
+                id => id switch
+                {
+                    1 => new CandidatBienvenue(1, "p1@famille.fr", null, Maintenant.AddMinutes(-15), 0),
+                    2 => new CandidatBienvenue(2, "p2@famille.fr", "  ", Maintenant.AddMinutes(-15), 1),
+                    _ => Nouveau(3, 0),
+                });
+
+            await b.Service.ExecuterAsync(Maintenant);
+
+            // Les 2 modèles BIENVENUE_* : « Bonjour {{prenom}} … » → sans prénom, plus d'espace avant la suite.
+            Assert.Equal(["Bonjour {{lienEnfant}}", "Bonjour {{lienEnfant}}", "Bonjour {{prenom}} {{lienEnfant}}"], b.Textes.ToArray());
+            Assert.Equal(3, b.Envois.Count);
         }
     }
 }

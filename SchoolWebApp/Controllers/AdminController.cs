@@ -2748,13 +2748,23 @@ namespace SchoolWebApp.Api.Controllers
         [HttpGet("diffusion/deja-servis")]
         [SwaggerResponse(200, "Les destinataires qui ont déjà reçu ce modèle, ou un courriel dans les 24 h.")]
         [SwaggerResponse(400, "Mode d'envoi inconnu.")]
+        [SwaggerResponse(403, "Pas le droit de l'onglet « Mails ».")]
         public async Task<IActionResult> DejaServis(
             [FromServices] IEnvoiAutomatiqueRepository envois,
             [FromServices] SchoolWebApp.Api.Services.Notifications.IPlafondMarketing plafond,
+            [FromServices] Api.Utils.ICurrentUserAccessor utilisateur,
             CancellationToken ct,
             [FromQuery] string? sujet = null, [FromQuery] string? destinataire = null,
             [FromQuery] string? mode = null, [FromQuery] string? segments = null)
         {
+            // LE DROIT DE L'ONGLET « MAILS » (Omar, 13/12/2026) : la route dit quand une adresse a reçu un courriel et
+            // lequel ; un admin sans l'onglet ne la lit pas (403), le super-administrateur passe toujours.
+            if (!EstSuperAdministrateur()
+                && !(await _adminService.GetOngletsAdminParMailAsync(utilisateur?.Mail)).Contains(OngletsAdmin.Mails))
+            {
+                return StatusCode(403, new { message = "Vous n'avez pas le droit de l'onglet Mails." });
+            }
+
             List<(int? ParentId, string Mail, string? Prenom)> cibles;
             if (!string.IsNullOrWhiteSpace(destinataire))
             {

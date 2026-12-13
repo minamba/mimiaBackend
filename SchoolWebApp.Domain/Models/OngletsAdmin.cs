@@ -34,6 +34,9 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public const string FichierClients = "fichier_clients";
 
+        /// <summary>L'onglet « Mails » (modèles, diffusion, avertissements « déjà servis »).</summary>
+        public const string Mails = "mails";
+
         /// <summary>
         /// Les clés, dans l'ordre de la barre d'onglets.
         ///
@@ -68,7 +71,7 @@ namespace SchoolWebApp.Domain.Models
             // (AdminController.CreerEnfant) : un bouton caché n'interdit rien.
             CreationEnfant,
 
-            "mails",
+            Mails,
 
             // L'HISTORIQUE DES COURRIELS ENVOYÉS (06/12/2026), à côté des mails.
             "historique_mails",

@@ -275,6 +275,12 @@ namespace SchoolWebApp.Dal.Repositories
                             && !p.Mail!.Trim().ToLower().EndsWith(DemandeAvis1h.DomaineTest3)
                             && !p.Mail!.Trim().ToLower().EndsWith(DemandeAvis1h.DomaineTest4)
                             && !p.Eleves.Any(e => e.Prenom != null && e.Prenom.Contains("Test"))
+
+                            // COURS DÉJÀ COMMENCÉ (Slimane 03h45, Omar 13/12) : même critère que la relance essai,
+                            // ni conversation (enfants archivés compris), ni seconde consommée. La relecture repasse ici.
+                            && !_context.Conversations.Any(c => c.Eleve!.ParentId == p.Id)
+                            && !p.Abonnements.Any(a => a.Consommations.Any(c => c.SecondesConsommees > 0))
+
                             && !_context.EnvoisAutomatiques.Any(e => e.ParentId == p.Id
                                                                      && e.CodeModele == code
                                                                      && e.Statut != StatutEnvoiAutomatique.Echec)
@@ -401,17 +407,26 @@ namespace SchoolWebApp.Dal.Repositories
 
         public async Task<IReadOnlyList<DestinataireAutomatique>> GetAvisEssaiAsync(
             DateTime inscritApresUtc, DateTime inscritAvantUtc, int limite, CancellationToken ct = default) =>
-            await Joignables(CategorieDesabonnement.Avis)
-                .Where(p => p.DateCreation > inscritApresUtc
-                            && p.DateCreation <= inscritAvantUtc
-                            && p.Abonnements.Any(a => a.Offre!.EstEssai)
-                            && !_context.AvisClients.Any(v => v.ParentId == p.Id)
-                            && !_context.EnvoisAutomatiques.Any(e =>
-                                e.ParentId == p.Id && e.CodeModele == CodeModeleMail.AvisEssai))
-                .OrderBy(p => p.DateCreation)
+            await RequeteAvisEssai(inscritApresUtc, inscritAvantUtc)
                 .Take(limite)
                 .Select(p => new DestinataireAutomatique(p.Id, p.Mail!, p.Prenom, null, null))
                 .ToListAsync(ct);
+
+        /// <summary>
+        /// MODÈLE 5 (AVIS_ESSAI) : son texte parle de la 1re séance → AU MOINS UN COURS FAIT (complément Slimane, Omar 13/12),
+        /// critère inverse de « aucun cours » : une conversation (enfants archivés compris) ou une seconde consommée.
+        /// </summary>
+        public IQueryable<Entities.Parent> RequeteAvisEssai(DateTime inscritApresUtc, DateTime inscritAvantUtc) =>
+            Joignables(CategorieDesabonnement.Avis)
+                .Where(p => p.DateCreation > inscritApresUtc
+                            && p.DateCreation <= inscritAvantUtc
+                            && p.Abonnements.Any(a => a.Offre!.EstEssai)
+                            && (_context.Conversations.Any(c => c.Eleve!.ParentId == p.Id)
+                                || p.Abonnements.Any(a => a.Consommations.Any(c => c.SecondesConsommees > 0)))
+                            && !_context.AvisClients.Any(v => v.ParentId == p.Id)
+                            && !_context.EnvoisAutomatiques.Any(e =>
+                                e.ParentId == p.Id && e.CodeModele == CodeModeleMail.AvisEssai))
+                .OrderBy(p => p.DateCreation);
 
         public async Task<IReadOnlyList<DestinataireAutomatique>> GetAvisGeneralAsync(
             DateTime depuisUtc, int limite, CancellationToken ct = default) =>
