@@ -338,7 +338,53 @@ namespace SchoolWebApp.Dal.Repositories
             OffresEmail = entity.OffresEmail,
             OffresEmailConsentiLe = entity.OffresEmailConsentiLe,
             OffresEmailRetireLe = entity.OffresEmailRetireLe,
+            AdressesCopie = new[] { entity.MailCopie1, entity.MailCopie2 }
+                .Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a!).ToArray(),
         };
+
+        /// <summary>
+        /// LES ADRESSES EN COPIE (13/12/2026), déjà validées par <c>AdressesCopie.Valider</c> : la première dans
+        /// `mail_copie_1`, la seconde dans `mail_copie_2`, les cases manquantes vidées. Rien d'autre du compte n'est
+        /// réécrit. Faux si le parent n'existe pas.
+        /// </summary>
+        public async Task<bool> DefinirAdressesCopieAsync(int parentId, IReadOnlyList<string> adresses, CancellationToken ct = default)
+        {
+            var premiere = adresses.Count > 0 ? adresses[0] : null;
+            var seconde = adresses.Count > 1 ? adresses[1] : null;
+
+            var lignes = await _context.Parents
+                .Where(p => p.Id == parentId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(p => p.MailCopie1, premiere)
+                    .SetProperty(p => p.MailCopie2, seconde), ct);
+
+            return lignes > 0;
+        }
+
+        public async Task<IReadOnlyDictionary<string, string[]>> GetAdressesCopieParMailAsync(
+            IReadOnlyCollection<string> mails, CancellationToken ct = default)
+        {
+            var cherchees = mails.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim()).Distinct().ToList();
+            if (cherchees.Count == 0) return new Dictionary<string, string[]>();
+
+            // La collation de la base ignore la casse : `Contains` retrouve « Maman@… » comme « maman@… ».
+            var lignes = await _context.Parents
+                .AsNoTracking()
+                .Where(p => p.Mail != null && cherchees.Contains(p.Mail)
+                            && (p.MailCopie1 != null || p.MailCopie2 != null))
+                .Select(p => new { p.Mail, p.MailCopie1, p.MailCopie2 })
+                .ToListAsync(ct);
+
+            var resultat = new Dictionary<string, string[]>();
+            foreach (var l in lignes)
+            {
+                var copies = new[] { l.MailCopie1, l.MailCopie2 }
+                    .Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a!.Trim()).ToArray();
+                if (copies.Length > 0) resultat[l.Mail!.Trim().ToLowerInvariant()] = copies;
+            }
+
+            return resultat;
+        }
 
         /// <summary>Écriture directe et ciblée, comme pour le tutoriel : rien d'autre du compte n'est réécrit.</summary>
         public Task AccepterConditionsAsync(int parentId, string version, DateTime le, CancellationToken ct = default) =>

@@ -65,5 +65,11 @@ namespace SchoolWebApp.Domain.Models
 
         /// <summary>Quand il l'a retiré (UTC) ; vide s'il ne l'a jamais retiré.</summary>
         public DateTime? OffresEmailRetireLe { get; set; }
+
+        /// <summary>
+        /// Les adresses en copie (13/12/2026), 0 à 2 : elles reçoivent tous les courriels du compte, jamais la
+        /// connexion. Voir <c>AdressesCopie</c>.
+        /// </summary>
+        public string[] AdressesCopie { get; set; } = [];
     }
 }

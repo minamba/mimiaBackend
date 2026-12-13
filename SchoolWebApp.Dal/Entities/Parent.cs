@@ -167,6 +167,16 @@ namespace SchoolWebApp.Dal.Entities
         /// </summary>
         public string? OffresEmailSource { get; set; }
 
+        /// <summary>
+        /// LES DEUX ADRESSES EN COPIE (Camara, 13/12/2026) : jusqu'à deux adresses de plus, qui REÇOIVENT tous les courriels de
+        /// l'API adressés au compte (voir <c>ServiceEmailCopies</c>) en plus de <see cref="Mail"/>. Elles ne
+        /// servent JAMAIS à se connecter : le serveur d'identité ne les connaît pas. Modifiables par le parent (Mon compte)
+        /// et par l'admin (fiche du parent). Voir <c>AdressesCopie</c>.
+        /// </summary>
+        public string? MailCopie1 { get; set; }
+
+        public string? MailCopie2 { get; set; }
+
         public virtual ICollection<Eleve> Eleves { get; set; } = new List<Eleve>();
 
         public virtual ICollection<Abonnement> Abonnements { get; set; } = new List<Abonnement>();

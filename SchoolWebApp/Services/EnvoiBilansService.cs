@@ -147,6 +147,8 @@ namespace SchoolWebApp.Api.Services
                 await _redacteur.RedigerAsync(bilan, ct);
 
                 var (sujet, gabarit, valeurs) = Composer(bilan, modele);
+
+                // Les adresses en copie du parent le reçoivent aussi : c'est `ServiceEmailCopies` qui s'en charge.
                 await session.EnvoyerAsync(bilan.ParentMail!, sujet, gabarit, valeurs, ct);
             }
 

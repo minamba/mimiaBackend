@@ -1355,6 +1355,33 @@ namespace SchoolWebApp.Api.Controllers
         }
 
         /// <summary>
+        /// LES ADRESSES EN COPIE D'UN PARENT, depuis sa fiche (Camara, 13/12/2026) — la jumelle de
+        /// `PUT /profil/adresses-copie`, même validation. La liste complète : une adresse absente est supprimée.
+        /// </summary>
+        [HttpPut("parents/{id:int}/adresses-copie")]
+        [SwaggerOperation(Summary = "Définit les adresses (0 à 2) qui reçoivent en copie tous les courriels envoyés au compte")]
+        public async Task<IActionResult> DefinirAdressesCopie(
+            int id,
+            [FromBody] ProfilController.AdressesCopieRequest model,
+            [FromServices] IParentService parents,
+            CancellationToken ct)
+        {
+            var refus = await RefuserSiCompteProtegeAsync(id, "modification");
+            if (refus is not null) return refus;
+
+            var parent = await parents.GetParentByIdAsync(id);
+            if (parent is null) return NotFound();
+
+            var (adresses, erreur) = SchoolWebApp.Domain.Emails.AdressesCopie.Valider(model?.Adresses, parent.Mail);
+            if (erreur is not null) return BadRequest(new { message = erreur });
+
+            if (!await parents.DefinirAdressesCopieAsync(id, adresses, ct)) return NotFound();
+
+            _logger.LogInformation("Admin : parent {ParentId}, {Nombre} adresse(s) en copie.", id, adresses.Length);
+            return Ok(new { AdressesCopie = adresses });
+        }
+
+        /// <summary>
         /// L'historique du pot d'heures supplémentaires d'un compte.
         ///
         /// CE QU'ON OUVRE QUAND UN PARENT CONTESTE. Achats payés et

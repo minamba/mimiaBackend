@@ -304,6 +304,11 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public string? Formule { get; set; }
 
+        /// <summary>Les adresses en copie (13/12/2026) : reçoivent tous les courriels du compte, jamais la connexion.</summary>
+        public string? MailCopie1 { get; set; }
+
+        public string? MailCopie2 { get; set; }
+
         /// <summary>L'abonnement en cours a été offert par l'administration (13/11/2026).</summary>
         public bool AbonnementOffert { get; set; }
 

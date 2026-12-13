@@ -1369,6 +1369,8 @@ FROM sys.database_files;";
                     Prenom = p.Prenom,
                     Nom = p.Nom,
                     Mail = p.Mail,
+                    MailCopie1 = p.MailCopie1,
+                    MailCopie2 = p.MailCopie2,
                     // La clé des actions d'identité — voir `ParentAdmin`.
                     IdentityUserId = p.IdentityUserId,
                     DateCreation = p.DateCreation,

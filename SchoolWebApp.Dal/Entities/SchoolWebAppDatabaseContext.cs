@@ -305,6 +305,10 @@ namespace SchoolWebApp.Dal.Entities
                 entity.Property(e => e.OffresEmailRetireLe).HasColumnName("offres_email_retire_le");
                 entity.Property(e => e.OffresEmailSource).HasMaxLength(30).HasColumnName("offres_email_source");
 
+                // Les deux adresses en copie (13/12/2026) : elles reçoivent, elles ne se connectent pas.
+                entity.Property(e => e.MailCopie1).HasMaxLength(256).HasColumnName("mail_copie_1");
+                entity.Property(e => e.MailCopie2).HasMaxLength(256).HasColumnName("mail_copie_2");
+
                 // Le rôle (17/10/2026) : supprimer un rôle rend ses comptes
                 // « Utilisateur » (la suppression recalcule aussi leur accès).
                 entity.Property(e => e.RoleId).HasColumnName("role_id");

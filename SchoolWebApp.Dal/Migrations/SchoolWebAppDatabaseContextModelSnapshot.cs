@@ -4230,6 +4230,16 @@ namespace SchoolWebApp.Dal.Migrations
                         .HasColumnType("nvarchar(255)")
                         .HasColumnName("mail");
 
+                    b.Property<string>("MailCopie1")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)")
+                        .HasColumnName("mail_copie_1");
+
+                    b.Property<string>("MailCopie2")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)")
+                        .HasColumnName("mail_copie_2");
+
                     b.Property<string>("Nom")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)")

@@ -149,6 +149,9 @@ namespace SchoolWebApp.Domain.Services.impl
         public Task<Parent?> UpdateParentAsync(Parent model) =>
             _parentRepository.UpdateParentAsync(model);
 
+        public Task<bool> DefinirAdressesCopieAsync(int parentId, IReadOnlyList<string> adresses, CancellationToken ct = default) =>
+            _parentRepository.DefinirAdressesCopieAsync(parentId, adresses, ct);
+
         public Task<bool> DeleteParentAsync(int id) =>
             _parentRepository.DeleteParentAsync(id);
     }

@@ -44,6 +44,16 @@ namespace SchoolWebApp.Domain.Repositories
 
         Task<Parent?> UpdateParentAsync(Parent model);
 
+        /// <summary>Les adresses en copie (13/12/2026), déjà validées ; faux si le parent n'existe pas.</summary>
+        Task<bool> DefinirAdressesCopieAsync(int parentId, IReadOnlyList<string> adresses, CancellationToken ct = default);
+
+        /// <summary>
+        /// Les adresses en copie des comptes dont l'adresse est dans la liste (13/12/2026), par adresse du compte EN
+        /// MINUSCULES. Seuls les comptes qui en ont figurent dans la réponse.
+        /// </summary>
+        Task<IReadOnlyDictionary<string, string[]>> GetAdressesCopieParMailAsync(
+            IReadOnlyCollection<string> mails, CancellationToken ct = default);
+
         Task<bool> DeleteParentAsync(int id);
 
         /// <summary>

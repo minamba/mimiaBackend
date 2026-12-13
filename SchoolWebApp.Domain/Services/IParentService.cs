@@ -30,6 +30,9 @@ namespace SchoolWebApp.Domain.Services
 
         Task<Parent?> UpdateParentAsync(Parent model);
 
+        /// <summary>Les adresses en copie (13/12/2026), déjà validées ; faux si le parent n'existe pas.</summary>
+        Task<bool> DefinirAdressesCopieAsync(int parentId, IReadOnlyList<string> adresses, CancellationToken ct = default);
+
         Task<bool> DeleteParentAsync(int id);
 
         /// <summary>Note que ce parent a vu le tutoriel. La première date reste.</summary>

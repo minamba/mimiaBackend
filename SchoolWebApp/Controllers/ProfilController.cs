@@ -1,3 +1,4 @@
+using SchoolWebApp.Domain.Emails;
 using SchoolWebApp.Domain.Models;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
@@ -82,6 +83,9 @@ namespace SchoolWebApp.Api.Controllers
                 parent.Mail,
                 parent.DateCreation,
                 NombreEleves = eleves.Count(),
+
+                // Les adresses en copie (13/12/2026) : « Mes informations » les affiche et les modifie.
+                parent.AdressesCopie,
 
                 // Lu par la page d'un enfant : faux, le tutoriel se lance (02/11/2026).
                 TutorielVu = parent.TutorielVuLe != null,
@@ -197,7 +201,35 @@ namespace SchoolWebApp.Api.Controllers
 
             _logger.LogInformation("Profil du parent {ParentId} mis a jour.", parent.Id);
 
-            return Ok(new { maj.Prenom, maj.Nom, maj.Mail, maj.DateCreation });
+            // AdressesCopie (13/12/2026) : le front remplace son profil par cette réponse, sans elles il les oublierait.
+            return Ok(new { maj.Prenom, maj.Nom, maj.Mail, maj.DateCreation, maj.AdressesCopie });
+        }
+
+        /// <summary>
+        /// LES ADRESSES EN COPIE — Camara, le 13/12/2026. Jusqu'à deux adresses de plus qui reçoivent tous les courriels du compte (voir ServiceEmailCopies) — d'abord le bilan
+        /// hebdomadaire et l'alerte d'heures restantes ; elles ne permettent pas de se connecter. Le corps porte la liste
+        /// complète : une adresse absente est supprimée. Un enfant n'y touche pas (son jeton porte le « sub » du parent).
+        /// </summary>
+        [HttpPut("adresses-copie")]
+        [SwaggerOperation(Summary = "Définit les adresses (0 à 2) qui reçoivent en copie tous les courriels envoyés au compte")]
+        public async Task<IActionResult> DefinirAdressesCopie([FromBody] AdressesCopieRequest requete, CancellationToken ct)
+        {
+            if (_currentUser.EleveId is not null) return StatusCode(StatusCodes.Status403Forbidden);
+
+            var parent = await ResoudreAsync();
+            var (adresses, erreur) = AdressesCopie.Valider(requete?.Adresses, parent.Mail);
+            if (erreur is not null) return BadRequest(new { message = erreur });
+
+            if (!await _parentService.DefinirAdressesCopieAsync(parent.Id, adresses, ct)) return NotFound();
+
+            _logger.LogInformation("Parent {ParentId} : {Nombre} adresse(s) en copie.", parent.Id, adresses.Length);
+            return Ok(new { AdressesCopie = adresses });
+        }
+
+        /// <summary>Le corps de `PUT /profil/adresses-copie` (et de sa jumelle dans l'admin).</summary>
+        public sealed class AdressesCopieRequest
+        {
+            public List<string?> Adresses { get; set; } = [];
         }
 
         /// <summary>
