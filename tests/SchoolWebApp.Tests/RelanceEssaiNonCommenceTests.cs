@@ -333,6 +333,11 @@ namespace SchoolWebApp.Tests
             journal.Setup(j => j.GetEssaiNonCommenceAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<IReadOnlyCollection<string>>(),
                     It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(candidats);
+            // LA REVÉRIFICATION AVANT L'ENVOI (13/12/2026) : situation inchangée dans ce banc (le candidat relu tel quel).
+            journal.Setup(j => j.RelireEssaiNonCommenceAsync(It.IsAny<int>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(),
+                    It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((int id, DateTime _, DateTime _, IReadOnlyCollection<string> _, IReadOnlyCollection<string> _, DateTime _, CancellationToken _) =>
+                    candidats.FirstOrDefault(c => c.ParentId == id));
             journal.Setup(j => j.ReserverAsync(CodeModeleMail.EssaiNonCommence, It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((string _, int _, string? cle, DateTime _, CancellationToken _) => cles.Add(cle!) ? cles.Count : (int?)null);
 

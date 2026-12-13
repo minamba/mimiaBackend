@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Text;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using SchoolWebApp.Domain.Emails;
 
 namespace SchoolWebApp.IdentityServer.Services

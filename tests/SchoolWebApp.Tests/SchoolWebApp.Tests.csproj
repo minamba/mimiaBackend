@@ -32,6 +32,11 @@
     <ProjectReference Include="..\..\SchoolWebApp\SchoolWebApp.Api.csproj" />
   </ItemGroup>
 
+  <!-- Journal des mails de l'identité (13/12/2026) : le fichier seul, lié (le projet d'identité n'est pas référencé). -->
+  <ItemGroup>
+    <Compile Include="..\..\SchoolWebApp.IdentityServer\Services\ServiceEmailJournalIdentite.cs" Link="Identite\ServiceEmailJournalIdentite.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>

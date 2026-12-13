@@ -354,6 +354,10 @@ namespace SchoolWebApp.Tests
             journal.Setup(j => j.GetDemandeAvis1hAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<IReadOnlyCollection<int>>(),
                     It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(candidats);
+            // LA REVÉRIFICATION AVANT L'ENVOI (13/12/2026) : situation inchangée dans ce banc.
+            journal.Setup(j => j.RelireDemandeAvis1hAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>>(),
+                    It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
             journal.Setup(j => j.ReserverAsync(CodeModeleMail.AvisDemande1h, It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((string _, int _, string? cle, DateTime _, CancellationToken _) => cles.Add(cle!) ? cles.Count : (int?)null);
 

@@ -518,6 +518,11 @@ namespace SchoolWebApp.Tests
                     new CandidatEssaiNonCommence(2, "p2@famille.fr", "B", inscritHier, 1, 0, null), // déjà un courriel aujourd'hui
                     new CandidatEssaiNonCommence(3, "p3@famille.fr", "C", inscritHier, 1, 0, null), // part
                 ]);
+            // LA REVÉRIFICATION AVANT L'ENVOI (13/12/2026) : situation inchangée dans ce banc.
+            journal.Setup(j => j.RelireEssaiNonCommenceAsync(It.IsAny<int>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(),
+                    It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((int id, DateTime _, DateTime _, IReadOnlyCollection<string> _, IReadOnlyCollection<string> _, DateTime _, CancellationToken _) =>
+                    new CandidatEssaiNonCommence(id, $"p{id}@famille.fr", "X", inscritHier, 1, 0, null));
             var n = 0;
             journal.Setup(j => j.ReserverAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(() => ++n);
