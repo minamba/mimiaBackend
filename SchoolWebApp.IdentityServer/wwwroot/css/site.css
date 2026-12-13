@@ -591,6 +591,21 @@ html.blue-sky .auth-card {
     box-shadow: 0 30px 80px rgba(0, 8, 30, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+/* LA FENÊTRE « ENCORE UNE ÉTAPE » EN BLUE SKY (signalement #137, 09/12/2026) : la carte en verre
+   (--card à 62 %) laissait lire le formulaire à travers le texte. Fond plein, du même bleu nuit
+   que la carte, et un voile flouté derrière. */
+html.blue-sky .fenetre-cases {
+    background: #061a3d;
+    border-color: rgba(169, 189, 219, 0.45);
+    box-shadow: 0 30px 80px rgba(0, 8, 30, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html.blue-sky .fenetre-cases::backdrop {
+    background: rgba(2, 8, 24, 0.72);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+}
+
 /* Toujours le logo pour fond sombre : la carte reste sur le bleu de marque. */
 html.blue-sky .auth-brand__logo--clair { display: none; }
 html.blue-sky .auth-brand__logo--sombre { display: block; }
