@@ -55,6 +55,7 @@ namespace SchoolWebApp.Api.Services.Notifications
         private readonly IConfiguration _configuration;
         private readonly OptionsEmail _options;
         private readonly ILogger<EnvoisAutomatiquesService> _logger;
+        private readonly IPlafondMarketing? _plafond;
 
         public EnvoisAutomatiquesService(
             IModeleMailRepository modeles,
@@ -65,8 +66,10 @@ namespace SchoolWebApp.Api.Services.Notifications
             IJetonDesabonnement jetons,
             IConfiguration configuration,
             IOptions<OptionsEmail> options,
-            ILogger<EnvoisAutomatiquesService> logger)
+            ILogger<EnvoisAutomatiquesService> logger,
+            IPlafondMarketing? plafond = null)
         {
+            _plafond = plafond;
             _modeles = modeles;
             _envois = envois;
             _email = email;
@@ -150,6 +153,15 @@ namespace SchoolWebApp.Api.Services.Notifications
                         CodeModeleMail.AvisEssai => $"parent:{destinataire.ParentId}",
                         _ => null,
                     };
+
+                // UN COURRIEL NON TRANSACTIONNEL PAR 24 H (13/12/2026, oui 7231 point 3) : ce parent passe son tour. Avis et
+                // fin d'essai (clé par parent / abonnement) repartiront au passage suivant ; un envoi par cible n'est pas rejoué.
+                if (_plafond is not null
+                    && await _plafond.DejaServiAsync(destinataire.ParentId, destinataire.Mail, DateTime.UtcNow, null, ct) is not null)
+                {
+                    _logger.LogInformation("Courriel automatique {Code} : reporte : plafond 24 h (parent {Parent}).", modele.Code, destinataire.ParentId);
+                    continue;
+                }
 
                 var reservation = await _envois.ReserverAsync(
                     code, destinataire.ParentId, cle, occurrenceUtc, ct);

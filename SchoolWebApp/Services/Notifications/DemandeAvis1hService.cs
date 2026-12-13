@@ -43,6 +43,7 @@ namespace SchoolWebApp.Api.Services.Notifications
         private readonly OptionsEmail _options;
         private readonly ILogger<DemandeAvis1hService> _logger;
         private readonly ISuiviEssaiRepository? _suivi;
+        private readonly IPlafondMarketing? _plafond;
 
         public DemandeAvis1hService(
             IModeleMailRepository modeles,
@@ -54,7 +55,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IConfiguration configuration,
             IOptions<OptionsEmail> options,
             ILogger<DemandeAvis1hService> logger,
-            ISuiviEssaiRepository? suivi = null)
+            ISuiviEssaiRepository? suivi = null,
+            IPlafondMarketing? plafond = null)
         {
             _modeles = modeles;
             _envois = envois;
@@ -66,6 +68,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             _options = options.Value;
             _logger = logger;
             _suivi = suivi;
+            _plafond = plafond;
         }
 
         public async Task<string?> ExecuterAsync(DateTime maintenantUtc, CancellationToken ct = default)
@@ -110,7 +113,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             var pieces = await _modeles.GetPiecesAsync(modele.Id, ct);
             var categorie = CategorieDesabonnement.Avis;
 
-            int envoyes = 0, echecs = 0;
+            int envoyes = 0, echecs = 0, annules = 0, reportes = 0;
             ISessionEnvoi? session = null;
 
             try
@@ -121,6 +124,23 @@ namespace SchoolWebApp.Api.Services.Notifications
 
                     if (EstDeTest(candidat.Mail)) continue;
                     if (dejaServis.Contains(candidat.ParentId)) continue;
+
+                    // REVÉRIFICATION JUSTE AVANT L'ENVOI (13/12/2026, oui 7231 point 2) : la règle relue pour CE parent (un avis
+                    // déposé, une désinscription, un envoi à la main entre la requête du lot et maintenant).
+                    if (!await _envois.RelireDemandeAvis1hAsync(candidat.ParentId, AdressesExclues(), ParentsExclus(), DateTime.UtcNow, ct))
+                    {
+                        _logger.LogInformation("Demande d'avis 1 h : annule : condition (parent {Parent}).", candidat.ParentId);
+                        annules++;
+                        continue;
+                    }
+
+                    // UN COURRIEL NON TRANSACTIONNEL PAR 24 H (point 3) : reporté au passage suivant, pas abandonné.
+                    if (_plafond is not null
+                        && await _plafond.DejaServiAsync(candidat.ParentId, candidat.Mail, DateTime.UtcNow, null, ct) is not null)
+                    {
+                        reportes++;
+                        continue;
+                    }
 
                     var reservation = await _envois.ReserverAsync(
                         CodeModeleMail.AvisDemande1h, candidat.ParentId, DemandeAvis1h.Cle(candidat.ParentId), maintenantUtc, ct);
@@ -160,6 +180,11 @@ namespace SchoolWebApp.Api.Services.Notifications
             finally
             {
                 if (session is not null) await session.DisposeAsync();
+            }
+
+            if (annules + reportes > 0)
+            {
+                _logger.LogInformation("Demande d'avis 1 h : {Annules} annule(s) : condition, {Reportes} reporte(s) : plafond 24 h.", annules, reportes);
             }
 
             if (envoyes + echecs == 0) return null;

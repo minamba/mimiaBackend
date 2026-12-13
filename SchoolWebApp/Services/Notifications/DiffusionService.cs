@@ -116,7 +116,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyDictionary<string, ValeurVariable>? communes = null,
             bool codeParrain = false,
             CodePromoInfo? codePromo = null,
-            string? blocCodePromo = null);
+            string? blocCodePromo = null,
+            IReadOnlySet<int>? exclus = null);
     }
 
     /// <summary>
@@ -709,7 +710,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyDictionary<string, ValeurVariable>? communes = null,
             bool codeParrain = false,
             CodePromoInfo? codePromo = null,
-            string? blocCodePromo = null)
+            string? blocCodePromo = null,
+            IReadOnlySet<int>? exclus = null)
         {
             // Un mode inconnu ne part pas : le contrôleur l'a déjà refusé, ceci est le dernier garde-fou.
             if (ModeDiffusion.Lire(mode) is not { } modeLu)
@@ -741,7 +743,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             // suite, et l'écran suit l'avancement en interrogeant `Etat`.
             // LES GROUPES DE PARENTS (04/12/2026) : aucun = tous, comme avant.
             var groupes = segments ?? [];
-            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes, communes, codeParrain, codePromo, blocCodePromo));
+            _ = Task.Run(() => DiffuserAsync(sujet, titre, texte, images, documents, modeLu, groupes, communes, codeParrain, codePromo, blocCodePromo, exclus));
 
             return true;
         }
@@ -757,7 +759,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IReadOnlyDictionary<string, ValeurVariable>? communes = null,
             bool codeParrain = false,
             CodePromoInfo? codePromo = null,
-            string? blocCodePromo = null)
+            string? blocCodePromo = null,
+            IReadOnlySet<int>? exclus = null)
         {
             // LE MESSAGE DE DIFFUSION (information, 20/11/2026) : à tous les parents joignables, sans lien de
             // désinscription, sans en-têtes `List-Unsubscribe`, avec la mention habituelle. Les OFFRES, elles, portent
@@ -798,6 +801,12 @@ namespace SchoolWebApp.Api.Services.Notifications
                 var destinataires = segments.Count == 0
                     ? await envois.GetDestinatairesAsync(mode)
                     : await envois.GetDestinatairesAsync(mode, segments, DateTime.UtcNow);
+
+                // LES PARENTS EXCLUS EN UN CLIC depuis l'avertissement de l'écran (13/12/2026, oui 7231 point 6).
+                if (exclus is { Count: > 0 })
+                {
+                    destinataires = destinataires.Where(d => !exclus.Contains(d.ParentId)).ToList();
+                }
 
                 lock (_verrou) { _etat.Total = destinataires.Count; }
 

@@ -39,6 +39,7 @@ namespace SchoolWebApp.Api.Services.Notifications
         private readonly OptionsEmail _options;
         private readonly ILogger<RelanceEssaiNonCommenceService> _logger;
         private readonly ISuiviEssaiRepository? _suivi;
+        private readonly IPlafondMarketing? _plafond;
 
         public RelanceEssaiNonCommenceService(
             IModeleMailRepository modeles,
@@ -48,7 +49,8 @@ namespace SchoolWebApp.Api.Services.Notifications
             IConfiguration configuration,
             IOptions<OptionsEmail> options,
             ILogger<RelanceEssaiNonCommenceService> logger,
-            ISuiviEssaiRepository? suivi = null)
+            ISuiviEssaiRepository? suivi = null,
+            IPlafondMarketing? plafond = null)
         {
             _modeles = modeles;
             _envois = envois;
@@ -58,6 +60,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             _options = options.Value;
             _logger = logger;
             _suivi = suivi;
+            _plafond = plafond;
         }
 
         public async Task<string?> ExecuterAsync(DateTime maintenantUtc, CancellationToken ct = default)
@@ -96,13 +99,21 @@ namespace SchoolWebApp.Api.Services.Notifications
             var objets = RelanceEssaiNonCommence.Objets.Concat(modeles.Values.Select(m => m.Sujet.Trim())).ToList();
 
             var aujourdhui = DateOnly.FromDateTime(paris);
-            var candidats = await _envois.GetEssaiNonCommenceAsync(
-                HeureFrance.VersUtc(paris.Date.AddDays(-RelanceEssaiNonCommence.AgeMaxJours)),
-                HeureFrance.VersUtc(paris.Date),
-                objets,
-                AdressesExclues(),
-                maintenantUtc,
-                ct);
+            var inscritDepuis = HeureFrance.VersUtc(paris.Date.AddDays(-RelanceEssaiNonCommence.AgeMaxJours));
+            var inscritAvant = HeureFrance.VersUtc(paris.Date);
+            var exclues = AdressesExclues();
+            var candidats = await _envois.GetEssaiNonCommenceAsync(inscritDepuis, inscritAvant, objets, exclues, maintenantUtc, ct);
+
+            // L'ACCUEIL NE REPOUSSE PAS CETTE RELANCE (oui 7231, point 1) : elle reste à J+1 18 h « comme aujourd'hui ».
+            var objetsAccueil = new List<string>();
+            if (_plafond is not null)
+            {
+                foreach (var code in new[] { CodeModeleMail.BienvenueSansEnfant, CodeModeleMail.BienvenueAvecEnfant })
+                {
+                    var accueil = await _modeles.GetParCodeAsync(code, ct);
+                    if (!string.IsNullOrWhiteSpace(accueil?.Sujet)) objetsAccueil.Add(accueil.Sujet);
+                }
+            }
 
             var limite = Math.Max(1, _configuration.GetValue("Courrier:EssaiNonCommence:ParPassage", 100));
             var site = (_options.UrlSite ?? "https://mimia.fr").TrimEnd('/');
@@ -117,7 +128,7 @@ namespace SchoolWebApp.Api.Services.Notifications
             var dejaServis = _suivi is null || ids.Count == 0 ? [] : await _suivi.GetParentsDejaServisAsync(ids, debutJour, finJour, rappelActif, ct);
             var avecHeure = _suivi is null || ids.Count == 0 ? [] : await _suivi.GetParentsAvecHeureChoisieAsync(ids, rappelActif, ct);
 
-            int premiers = 0, relances = 0, echecs = 0, traites = 0;
+            int premiers = 0, relances = 0, echecs = 0, traites = 0, annules = 0, reportes = 0;
             ISessionEnvoi? session = null;
 
             try
@@ -145,6 +156,26 @@ namespace SchoolWebApp.Api.Services.Notifications
                     if (!modeles.TryGetValue(avecEnfant, out var modele)) continue;
 
                     if (traites >= limite) break;
+
+                    // REVÉRIFICATION JUSTE AVANT L'ENVOI (13/12/2026, oui 7231 point 2) : la règle relue pour CE parent. Un
+                    // cours commencé, un abonnement, une désinscription, un envoi à la main ou un enfant ajouté depuis la
+                    // requête du lot : pas d'envoi maintenant (le passage suivant reprend la bonne version s'il y a lieu).
+                    var relu = await _envois.RelireEssaiNonCommenceAsync(
+                        candidat.ParentId, inscritDepuis, inscritAvant, objets, exclues, DateTime.UtcNow, ct);
+                    if (relu is null || relu.DejaRecus != candidat.DejaRecus || relu.NombreEnfants > 0 != avecEnfant)
+                    {
+                        _logger.LogInformation("Relance « essai non commence » : annule : condition (parent {Parent}).", candidat.ParentId);
+                        annules++;
+                        continue;
+                    }
+
+                    // UN COURRIEL NON TRANSACTIONNEL PAR 24 H (point 3) : reporté au lendemain (rattrapage J+2 / J+5).
+                    if (_plafond is not null
+                        && await _plafond.DejaServiAsync(candidat.ParentId, candidat.Mail, DateTime.UtcNow, objetsAccueil, ct) is not null)
+                    {
+                        reportes++;
+                        continue;
+                    }
                     traites++;
 
                     var reservation = await _envois.ReserverAsync(
@@ -192,6 +223,12 @@ namespace SchoolWebApp.Api.Services.Notifications
             finally
             {
                 if (session is not null) await session.DisposeAsync();
+            }
+
+            if (annules + reportes > 0)
+            {
+                _logger.LogInformation(
+                    "Relance « essai non commence » : {Annules} annule(s) : condition, {Reportes} reporte(s) : plafond 24 h.", annules, reportes);
             }
 
             if (premiers + relances + echecs == 0) return null;

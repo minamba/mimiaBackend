@@ -503,10 +503,9 @@ namespace SchoolWebApp.IdentityServer.Controllers
 
             _logger.LogInformation("Adresse confirmee et mot de passe choisi pour {UserId}.", utilisateur.Id);
 
-            // Le mail de bienvenue part MAINTENANT, pas à l'inscription : il
-            // invite à créer le profil de l'enfant, ce qui n'a de sens qu'une
-            // fois le compte réellement ouvert.
-            await EnvoyerBienvenueAsync(utilisateur.Email!, utilisateur.Prenom);
+            // PLUS DE « BIENVENUE » ICI (13/12/2026, oui 7231) : l'accueil part de l'API ~10 min après la création de la
+            // fiche Parent, en version « sans enfant » ou « avec enfant » selon ce que le parent a fait entre-temps
+            // (BienvenueService), et il est noté dans le journal des mails.
 
             // Connecté dans la foulée : il vient de choisir son mot de passe,
             // le lui redemander serait une porte de plus pour rien.
@@ -820,20 +819,6 @@ namespace SchoolWebApp.IdentityServer.Controllers
             return !await _modeTest.CompteTestActifAsync();
         }
 
-        private Task EnvoyerBienvenueAsync(string mail, string? prenom) =>
-            _email.EnvoyerAsync(
-                mail,
-                "Bienvenue sur Mimia",
-                "bienvenue",
-                new Dictionary<string, string>
-                {
-                    ["virgulePrenom"] = string.IsNullOrWhiteSpace(prenom) ? "" : $", {prenom}",
-                    ["apercu"] = "Votre compte est ouvert. Il ne reste qu'à créer le profil de votre enfant.",
-                    // PAR /connexion (28/11/2026) : ouvert depuis la messagerie, l'onglet est neuf, donc
-                    // déconnecté du site, et /eleves/nouveau (page réservée) renvoyait à l'accueil.
-                    ["lien"] = $"{UrlDuSite()}/connexion?suite=%2Feleves%2Fnouveau",
-                });
-
         // ------------------------------------------------------------------
         // Connexion externe (Google)
         // ------------------------------------------------------------------
@@ -1064,14 +1049,8 @@ namespace SchoolWebApp.IdentityServer.Controllers
             await GarderAccordsExternesAsync(user, info.AuthenticationProperties);
             await GarderRepereMetaAsync(user);
 
-            // Le MÊME mail de bienvenue que par le formulaire.
-            //
-            // Il manquait sur ce chemin : un parent arrivé par Google était
-            // inscrit, connecté, et reparti sans rien — pas même le lien vers
-            // la création du profil de son enfant, qui est pourtant l'étape
-            // suivante et la seule qui compte. Il n'y a aucune raison de
-            // l'accueillir moins bien parce qu'il a cliqué sur un autre bouton.
-            await EnvoyerBienvenueAsync(user.Email!, user.Prenom);
+            // L'ACCUEIL, COMME PAR LE FORMULAIRE, part de l'API ~10 min après la création de la fiche Parent (13/12/2026) :
+            // un parent arrivé par Google n'est pas moins bien accueilli, et ne reçoit plus un mail périmé dans la minute.
 
             await _signInManager.SignInAsync(user, isPersistent: true);
 

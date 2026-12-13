@@ -69,6 +69,22 @@ namespace SchoolWebApp.Api.Workers
                     _logger.LogError(ex, "Echec d'un tour du planificateur de courriels automatiques.");
                 }
 
+                // L'ACCUEIL DU NOUVEAU PARENT (13/12/2026, oui 7231) : ~10 min après la création de la fiche Parent. À part,
+                // pour qu'une panne de l'un n'arrête pas les autres.
+                try
+                {
+                    using var portee = _scopes.CreateScope();
+                    await portee.ServiceProvider.GetRequiredService<IBienvenueService>().ExecuterAsync(DateTime.UtcNow, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Echec d'un passage de l'accueil des nouveaux parents.");
+                }
+
                 // LE 1ER COURS DE L'ESSAI (12/12/2026) : le rappel à l'heure choisie (priorité 1), puis le compte rendu
                 // (priorité 2), AVANT la relance et la demande d'avis : la règle « un courriel par jour » garde l'ordre.
                 try

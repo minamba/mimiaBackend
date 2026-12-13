@@ -210,19 +210,142 @@ namespace SchoolWebApp.Dal.Repositories
             IReadOnlyCollection<string> adressesExclues, IReadOnlyCollection<int> parentsExclus, DateTime maintenantUtc,
             int limite, CancellationToken ct = default)
         {
-            // « DÉJÀ REÇU À LA MAIN » : les objets du modèle manuel (id 24 en ligne, retrouvé par son nom) et du modèle
-            // automatique lui-même. Lus d'abord : modifiables depuis l'écran.
-            var noms = DemandeAvis1h.NomsModeleManuel.ToList();
-            var sujets = await _context.ModelesMail.AsNoTracking()
-                .Where(m => noms.Contains(m.Nom) || m.Code == CodeModeleMail.AvisDemande1h)
-                .Select(m => m.Sujet)
-                .ToListAsync(ct);
+            var sujets = await SujetsDemandeAvis1hAsync(ct);
 
             var lignes = await RequeteDemandeAvis1h(sujets, adressesExclues, parentsExclus, maintenantUtc)
                 .Take(Math.Max(1, limite))
                 .ToListAsync(ct);
 
             return lignes.Select(l => new DestinataireAutomatique(l.Id, l.Mail!.Trim(), l.Prenom, null, null)).ToList();
+        }
+
+        public async Task<bool> RelireDemandeAvis1hAsync(
+            int parentId, IReadOnlyCollection<string> adressesExclues, IReadOnlyCollection<int> parentsExclus,
+            DateTime maintenantUtc, CancellationToken ct = default)
+        {
+            var sujets = await SujetsDemandeAvis1hAsync(ct);
+            return await RequeteDemandeAvis1h(sujets, adressesExclues, parentsExclus, maintenantUtc)
+                .AnyAsync(p => p.Id == parentId, ct);
+        }
+
+        /// <summary>
+        /// « DÉJÀ REÇU À LA MAIN » : les objets du modèle manuel (id 24 en ligne, retrouvé par son nom, et son objet écrit en
+        /// dur depuis le 13/12 : il va être supprimé) et du modèle automatique lui-même. Lus d'abord : modifiables.
+        /// </summary>
+        private async Task<List<string>> SujetsDemandeAvis1hAsync(CancellationToken ct)
+        {
+            var noms = DemandeAvis1h.NomsModeleManuel.ToList();
+            var sujets = await _context.ModelesMail.AsNoTracking()
+                .Where(m => noms.Contains(m.Nom) || m.Code == CodeModeleMail.AvisDemande1h)
+                .Select(m => m.Sujet)
+                .ToListAsync(ct);
+            sujets.Add(DemandeAvis1h.ObjetModeleManuel);
+            return sujets;
+        }
+
+        public async Task<IReadOnlyList<CandidatBienvenue>> GetBienvenueAsync(
+            DateTime creeDepuisUtc, DateTime creeAvantUtc, IReadOnlyCollection<string> adressesExclues, int limite,
+            int? seulParentId = null, CancellationToken ct = default)
+        {
+            var requete = RequeteBienvenue(creeDepuisUtc, creeAvantUtc, adressesExclues);
+            if (seulParentId is { } id) requete = requete.Where(l => l.Id == id);
+
+            var lignes = await requete.Take(Math.Max(1, limite)).ToListAsync(ct);
+            return lignes.Select(l => new CandidatBienvenue(l.Id, l.Mail!.Trim(), l.Prenom, l.DateCreation, l.Enfants)).ToList();
+        }
+
+        /// <summary>
+        /// L'ACCUEIL (13/12/2026) : parent créé dans la fenêtre, joignable (adresse, non banni), ni administrateur, ni compte
+        /// de test, jamais accueilli (réservation BIENVENUE non échouée), moins de 3 échecs. Le nombre d'enfants non archivés
+        /// décide de la version. La requête seule : les tests vérifient sa traduction SQL Server sans base.
+        /// </summary>
+        public IQueryable<LigneBienvenue> RequeteBienvenue(
+            DateTime creeDepuisUtc, DateTime creeAvantUtc, IReadOnlyCollection<string> adressesExclues)
+        {
+            var exclues = adressesExclues.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim().ToLower()).Distinct().ToList();
+            var code = Bienvenue.CodeJournal;
+
+            return Joignables(null)
+                .Where(p => !p.EstAdministrateur
+                            && p.DateCreation >= creeDepuisUtc
+                            && p.DateCreation < creeAvantUtc
+                            && !exclues.Contains(p.Mail!.Trim().ToLower())
+                            && !p.Mail!.Trim().ToLower().EndsWith(DemandeAvis1h.DomaineTest1)
+                            && !p.Mail!.Trim().ToLower().EndsWith(DemandeAvis1h.DomaineTest2)
+                            && !p.Mail!.Trim().ToLower().EndsWith(DemandeAvis1h.DomaineTest3)
+                            && !p.Mail!.Trim().ToLower().EndsWith(DemandeAvis1h.DomaineTest4)
+                            && !p.Eleves.Any(e => e.Prenom != null && e.Prenom.Contains("Test"))
+                            && !_context.EnvoisAutomatiques.Any(e => e.ParentId == p.Id
+                                                                     && e.CodeModele == code
+                                                                     && e.Statut != StatutEnvoiAutomatique.Echec)
+                            && _context.EnvoisAutomatiques.Count(e => e.ParentId == p.Id
+                                                                      && e.CodeModele == code
+                                                                      && e.Statut == StatutEnvoiAutomatique.Echec)
+                               < DemandeAvis1h.EchecsMaximum)
+                .OrderBy(p => p.DateCreation)
+                .Select(p => new LigneBienvenue
+                {
+                    Id = p.Id,
+                    Mail = p.Mail,
+                    Prenom = p.Prenom,
+                    DateCreation = p.DateCreation,
+                    Enfants = p.Eleves.Count(e => e.ArchiveLe == null && e.AnonymiseLe == null),
+                });
+        }
+
+        public sealed class LigneBienvenue
+        {
+            public int Id { get; init; }
+            public string? Mail { get; init; }
+            public string? Prenom { get; init; }
+            public DateTime DateCreation { get; init; }
+            public int Enfants { get; init; }
+        }
+
+        public async Task<CandidatEssaiNonCommence?> RelireEssaiNonCommenceAsync(
+            int parentId, DateTime inscritDepuisUtc, DateTime inscritAvantUtc, IReadOnlyCollection<string> objets,
+            IReadOnlyCollection<string> adressesExclues, DateTime maintenantUtc, CancellationToken ct = default)
+        {
+            var l = await RequeteEssaiNonCommence(inscritDepuisUtc, inscritAvantUtc, objets, adressesExclues, maintenantUtc)
+                .Where(x => x.Id == parentId)
+                .FirstOrDefaultAsync(ct);
+
+            return l is null
+                ? null
+                : new CandidatEssaiNonCommence(l.Id, l.Mail!.Trim(), l.Prenom, l.DateCreation, l.Enfants, l.Recus.Count, l.Recus.Max());
+        }
+
+        public async Task<IReadOnlyList<(DateTime DateEnvoiUtc, string Gabarit, string Sujet)>> GetMailsRecusAsync(
+            int parentId, string mail, DateTime depuisUtc, CancellationToken ct = default)
+        {
+            var adresse = (mail ?? string.Empty).Trim();
+            var lignes = await _context.JournalMails.AsNoTracking()
+                .Where(j => !j.EnCopie && j.DateEnvoi > depuisUtc && (j.ParentId == parentId || j.Destinataire == adresse))
+                .Select(j => new { j.DateEnvoi, j.Gabarit, j.Sujet })
+                .ToListAsync(ct);
+
+            return lignes.Select(j => (j.DateEnvoi, j.Gabarit, j.Sujet)).ToList();
+        }
+
+        public async Task<IReadOnlyList<MailRecu>> GetMailsRecusParParentsAsync(
+            IReadOnlyCollection<int> parentIds, IReadOnlyCollection<string> mails, DateTime depuisUtc, string? prefixeObjet,
+            CancellationToken ct = default)
+        {
+            var ids = parentIds.Where(i => i > 0).Distinct().ToList();
+            var adresses = mails.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim()).Distinct().ToList();
+            if (ids.Count == 0 && adresses.Count == 0) return [];
+
+            var prefixe = (prefixeObjet ?? string.Empty).Trim();
+            var avecPrefixe = prefixe.Length >= 6;
+
+            var lignes = await _context.JournalMails.AsNoTracking()
+                .Where(j => !j.EnCopie
+                            && ((j.ParentId != null && ids.Contains(j.ParentId.Value)) || adresses.Contains(j.Destinataire))
+                            && (j.DateEnvoi > depuisUtc || (avecPrefixe && j.Sujet.StartsWith(prefixe))))
+                .Select(j => new { j.ParentId, j.Destinataire, j.DateEnvoi, j.Gabarit, j.Sujet })
+                .ToListAsync(ct);
+
+            return lignes.Select(j => new MailRecu(j.ParentId, j.Destinataire, j.DateEnvoi, j.Gabarit, j.Sujet)).ToList();
         }
 
         /// <summary>La requête seule : les tests vérifient sa traduction SQL Server (`ToQueryString`) sans base.</summary>

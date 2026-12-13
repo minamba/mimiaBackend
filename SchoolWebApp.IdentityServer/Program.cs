@@ -322,13 +322,19 @@ builder.Services.AddScoped<ServiceEmail>();
 builder.Services.AddScoped<IFiltreEnvoi, FiltreEnvoiIdentite>();
 // Par-dessus le filtre : la note de l'heure de chaque lien de confirmation (voir ServiceEmailNoteLien), lue par la
 // relance automatique pour attendre une heure après un « Renvoyer le lien ».
-builder.Services.AddScoped<IServiceEmail>(fournisseur => new ServiceEmailNoteLien(
-    new ServiceEmailFiltre(
-        fournisseur.GetRequiredService<ServiceEmail>(),
-        fournisseur.GetRequiredService<IFiltreEnvoi>(),
-        fournisseur.GetRequiredService<ILogger<ServiceEmailFiltre>>()),
-    fournisseur.GetRequiredService<IServiceScopeFactory>(),
-    fournisseur.GetRequiredService<ILogger<ServiceEmailNoteLien>>()));
+// Tout autour : le JOURNAL DES MAILS (13/12/2026, oui 7231 point 4) — chaque courriel parti est noté dans `JournalMail`
+// de la base métier, comme ceux de l'API (voir ServiceEmailJournalIdentite).
+builder.Services.AddSingleton<IJournalMailIdentite, JournalMailIdentiteSql>();
+builder.Services.AddScoped<IServiceEmail>(fournisseur => new ServiceEmailJournalIdentite(
+    new ServiceEmailNoteLien(
+        new ServiceEmailFiltre(
+            fournisseur.GetRequiredService<ServiceEmail>(),
+            fournisseur.GetRequiredService<IFiltreEnvoi>(),
+            fournisseur.GetRequiredService<ILogger<ServiceEmailFiltre>>()),
+        fournisseur.GetRequiredService<IServiceScopeFactory>(),
+        fournisseur.GetRequiredService<ILogger<ServiceEmailNoteLien>>()),
+    fournisseur.GetRequiredService<IJournalMailIdentite>(),
+    fournisseur.GetRequiredService<ILogger<ServiceEmailJournalIdentite>>()));
 
 // Singleton : il porte son propre cache de quinze secondes, un par requete le
 // viderait a chaque affichage de page.

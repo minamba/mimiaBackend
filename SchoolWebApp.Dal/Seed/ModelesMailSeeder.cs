@@ -285,6 +285,42 @@ namespace SchoolWebApp.Dal.Seed
                 },
             ];
 
+            // L'ACCUEIL DU NOUVEAU PARENT (Min's, 13/12/2026, oui 7231) : remplace le « Bienvenue sur Mimia » codé en dur de
+            // l'identité. ÉTEINTS, TEXTES PROVISOIRES : le HTML de Slimane (accueil-sans-enfant.html / accueil-avec-enfant.html)
+            // sera collé depuis Admin › Mails › Automatique, puis allumé.
+            modeles = [.. modeles,
+                new ModeleMail
+                {
+                    Code = CodeModeleMail.BienvenueSansEnfant,
+                    Nom = "Accueil : nouveau parent sans enfant",
+                    Description = "[TEXTE PROVISOIRE — à remplacer par le HTML de Slimane avant d’allumer] "
+                                  + "~10 min après l’inscription, au parent qui n’a encore ajouté aucun enfant (relu juste avant l’envoi).",
+                    Sujet = "[PROVISOIRE] Bienvenue sur Mimia : il ne reste qu’à ajouter votre enfant",
+                    Titre = "Bienvenue sur Mimia",
+                    Texte = "[TEXTE PROVISOIRE — NE PAS ALLUMER]\n\n"
+                            + "Bonjour {{prenom}},\n\n"
+                            + "Votre compte est ouvert. Ajoutez le profil de votre enfant : son 1er cours l’attend.\n\n"
+                            + "{{lienEnfant}}",
+                    Frequence = FrequenceEnvoi.Aucune,
+                    Actif = false,
+                },
+                new ModeleMail
+                {
+                    Code = CodeModeleMail.BienvenueAvecEnfant,
+                    Nom = "Accueil : nouveau parent avec enfant",
+                    Description = "[TEXTE PROVISOIRE — à remplacer par le HTML de Slimane avant d’allumer] "
+                                  + "~10 min après l’inscription, au parent qui a déjà ajouté au moins un enfant (relu juste avant l’envoi).",
+                    Sujet = "[PROVISOIRE] Bienvenue sur Mimia : le 1er cours de votre enfant l’attend",
+                    Titre = "Bienvenue sur Mimia",
+                    Texte = "[TEXTE PROVISOIRE — NE PAS ALLUMER]\n\n"
+                            + "Bonjour {{prenom}},\n\n"
+                            + "Votre compte est ouvert et le profil de votre enfant est prêt : son professeur l’attend.\n\n"
+                            + "{{lienCours}}",
+                    Frequence = FrequenceEnvoi.Aucune,
+                    Actif = false,
+                },
+            ];
+
             var dejaSemes = await context.ModelesMail
                 .AnyAsync(m => m.Nature == NatureModeleMail.Automatique, ct);
 

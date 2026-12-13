@@ -72,6 +72,14 @@ namespace SchoolWebApp.Domain.Models
         public const string RappelPremierCours = "RAPPEL_1ER_COURS";
 
         /// <summary>
+        /// L'ACCUEIL — Min's, le 13/12/2026 (oui 7231) : remplace le « Bienvenue sur Mimia » codé en dur du serveur
+        /// d'identité. Envoyé par l'API (donc journalisé) ~10 min après la création de la fiche Parent, version choisie AU
+        /// MOMENT DE L'ENVOI : sans enfant (0 enfant) ou avec enfant (au moins 1). Voir <see cref="Bienvenue"/>.
+        /// </summary>
+        public const string BienvenueSansEnfant = "BIENVENUE_SANS_ENFANT";
+        public const string BienvenueAvecEnfant = "BIENVENUE_AVEC_ENFANT";
+
+        /// <summary>
         /// Ceux que le planificateur générique envoie lui-même. Les bilans ont
         /// leur propre envoi, étalé sur plusieurs jours.
         /// </summary>
@@ -85,7 +93,8 @@ namespace SchoolWebApp.Domain.Models
         public static bool EstRelieAUnEnvoi(string? code) =>
             code is Bilans or FinEssai or AvisEssai or AvisGeneral or PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise
                 or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau or AvisDemande1h
-                or CompteRenduPremierCours or CompteRenduPremierCoursSansRapport or RappelPremierCours;
+                or CompteRenduPremierCours or CompteRenduPremierCoursSansRapport or RappelPremierCours
+                or BienvenueSansEnfant or BienvenueAvecEnfant;
 
         /// <summary>
         /// PARTI SUR UN ÉVÉNEMENT, PAS À UNE HEURE (04/12/2026) : ni fréquence ni heure, un interrupteur seulement. Le
@@ -93,7 +102,8 @@ namespace SchoolWebApp.Domain.Models
         /// </summary>
         public static bool SurEvenement(string? code) => code is PrelevementRefuse or ParrainageRecompense or EssaiTempsEpuise
             or EssaiNonCommence or EssaiNonCommenceSansEnfant or AvisCadeau or AvisDemande1h
-            or CompteRenduPremierCours or CompteRenduPremierCoursSansRapport or RappelPremierCours;
+            or CompteRenduPremierCours or CompteRenduPremierCoursSansRapport or RappelPremierCours
+            or BienvenueSansEnfant or BienvenueAvecEnfant;
 
         /// <summary>
         /// Un courriel automatique SANS règle d'envoi : Relance, Rappels — Camara,
@@ -131,6 +141,8 @@ namespace SchoolWebApp.Domain.Models
             CompteRenduPremierCours => "Le parent en essai dont un enfant a fait son 1er cours, AVEC un rapport de séance : 1 heure après la fin du cours, s’il reste des minutes d’essai (moins de 30 minutes utilisées), entre 8 h et 21 h. Une seule fois par foyer (version avec ou sans rapport). Jamais le même jour qu’un autre courriel, sauf le rappel du 1er cours. Sans les administrateurs, les comptes de test ni les adresses bannies.",
             CompteRenduPremierCoursSansRapport => "Le parent en essai dont un enfant a fait son 1er cours SANS rapport de séance (séance trop courte) : 1 heure après la fin du cours, s’il reste des minutes d’essai, entre 8 h et 21 h. Les minutes restantes et une idée de 2e cours. Une seule fois par foyer (version avec ou sans rapport).",
             RappelPremierCours => "Le parent en essai qui a choisi l’heure du 1er cours sur « Vos enfants » : à cette heure-là (8 h – 21 h), une seule fois. Annulé si un cours a commencé entre-temps. La relance « essai pas encore commencé » du lendemain de l’inscription est alors décalée d’un jour.",
+            BienvenueSansEnfant => "Le nouveau parent qui n’a encore ajouté AUCUN enfant, environ 10 minutes après la création de son compte (le nombre d’enfants est relu juste avant l’envoi). Une seule fois par parent, version avec ou sans enfant. Jamais si un autre courriel non transactionnel lui est parti dans les 24 heures (reporté au passage suivant, au plus 6 heures après l’inscription). Sans les administrateurs, les comptes de test ni les adresses bannies.",
+            BienvenueAvecEnfant => "Le nouveau parent qui a déjà ajouté au moins un enfant, environ 10 minutes après la création de son compte (le nombre d’enfants est relu juste avant l’envoi). Une seule fois par parent, version avec ou sans enfant. Jamais si un autre courriel non transactionnel lui est parti dans les 24 heures (reporté au passage suivant, au plus 6 heures après l’inscription). Sans les administrateurs, les comptes de test ni les adresses bannies.",
             _ => null,
         };
 
@@ -394,6 +406,12 @@ namespace SchoolWebApp.Domain.Models
             ["Demande d'avis : 1 h offerte", "Demande d’avis : 1 h offerte"];
 
         /// <summary>
+        /// L'OBJET DU MODÈLE MANUEL (id 24 en ligne), écrit en dur le 13/12/2026 : Slimane va supprimer ce modèle, et son
+        /// nom ne permettrait plus de retrouver son objet. Un parent qui l'a reçu à la main reste « déjà servi ».
+        /// </summary>
+        public const string ObjetModeleManuel = "Votre avis sur Mimia = 1 heure de cours offerte";
+
+        /// <summary>
         /// LES COMPTES INTERNES / DE TEST (Othman, 08/12/2026 : parents 1, 3, 11, 30, 31, 84), en plus des adresses exclues
         /// de la relance. Remplaçable par `Courrier:AvisDemande1h:ParentsExclus`.
         /// </summary>
@@ -456,7 +474,16 @@ namespace SchoolWebApp.Domain.Models
 
         /// <summary>Tous les objets qui comptent comme « déjà reçu » dans le journal des mails.</summary>
         public static readonly IReadOnlyList<string> Objets =
-            [ObjetPremierAvecEnfant, ObjetPremierSansEnfant, ObjetPremierSansEnfantAvant0912, ObjetRelanceAvecEnfant, ObjetRelanceSansEnfant];
+            [ObjetPremierAvecEnfant, ObjetPremierSansEnfant, ObjetPremierSansEnfantAvant0912, ObjetRelanceAvecEnfant, ObjetRelanceSansEnfant,
+             ObjetManuelAvecEnfant, ObjetManuelSansEnfant];
+
+        /// <summary>
+        /// LES RELANCES ENVOYÉES À LA MAIN le 09/12/2026 (modèles manuels 30 et 31, audit du 13/12, oui 7231 point 5) : elles
+        /// comptent comme « déjà reçu », sinon un parent récent qui les a reçues pourrait recevoir un 3e courriel. Écrites en
+        /// dur : Slimane va supprimer ces modèles, leurs objets ne seront plus lisibles en base.
+        /// </summary>
+        public const string ObjetManuelAvecEnfant = "Un clic, et son 1er cours commence";
+        public const string ObjetManuelSansEnfant = "Deux minutes, et votre enfant commence son 1er cours";
 
         public static bool DansLaFenetre(DateTime heureParis) =>
             heureParis.TimeOfDay >= Debut && heureParis.TimeOfDay < Fin;
@@ -492,6 +519,146 @@ namespace SchoolWebApp.Domain.Models
 
         public static string ObjetRelance(bool avecEnfant) => avecEnfant ? ObjetRelanceAvecEnfant : ObjetRelanceSansEnfant;
     }
+
+    /// <summary>
+    /// L'ACCUEIL DU NOUVEAU PARENT — Min's, le 13/12/2026 (oui 7231, point 1) : « un parent qui a déjà créé son enfant ne
+    /// doit pas recevoir "il ne manque plus que la création de votre enfant" ». Règles sans base ni horloge :
+    /// - envoyé par l'API (journalisé) au moins <see cref="DelaiMinutes"/> minutes après la création de la fiche Parent ;
+    /// - version lue AU MOMENT DE L'ENVOI : 0 enfant non archivé → sans enfant, sinon avec enfant ;
+    /// - une seule fois par parent (journal `EnvoiAutomatique`, code <see cref="CodeJournal"/>, clé `parent:{id}`) ;
+    /// - au-delà de <see cref="AgeMaxHeures"/> heures après l'inscription, plus rien (un accueil tardif n'a pas de sens, et
+    ///   un serveur relancé ne doit pas accueillir des parents déjà installés).
+    /// </summary>
+    public static class Bienvenue
+    {
+        public const int DelaiMinutes = 10;
+        public const int AgeMaxHeures = 6;
+
+        /// <summary>Le code de réservation commun aux deux versions : un parent ne reçoit jamais les deux.</summary>
+        public const string CodeJournal = "BIENVENUE";
+
+        public static string Cle(int parentId) => $"parent:{parentId}";
+
+        public static string Code(int nombreEnfants) =>
+            nombreEnfants > 0 ? CodeModeleMail.BienvenueAvecEnfant : CodeModeleMail.BienvenueSansEnfant;
+    }
+
+    /// <summary>
+    /// UN SEUL COURRIEL NON TRANSACTIONNEL PAR PARENT ET PAR 24 H GLISSANTES — Min's, le 13/12/2026 (oui 7231, point 3).
+    /// Compté sur le journal des mails (`JournalMail`), qui voit tout ce qui part de l'API et, depuis le 13/12, de
+    /// l'identité. Sont NON transactionnels : les courriels du gabarit « diffusion » (automatiques de l'écran, diffusions,
+    /// envois manuels), SAUF ceux des modèles transactionnels (<see cref="CodesTransactionnels"/>), reconnus par le début de
+    /// leur objet (avant la 1re variable). Tout le reste (confirmation d'adresse, mot de passe, bilans, quota,
+    /// remboursement, signalements, prélèvement refusé, avis cadeau…) passe toujours et ne compte pas.
+    /// </summary>
+    public static class PlafondMarketing
+    {
+        public const int FenetreHeures = 24;
+
+        /// <summary>Le gabarit commun des courriels de l'écran (automatiques, diffusions, envois à un parent).</summary>
+        public const string GabaritDiffusion = "diffusion";
+
+        /// <summary>
+        /// Les modèles de l'écran qui sont des courriels de SERVICE : bilans, prélèvement refusé, avis cadeau (heure
+        /// créditée), parrainage récompensé (réduction acquise) et essai épuisé (comme le quota).
+        /// </summary>
+        public static readonly IReadOnlyList<string> CodesTransactionnels =
+        [
+            CodeModeleMail.Bilans, CodeModeleMail.PrelevementRefuse, CodeModeleMail.AvisCadeau,
+            CodeModeleMail.ParrainageRecompense, CodeModeleMail.EssaiTempsEpuise,
+        ];
+
+        /// <summary>Le début fixe d'un objet : jusqu'à sa 1re variable `{{…}}`, sans espaces autour.</summary>
+        public static string PrefixeObjet(string? sujet)
+        {
+            var s = sujet ?? string.Empty;
+            var i = s.IndexOf("{{", StringComparison.Ordinal);
+            return (i >= 0 ? s[..i] : s).Trim();
+        }
+
+        /// <summary>
+        /// Ce courriel du journal compte-t-il dans le plafond ? `prefixesTransactionnels` = <see cref="PrefixeObjet"/> des
+        /// modèles transactionnels ; `prefixesIgnores` = objets à ne pas compter pour CET envoi (l'accueil pour la relance
+        /// J+1, figée à 18 h par Min's).
+        /// </summary>
+        public static bool Compte(
+            string? gabarit, string? sujet, IReadOnlyCollection<string> prefixesTransactionnels,
+            IReadOnlyCollection<string>? prefixesIgnores = null)
+        {
+            if (!string.Equals(gabarit?.Trim(), GabaritDiffusion, StringComparison.OrdinalIgnoreCase)) return false;
+
+            var objet = (sujet ?? string.Empty).Trim();
+            bool Commence(string p) => p.Length >= 6 && objet.StartsWith(p, StringComparison.Ordinal);
+
+            if (prefixesTransactionnels.Any(Commence)) return false;
+            if (prefixesIgnores is not null && prefixesIgnores.Any(Commence)) return false;
+            return true;
+        }
+
+        /// <summary>Le dernier courriel qui compte, ou null : un envoi n'est permis que si c'est null.</summary>
+        public static DateTime? DernierQuiCompte(
+            IEnumerable<(DateTime DateEnvoiUtc, string Gabarit, string Sujet)> recus, DateTime maintenantUtc,
+            IReadOnlyCollection<string> prefixesTransactionnels, IReadOnlyCollection<string>? prefixesIgnores = null)
+        {
+            var depuis = maintenantUtc.AddHours(-FenetreHeures);
+            return recus
+                .Where(r => r.DateEnvoiUtc > depuis && r.DateEnvoiUtc <= maintenantUtc.AddMinutes(1))
+                .Where(r => Compte(r.Gabarit, r.Sujet, prefixesTransactionnels, prefixesIgnores))
+                .Select(r => (DateTime?)r.DateEnvoiUtc)
+                .Max();
+        }
+
+        /// <summary>
+        /// LES AVERTISSEMENTS DE L'ÉCRAN D'ENVOI (point 6) : pour chaque destinataire, « déjà reçu ce modèle » (même début
+        /// d'objet, à n'importe quelle date) et « un courriel non transactionnel lui est déjà parti dans les 24 h ». Seuls les
+        /// destinataires concernés sont rendus.
+        /// </summary>
+        public static IReadOnlyList<AvertissementEnvoi> Avertissements(
+            IReadOnlyList<(int? ParentId, string Mail, string? Prenom)> destinataires, IReadOnlyList<MailRecu> recus,
+            string? sujetModele, DateTime maintenantUtc, IReadOnlyCollection<string> prefixesTransactionnels)
+        {
+            var prefixe = PrefixeObjet(sujetModele);
+            var avecPrefixe = prefixe.Length >= 6;
+            var resultat = new List<AvertissementEnvoi>();
+
+            foreach (var d in destinataires)
+            {
+                var siens = recus.Where(r =>
+                        (d.ParentId is > 0 && r.ParentId == d.ParentId)
+                        || string.Equals(r.Destinataire?.Trim(), d.Mail?.Trim(), StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (siens.Count == 0) continue;
+
+                var modele = avecPrefixe
+                    ? siens.Where(r => (r.Sujet ?? string.Empty).Trim().StartsWith(prefixe, StringComparison.Ordinal))
+                        .Select(r => (DateTime?)r.DateEnvoiUtc).Max()
+                    : null;
+
+                var dernier = DernierQuiCompte(
+                    siens.Select(r => (r.DateEnvoiUtc, r.Gabarit, r.Sujet)), maintenantUtc, prefixesTransactionnels);
+                var sujetDernier = dernier is null ? null : siens.First(r => r.DateEnvoiUtc == dernier).Sujet;
+
+                if (modele is null && dernier is null) continue;
+                resultat.Add(new AvertissementEnvoi(d.ParentId, d.Mail ?? string.Empty, d.Prenom, modele, dernier, sujetDernier));
+            }
+
+            return resultat;
+        }
+    }
+
+    /// <summary>
+    /// L'AVERTISSEMENT DE L'ÉCRAN D'ENVOI (13/12/2026, oui 7231 point 6) : pour un destinataire, la date à laquelle il a
+    /// déjà reçu ce modèle (même objet) et le dernier courriel non transactionnel des 24 h. Pas de blocage : l'admin
+    /// décide (exclusion en un clic).
+    /// </summary>
+    public record AvertissementEnvoi(
+        int? ParentId, string Mail, string? Prenom, DateTime? ModeleRecuLeUtc, DateTime? DernierMailLeUtc, string? DernierMailSujet);
+
+    /// <summary>Une ligne du journal des mails, pour les avertissements de l'écran d'envoi.</summary>
+    public record MailRecu(int? ParentId, string Destinataire, DateTime DateEnvoiUtc, string Gabarit, string Sujet);
+
+    /// <summary>Un nouveau parent à accueillir, avec son nombre d'enfants lu au moment de la requête.</summary>
+    public record CandidatBienvenue(int ParentId, string Mail, string? Prenom, DateTime InscritLeUtc, int NombreEnfants);
 
     /// <summary>Un parent en essai sans aucun cours, inscrit récemment, avec ce qu'il a déjà reçu de cette relance.</summary>
     public record CandidatEssaiNonCommence(

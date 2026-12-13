@@ -141,5 +141,38 @@ namespace SchoolWebApp.Domain.Repositories
         /// <summary>Pour les offres : donne le consentement, daté (geste du parent lui-même).</summary>
         /// <param name="source">Où le parent a fait ce geste (`SourceConsentement`) : gardé pour les offres.</param>
         Task ReabonnerAsync(int parentId, string categorie, string source, CancellationToken ct = default);
+
+        /// <summary>
+        /// L'ACCUEIL (13/12/2026) : les parents créés dans la fenêtre, jamais accueillis, avec leur nombre d'enfants. Avec
+        /// `seulParentId`, la même règle relue pour UN parent juste avant l'envoi (null = la condition n'est plus vraie).
+        /// </summary>
+        Task<IReadOnlyList<CandidatBienvenue>> GetBienvenueAsync(
+            DateTime creeDepuisUtc, DateTime creeAvantUtc, IReadOnlyCollection<string> adressesExclues, int limite,
+            int? seulParentId = null, CancellationToken ct = default);
+
+        /// <summary>
+        /// REVÉRIFICATION JUSTE AVANT L'ENVOI (13/12/2026, oui 7231 point 2) : la règle « essai pas encore commencé » relue
+        /// pour UN parent (null = il n'y répond plus : un enfant a fait un cours, il s'est abonné, désinscrit…).
+        /// </summary>
+        Task<CandidatEssaiNonCommence?> RelireEssaiNonCommenceAsync(
+            int parentId, DateTime inscritDepuisUtc, DateTime inscritAvantUtc, IReadOnlyCollection<string> objets,
+            IReadOnlyCollection<string> adressesExclues, DateTime maintenantUtc, CancellationToken ct = default);
+
+        /// <summary>La règle de la demande d'avis après 1 h relue pour UN parent juste avant l'envoi.</summary>
+        Task<bool> RelireDemandeAvis1hAsync(
+            int parentId, IReadOnlyCollection<string> adressesExclues, IReadOnlyCollection<int> parentsExclus,
+            DateTime maintenantUtc, CancellationToken ct = default);
+
+        /// <summary>Les courriels reçus par ce parent (fiche ou adresse) depuis cette date, copies exclues : pour le plafond.</summary>
+        Task<IReadOnlyList<(DateTime DateEnvoiUtc, string Gabarit, string Sujet)>> GetMailsRecusAsync(
+            int parentId, string mail, DateTime depuisUtc, CancellationToken ct = default);
+
+        /// <summary>
+        /// Les courriels reçus par ces parents (fiches ou adresses) : ceux depuis `depuisUtc`, et — quelle que soit la date —
+        /// ceux dont l'objet commence par `prefixeObjet` (déjà reçu ce modèle). Copies exclues.
+        /// </summary>
+        Task<IReadOnlyList<MailRecu>> GetMailsRecusParParentsAsync(
+            IReadOnlyCollection<int> parentIds, IReadOnlyCollection<string> mails, DateTime depuisUtc, string? prefixeObjet,
+            CancellationToken ct = default);
     }
 }

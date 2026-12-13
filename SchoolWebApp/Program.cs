@@ -474,6 +474,11 @@ builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IRelanceEssai
 // La demande d'avis après 1 h de cours (08/12/2026) : même planificateur.
 builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IDemandeAvis1hService,
     SchoolWebApp.Api.Services.Notifications.DemandeAvis1hService>();
+// MAILS PERTINENTS (13/12/2026, oui 7231) : plafond « un courriel non transactionnel par 24 h » et accueil des nouveaux parents.
+builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IPlafondMarketing,
+    SchoolWebApp.Api.Services.Notifications.PlafondMarketingService>();
+builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IBienvenueService,
+    SchoolWebApp.Api.Services.Notifications.BienvenueService>();
 // Le 1er cours de l'essai (12/12/2026) : suivi pour le parent, rappel à l'heure choisie et compte rendu (même planificateur).
 builder.Services.AddScoped<ISuiviEssaiRepository, SuiviEssaiRepository>();
 builder.Services.AddScoped<SchoolWebApp.Api.Services.Notifications.IPremierCoursEssaiService,

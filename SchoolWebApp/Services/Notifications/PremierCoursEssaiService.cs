@@ -35,6 +35,7 @@ namespace SchoolWebApp.Api.Services.Notifications
         private readonly IConfiguration _configuration;
         private readonly OptionsEmail _options;
         private readonly ILogger<PremierCoursEssaiService> _logger;
+        private readonly IPlafondMarketing? _plafond;
 
         public PremierCoursEssaiService(
             IModeleMailRepository modeles,
@@ -44,8 +45,10 @@ namespace SchoolWebApp.Api.Services.Notifications
             IServiceEmail email,
             IConfiguration configuration,
             IOptions<OptionsEmail> options,
-            ILogger<PremierCoursEssaiService> logger)
+            ILogger<PremierCoursEssaiService> logger,
+            IPlafondMarketing? plafond = null)
         {
+            _plafond = plafond;
             _modeles = modeles;
             _envois = envois;
             _suivi = suivi;
@@ -94,6 +97,18 @@ namespace SchoolWebApp.Api.Services.Notifications
                             await _suivi.CloreRappelAsync(rappel.LigneId, PremierCoursEssai.StatutManque, ct);
                             manques++;
                             continue;
+                    }
+
+                    // REVÉRIFICATION JUSTE AVANT L'ENVOI (13/12/2026, oui 7231 point 2) : le rappel relu (un cours commencé,
+                    // un essai fini ou une heure changée depuis la requête du lot → pas d'envoi). Le rappel, demandé par le
+                    // parent, n'est pas soumis au plafond de 24 h (règle du 12/12 : « sauf le rappel du 1er cours »).
+                    var reluRappel = (await _suivi.GetRappelsAsync(DateTime.UtcNow, AdressesExclues(), 500, ct))
+                        .FirstOrDefault(r => r.LigneId == rappel.LigneId);
+                    if (reluRappel is null || reluRappel.UnCoursACommence || !reluRappel.EssaiActif
+                        || reluRappel.HeureUtc != rappel.HeureUtc)
+                    {
+                        _logger.LogInformation("Rappel du 1er cours : annule : condition (parent {Parent}).", rappel.ParentId);
+                        continue;
                     }
 
                     // PRISE AVANT L'ENVOI : un autre passage, ou un parent qui vient de changer d'heure, l'emporte.
@@ -199,6 +214,29 @@ namespace SchoolWebApp.Api.Services.Notifications
                     var avecRapport = candidat.DernierRapport is { } r
                                       && (!string.IsNullOrWhiteSpace(r.Travaille) || !string.IsNullOrWhiteSpace(r.ARevoir));
                     if (!modeles.TryGetValue(avecRapport, out var modele)) continue;
+
+                    // REVÉRIFICATION JUSTE AVANT L'ENVOI (13/12/2026, oui 7231 point 2) : la règle relue (toujours en essai,
+                    // minutes restantes, pas encore servi, même version) ; sinon pas d'envoi.
+                    var relu = (await _suivi.GetCandidatsCompteRenduAsync(
+                            DateTime.UtcNow.AddDays(-PremierCoursEssai.AgeMaxCompteRenduJours),
+                            DateTime.UtcNow - PremierCoursEssai.DelaiCompteRendu,
+                            AdressesExclues(), DateTime.UtcNow, 500, ct))
+                        .FirstOrDefault(c => c.ParentId == candidat.ParentId);
+                    var reluAvecRapport = relu?.DernierRapport is { } rr
+                                          && (!string.IsNullOrWhiteSpace(rr.Travaille) || !string.IsNullOrWhiteSpace(rr.ARevoir));
+                    if (relu is null || reluAvecRapport != avecRapport)
+                    {
+                        _logger.LogInformation("Compte rendu du 1er cours : annule : condition (parent {Parent}).", candidat.ParentId);
+                        continue;
+                    }
+
+                    // UN COURRIEL NON TRANSACTIONNEL PAR 24 H (point 3) : reporté au passage suivant.
+                    if (_plafond is not null
+                        && await _plafond.DejaServiAsync(candidat.ParentId, candidat.Mail, DateTime.UtcNow, null, ct) is not null)
+                    {
+                        reportes++;
+                        continue;
+                    }
 
                     // UNE FOIS PAR FOYER, les deux versions sous la même clé : chaque version a son code au journal, et la
                     // requête écarte un foyer qui a l'une OU l'autre.

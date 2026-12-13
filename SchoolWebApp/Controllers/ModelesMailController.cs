@@ -628,8 +628,20 @@ namespace SchoolWebApp.Api.Controllers
             [FromQuery] string? segments = null,
             [FromQuery] string? codePromo = null,
             [FromServices] SchoolWebApp.Api.Services.Paiement.ICodePromoMail? codesPromo = null,
-            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodesPromoService? parrainage = null)
+            [FromServices] SchoolWebApp.Api.Services.Paiement.ICodesPromoService? parrainage = null,
+            [FromQuery] string? exclus = null)
         {
+            // LES PARENTS EXCLUS EN UN CLIC (13/12/2026, oui 7231 point 6) : « déjà reçu ce modèle » ou « déjà un mail
+            // aujourd'hui », écartés par l'admin depuis l'avertissement de l'écran. Des identifiants de parents, séparés par
+            // des virgules.
+            var parentsExclus = new HashSet<int>();
+            foreach (var morceau in (exclus ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!int.TryParse(morceau, out var exclu) || exclu <= 0)
+                    return BadRequest(new { message = "Liste de parents exclus illisible." });
+                parentsExclus.Add(exclu);
+            }
+
             // LA CASE « PROMOTION » (décision finale de Min's, 20/11/2026) : décochée (par défaut, `mode` absent ou
             // « information »), une information à TOUS les parents ; cochée (`mode=offres`), une offre aux seuls parents
             // qui ont accepté les offres, avec le lien pour se désinscrire.
@@ -690,7 +702,7 @@ namespace SchoolWebApp.Api.Controllers
 
             // LES GROUPES DE PARENTS (Camara, 04/12/2026) : aucun coché = tous les parents, comme avant.
             var bloc = avecBloc ? SchoolWebApp.Api.Services.Paiement.BlocCodePromo.Composer(typeBloc, promo!, Site()) : null;
-            if (!_diffusion.Lancer(detail.Sujet, titre, detail.Texte, courriel.Images, courriel.Documents, modeLu, groupes, communes, codeParrain, codeLu, bloc))
+            if (!_diffusion.Lancer(detail.Sujet, titre, detail.Texte, courriel.Images, courriel.Documents, modeLu, groupes, communes, codeParrain, codeLu, bloc, parentsExclus))
             {
                 return Conflict(new { message = "Une diffusion est déjà en cours. Attendez qu'elle se termine." });
             }
@@ -700,7 +712,8 @@ namespace SchoolWebApp.Api.Controllers
                 id, DateTime.UtcNow,
                 (offres ? "Promotion aux parents qui acceptent les offres" : "Diffusion à tous les parents")
                     + (groupes.Count > 0 ? $" — groupes : {string.Join(", ", groupes)}" : string.Empty)
-                    + (promo is not null ? $" — code promo {promo["code_promo"].Texte}" : string.Empty),
+                    + (promo is not null ? $" — code promo {promo["code_promo"].Texte}" : string.Empty)
+                    + (parentsExclus.Count > 0 ? $" — {parentsExclus.Count} parent(s) exclu(s) à la main" : string.Empty),
                 ct);
 
             _logger.LogWarning(

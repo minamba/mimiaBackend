@@ -2740,6 +2740,56 @@ namespace SchoolWebApp.Api.Controllers
         }
 
         /// <summary>
+        /// « DÉJÀ REÇU CE MODÈLE » / « UN MAIL LUI EST DÉJÀ PARTI AUJOURD'HUI » — Min's, le 13/12/2026 (oui 7231, point 6) :
+        /// les destinataires concernés, AVANT l'envoi, pour que l'admin les exclue en un clic (pas de blocage). Avec
+        /// `destinataire` : cette seule adresse (envoi à un parent) ; sinon, les destinataires de la diffusion (même requête
+        /// que l'envoi, mode et groupes compris). `sujet` : l'objet du modèle à envoyer.
+        /// </summary>
+        [HttpGet("diffusion/deja-servis")]
+        [SwaggerResponse(200, "Les destinataires qui ont déjà reçu ce modèle, ou un courriel dans les 24 h.")]
+        [SwaggerResponse(400, "Mode d'envoi inconnu.")]
+        public async Task<IActionResult> DejaServis(
+            [FromServices] IEnvoiAutomatiqueRepository envois,
+            [FromServices] SchoolWebApp.Api.Services.Notifications.IPlafondMarketing plafond,
+            CancellationToken ct,
+            [FromQuery] string? sujet = null, [FromQuery] string? destinataire = null,
+            [FromQuery] string? mode = null, [FromQuery] string? segments = null)
+        {
+            List<(int? ParentId, string Mail, string? Prenom)> cibles;
+            if (!string.IsNullOrWhiteSpace(destinataire))
+            {
+                cibles = [(null, destinataire.Trim(), null)];
+            }
+            else
+            {
+                if (ModeDiffusion.Lire(mode) is not { } modeLu) return BadRequest(new { message = "Mode d'envoi inconnu." });
+                var faute = ModelesMailController.VerifierSegments(segments, out var groupes);
+                if (faute is not null) return BadRequest(new { message = faute });
+
+                var liste = groupes.Count == 0
+                    ? await envois.GetDestinatairesAsync(modeLu, ct)
+                    : await envois.GetDestinatairesAsync(modeLu, groupes, DateTime.UtcNow, ct);
+                cibles = liste.Select(d => ((int?)d.ParentId, d.Mail, d.Prenom)).ToList();
+            }
+
+            var maintenant = DateTime.UtcNow;
+            var avertis = await plafond.AvertissementsAsync(cibles, sujet, maintenant, ct);
+
+            return Ok(new
+            {
+                parents = avertis.Select(a => new
+                {
+                    parentId = a.ParentId,
+                    mail = a.Mail,
+                    prenom = a.Prenom,
+                    modeleRecuLe = a.ModeleRecuLeUtc,
+                    dernierMailLe = a.DernierMailLeUtc,
+                    dernierMailSujet = a.DernierMailSujet,
+                }),
+            });
+        }
+
+        /// <summary>
         /// LES GROUPES DE PARENTS PROPOSÉS À LA DIFFUSION (Camara, 04/12/2026), chacun avec le nombre de parents qu'il
         /// compte pour ce mode (case « Promotion » : seulement ceux qui acceptent les offres).
         /// </summary>
