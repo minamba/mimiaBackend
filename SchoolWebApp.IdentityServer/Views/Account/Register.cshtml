@@ -4,10 +4,26 @@
     ViewData["Title"] = "Créer un compte";
 
     var spaUrl = (Configuration["Clients:Spa:Url"] ?? "http://localhost:3000").TrimEnd('/');
+
+    // MOT DE PASSE REFUSÉ PAR LE SERVEUR (13/12/2026, parent perdu à 08h13) : la page revient avec les deux mots de
+    // passe VIDÉS (ASP.NET ne les réécrit jamais). Sur téléphone, le petit message rouge sous le champ passait
+    // inaperçu : le parent voyait un formulaire « rechargé ». On le dit donc EN HAUT, et le curseur va sur le mot de
+    // passe au lieu du prénom.
+    var erreurMotDePasse = (ViewData.ModelState["Password"]?.Errors.Count ?? 0) > 0
+        || (ViewData.ModelState["ConfirmPassword"]?.Errors.Count ?? 0) > 0
+        || (ViewData.ModelState[string.Empty]?.Errors.Any(e => e.ErrorMessage.Contains("mot de passe")) ?? false);
 }
 
 <h1>Créer un compte parent</h1>
 <p class="auth-subtitle">Un seul compte pour tous vos enfants, du CP à la Terminale.</p>
+
+@if (erreurMotDePasse)
+{
+    <div class="alert" role="alert">
+        <p style="margin:0;">Votre compte n’est pas encore créé : le mot de passe ne convient pas. Pour votre sécurité,
+            il faut le retaper (10 caractères au minimum, avec une majuscule, une minuscule et un chiffre).</p>
+    </div>
+}
 
 @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
 {
@@ -35,7 +51,14 @@
     <div class="field-row">
         <div class="field">
             <label asp-for="Prenom"></label>
-            <input data-clarity-mask="true" asp-for="Prenom" type="text" autocomplete="given-name" autofocus />
+            @if (erreurMotDePasse)
+            {
+                <input data-clarity-mask="true" asp-for="Prenom" type="text" autocomplete="given-name" />
+            }
+            else
+            {
+                <input data-clarity-mask="true" asp-for="Prenom" type="text" autocomplete="given-name" autofocus />
+            }
             <span asp-validation-for="Prenom" class="field-error"></span>
         </div>
         <div class="field">
@@ -61,7 +84,14 @@
        Le script ne fait que cocher au fil de la frappe. *@
     <div class="field">
         <label asp-for="Password"></label>
-        <input data-clarity-mask="true" asp-for="Password" type="password" autocomplete="new-password" data-regles="mdp" />
+        @if (erreurMotDePasse)
+        {
+            <input data-clarity-mask="true" asp-for="Password" type="password" autocomplete="new-password" data-regles="mdp" autofocus />
+        }
+        else
+        {
+            <input data-clarity-mask="true" asp-for="Password" type="password" autocomplete="new-password" data-regles="mdp" />
+        }
         <ul class="regles-mdp" id="mdp-regles">
             <li data-regle="longueur">10 caractères au minimum</li>
             <li data-regle="majuscule">une majuscule</li>

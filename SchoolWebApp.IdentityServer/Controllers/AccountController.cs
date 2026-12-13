@@ -1192,6 +1192,8 @@ namespace SchoolWebApp.IdentityServer.Controllers
             "PasswordTooShort" => "Le mot de passe doit contenir au moins 10 caractères.",
             "PasswordRequiresDigit" => "Le mot de passe doit contenir au moins un chiffre.",
             "PasswordRequiresUpper" => "Le mot de passe doit contenir au moins une majuscule.",
+            // Absent jusqu'au 13/12/2026 : le parent recevait la phrase ANGLAISE d'Identity.
+            "PasswordRequiresLower" => "Le mot de passe doit contenir au moins une minuscule.",
             "InvalidEmail" => "Adresse e-mail invalide.",
             "InvalidToken" => "Ce lien a déjà servi ou a expiré. Demandez-en un nouveau.",
             _ => error.Description

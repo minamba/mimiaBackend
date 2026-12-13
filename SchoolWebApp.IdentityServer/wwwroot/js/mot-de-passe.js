@@ -82,18 +82,48 @@
      * et il est assumé : l'alternative serait de faire descendre la politique
      * du serveur jusqu'à la vue pour quatre booléens.
      */
+    /*
+     * LETTRES ASCII SEULEMENT (13/12/2026) : ASP.NET Identity ne compte comme
+     * majuscule que A-Z et comme minuscule que a-z (PasswordValidator.IsUpper /
+     * IsLower). L'ancienne liste acceptait aussi « É » ou « à » : la ligne
+     * passait au vert, et le serveur refusait quand même le mot de passe.
+     */
     var TESTS = {
         longueur: function (v) { return v.length >= 10; },
-        majuscule: function (v) { return /[A-ZÀ-Þ]/.test(v); },
-        minuscule: function (v) { return /[a-zß-ÿ]/.test(v); },
+        majuscule: function (v) { return /[A-Z]/.test(v); },
+        minuscule: function (v) { return /[a-z]/.test(v); },
         chiffre: function (v) { return /[0-9]/.test(v); }
     };
+
+    /*
+     * BLOQUER L'ENVOI TANT QUE LES RÈGLES NE SONT PAS REMPLIES (13/12/2026).
+     *
+     * Le 13/12 à 08h13, un parent venu d'une pub, sur téléphone, a tapé un mot
+     * de passe trop court : le formulaire est parti, le serveur l'a refusé
+     * (« champs en erreur = Password »), et la page est revenue AVEC LES DEUX
+     * MOTS DE PASSE VIDÉS — ASP.NET ne les réécrit jamais. Sur l'écran, il n'a
+     * vu qu'un formulaire « rechargé » ; il est reparti sans compte.
+     *
+     * Même remède que la case et la confirmation : ne pas partir. Le navigateur
+     * bloque, tout reste saisi, et les règles manquantes passent en rouge — y
+     * compris dans le navigateur intégré de Facebook / Instagram, où la bulle
+     * du navigateur peut ne pas s'afficher. Le serveur reste la seule autorité.
+     */
+    function reglesManquantes(lignes, valeur) {
+        var manquantes = [];
+        for (var i = 0; i < lignes.length; i++) {
+            var nom = lignes[i].getAttribute('data-regle');
+            if (TESTS[nom] && !TESTS[nom](valeur)) manquantes.push(lignes[i].textContent.trim());
+        }
+        return manquantes;
+    }
 
     function equiperRegles(champ) {
         var liste = document.getElementById('mdp-regles');
         if (!liste) return;
 
         var lignes = liste.querySelectorAll('[data-regle]');
+        var forcer = false;
 
         function verifier() {
             var valeur = champ.value;
@@ -105,10 +135,25 @@
                 lignes[i].classList.toggle('regles-mdp__ok', ok);
                 // Rien n'est marqué en ROUGE tant que le champ est vide : une
                 // liste d'échecs affichée avant d'avoir tapé le premier
-                // caractère accueille mal, et n'apprend rien.
-                lignes[i].classList.toggle('regles-mdp__ko', !ok && valeur.length > 0);
+                // caractère accueille mal, et n'apprend rien. Sauf après une
+                // tentative d'envoi (`forcer`) : là, il faut dire ce qui manque.
+                lignes[i].classList.toggle('regles-mdp__ko', !ok && (valeur.length > 0 || forcer));
             }
+
+            var manquantes = reglesManquantes(lignes, valeur);
+            champ.setCustomValidity(manquantes.length
+                ? 'Votre mot de passe doit contenir : ' + manquantes.join(', ') + '.'
+                : '');
         }
+
+        // Envoi bloqué : on montre les règles en rouge et on ramène le champ à
+        // l'écran (le clavier du téléphone peut le cacher).
+        champ.addEventListener('invalid', function () {
+            forcer = true;
+            liste.classList.add('regles-mdp--tentee');
+            verifier();
+            if (liste.scrollIntoView) liste.scrollIntoView({ block: 'center' });
+        });
 
         champ.addEventListener('input', verifier);
         verifier();

@@ -242,6 +242,10 @@ h1 {
 
 .regles-mdp__ko::before { content: "·"; }
 
+/* Après une tentative d'envoi bloquée (mot-de-passe.js, 13/12/2026) : ce qui
+   manque passe en rouge, pour qu'on voie POURQUOI rien ne part. */
+.regles-mdp--tentee .regles-mdp__ko { color: var(--danger); font-weight: 600; }
+
 .field-row {
     display: flex;
     gap: 12px;
